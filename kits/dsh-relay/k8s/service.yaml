@@ -1,0 +1,17 @@
+# dsh-relay Service —— 对应 nginx upstream "relay { server dsh-relay:8080; }"
+#
+# 只供集群内的 nginx 反代使用，**不暴露 NodePort/LoadBalancer**：
+# 公网唯一入口是 nginx（它持有 *.g41.moe 通配符证书，也负责 443 终止 TLS）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: dsh-relay
+  namespace: g41
+  labels:
+    app.kubernetes.io/part-of: g41
+    app.kubernetes.io/name: dsh-relay
+spec:
+  selector:
+    app: dsh-relay
+  ports:
+    - { name: http, port: 8080, targetPort: http }
