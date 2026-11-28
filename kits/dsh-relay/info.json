@@ -1,0 +1,22 @@
+{
+  "name": "DSH Relay",
+  "desc": "Self-hosted ds-harness-remote relay: E2E-encrypted pairing and forwarding between DSH Go (Android) and DSH Host plugins",
+  "depends": [
+    "nginx"
+  ],
+  "k8s": {
+    "secret": "dsh-relay-credentials",
+    "hostPath": "/opt/g41/.relay"
+  },
+  "site": {
+    "domain": "dsh",
+    "upstream": "dsh-relay:8080"
+  },
+  "notes": [
+    "需要先创建 Secret dsh-relay-credentials（键 account / password，password ≥ 12 字符）：",
+    "  kubectl create secret generic dsh-relay-credentials -n g41 \\",
+    "    --from-literal=account='<邮箱>' --from-literal=password='<强密码>'",
+    "上游最小版 Server 是**单账号**，且**没有扫码配对端点**——dsh-go 侧要填服务器地址 + 邮箱密码登录。",
+    "Host 侧插件用 DSH_REMOTE_SERVER=https://dsh.g41.moe 指向它。"
+  ]
+}

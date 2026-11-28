@@ -25,6 +25,76 @@ spec:
           # 浮动 tag 必须 Always：否则 rollout restart 会复用本地缓存镜像，
           # 上游发布了新版本也永远拉不到（实测踩坑）。
           imagePullPolicy: Always
+          # **reloader 并进本容器**（2026-11-27 第六次修，唯一可行的形态）。
+          #
+          # 前五次失败的原因各不相同，但根子是同一个：
+          # **sidecar 与主容器之间，信号和文件系统都是隔离的。**
+          #
+          #   · `kill -HUP 1`            → pid 1 是 /pause，不是 nginx
+          #   · `case` 匹配 cmdline      → busybox 里匹配不到，reloader 崩
+          #   · `find -newer`            → ConfigMap 挂载切换 ..data 链接，mtime 不变
+          #   · `..data` 指纹（对了）    → 但 `kill -HUP <master>` **Permission denied**
+          #   · `nginx -s reload`        → /var/run/nginx.pid 在另一容器里不可见
+          #
+          # 所以监视与重载必须**同容器**：master 是本容器的子进程，
+          # `kill -HUP` 不受跨容器限制；配置文件也在本容器的挂载里。
+          #
+          # 代价：nginx 不再由镜像 entrypoint 以 pid 1 启动，日志重定向与
+          # 信号处理要自己负责。下面显式处理了 TERM/INT。
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              # 前台起 nginx（-g daemon off 让它不 fork）。
+              nginx -g 'daemon off;' &
+              NGINX_PID=$!
+
+              # 容器收到 TERM/INT 时转发给 nginx，让它优雅退出。
+              trap 'kill -TERM "$NGINX_PID" 2>/dev/null; wait "$NGINX_PID"; exit 0' TERM INT
+
+              state() {
+                # 每个 ConfigMap 卷在挂载点根部各有一个 `..data`，
+                # 它指向 `..<时间戳>` 目录 —— k8s 更新 ConfigMap 时切换的是这个链接。
+                #
+                # **不要用 `\` 续行**（2026-11-27 第七次修）：YAML 块标量里的
+                # 反斜杠续行经过 k8s API 传递后可能变成字面量 + 换行，`for`
+                # 只会跑第一个词。症状是 watcher 的 state 永远不变，
+                # 而手工在容器里跑同样逻辑却能得到不同的值 —— 我正是这样发现的。
+                # **一行写完，不留续行。**
+                for d in /etc/nginx /etc/nginx/conf.d/zones /etc/nginx/conf.d/upstreams /etc/nginx/conf.d/servers /etc/nginx/conf.d/locations /certs; do ls -ld "$d/..data" 2>/dev/null; done | md5sum | awk '{print $1}'
+              }
+
+              last=$(state)
+              echo "nginx-watcher: watching, state=$last"
+              # **周期性打点**（2026-11-27）：前七版都卡在「检测不到变化」，
+              # 而我每次都在猜原因。现在每 12 次循环（约 1 分钟）打一行当前 state ——
+              # **让「它到底算出了什么」变成日志里的事实，而不是我的推断。**
+              tick=0
+              while true; do
+                sleep 5
+                # nginx 死了就退出，让 k8s 重启整个容器
+                kill -0 "$NGINX_PID" 2>/dev/null || { wait "$NGINX_PID"; exit $?; }
+                now=$(state)
+                tick=$((tick + 1))
+                if [ $((tick % 12)) -eq 0 ]; then echo "nginx-watcher: heartbeat state=$now"; fi
+                [ "$now" = "$last" ] && continue
+                last="$now"                # **每一步都留痕**（2026-11-27 第九次修）：前八版都卡在
+                # 「检测到了变化，但没 reload」，而日志里什么线索都没有。
+                # 现在把「进了哪个分支、kill 返回什么」打出来。
+                if nginx -t >/dev/null 2>&1; then
+                  # **每一步都留痕**（2026-11-27）：前八版都卡在「检测到变化但没重载」，
+                  # 而日志里什么线索都没有。现在把 kill 的返回值也打出来。
+                  echo "nginx-watcher: change detected, nginx -t OK, sending HUP to $NGINX_PID"
+                  if kill -HUP "$NGINX_PID" 2>&1; then
+                    echo "nginx-watcher: reloaded (state=$now)"
+                  else
+                    echo "nginx-watcher: HUP FAILED (pid=$NGINX_PID)" >&2
+                  fi
+                else
+                  # **配置坏了不重载**：留着旧配置继续服务，比让 nginx 挂掉好。
+                  echo "nginx-watcher: config invalid, NOT reloading" >&2
+                  nginx -t 2>&1 | tail -5 >&2
+                fi
+              done
           ports:
             - { name: http, containerPort: 80, hostPort: 80, protocol: TCP }
             - { name: https, containerPort: 443, hostPort: 443, protocol: TCP }
@@ -46,24 +116,6 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 10
             failureThreshold: 3
-        - name: reloader
-          image: nginx:alpine
-          imagePullPolicy: Always
-          command:
-            - sh
-            - -ec
-            - |
-              touch /tmp/.last
-              while true; do
-                if find /etc/nginx /certs -newer /tmp/.last 2>/dev/null | grep -q .; then
-                  touch /tmp/.last
-                  kill -HUP 1 || exit 1
-                fi
-                sleep 5
-              done
-          resources:
-            limits: { memory: 16Mi, cpu: 50m }
-            requests: { memory: 4Mi, cpu: 10m }
       volumes:
         - name: main
           configMap:
