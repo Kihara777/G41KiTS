@@ -50,7 +50,7 @@ spec:
     spec:
       containers:
         - name: relay
-          image: ghcr.io/kihara777/dsh-passkey-remote:latest
+          image: ghcr.io/kihara777/dsh-webauthn-server:latest
           imagePullPolicy: Always
           ports:
             - { containerPort: 8899, name: http }
