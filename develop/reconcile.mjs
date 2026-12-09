@@ -67,24 +67,29 @@ function collectContent(moduleDir, typeName, typeDef) {
   return { type: typeName, files: [meta.file], exists: true, ...meta };
 }
 
-/** site 文件按 layout 分类；layout 缺省时按文件名后缀猜。 */
+/** site 文件按 layout 分类；没有 layout 时按文件名（单数→复数）归段。 */
 const LAYOUT_ALIAS = { zone: "zones", upstream: "upstreams", server: "servers", location: "locations" };
 
 function collectSite(moduleDir, site) {
-  const dir = join(moduleDir, "site");
-  if (!existsSync(dir)) return { files: [], byLayout: {} };
-  const files = listFiles(dir);
+  // 公开 site/ 与部署私有的 .local/site/ 都要收：hy2 的片段只在后者。
+  const entries = [];
+  for (const dir of [join(moduleDir, "site"), join(moduleDir, ".local", "site")]) {
+    if (!existsSync(dir)) continue;
+    for (const rel of listFiles(dir)) entries.push({ file: rel, full: join(dir, rel) });
+  }
+  if (entries.length === 0) return { files: [], byLayout: {} };
   const byLayout = {};
   const layout = Array.isArray(site?.layout) ? site.layout : [];
-  for (const file of files) {
-    const stem = file.replace(/\.conf$/, "");
-    // 文件名是单数（location.conf），layout 词表是复数（locations）——两边都认。
+  for (const entry of entries) {
+    const stem = entry.file.replace(/\.conf$/, "");
     const normalized = LAYOUT_ALIAS[stem] ?? stem;
-    const hit = layout.find((name) => normalized === name || stem === name || stem.startsWith(`${name}-`) || stem.endsWith(`-${name}`));
+    const hit = layout.length > 0
+      ? layout.find((name) => normalized === name || stem === name || stem.startsWith(`${name}-`) || stem.endsWith(`-${name}`))
+      : normalized;
     const key = hit ?? "unclassified";
-    (byLayout[key] ??= []).push(file);
+    (byLayout[key] ??= []).push(entry);
   }
-  return { files, byLayout };
+  return { files: entries.map((e) => e.file), byLayout };
 }
 
 function collectLocal(moduleDir, local) {
@@ -142,8 +147,7 @@ function renderSite(report) {
     for (const [layout, files] of Object.entries(mod.site?.byLayout ?? {})) {
       if (!sections[layout]) continue;
       for (const f of files) {
-        const full = join(KITS, mod.name, "site", f);
-        sections[layout].push({ name: `${PREFIX}-${mod.name}.conf`, content: readFileSync(full, "utf8") });
+        sections[layout].push({ name: `${PREFIX}-${mod.name}.conf`, content: readFileSync(f.full, "utf8") });
       }
     }
   }
@@ -236,7 +240,7 @@ function main() {
       content.push(collectContent(moduleDir, typeName, typeDef));
     }
 
-    const site = info.site ? collectSite(moduleDir, info.site) : { files: [], byLayout: {} };
+    const site = collectSite(moduleDir, info.site ?? {});
     const local = collectLocal(moduleDir, info.local);
     const workload = collectWorkload(moduleDir);
 
