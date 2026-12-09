@@ -44,11 +44,11 @@ spec:
           volumeMounts:
             - { name: certs, mountPath: /certs, readOnly: true }
           readinessProbe:
-            httpGet: { path: /ajar-public/boot.html, port: http }
+            httpGet: { path: /ajar-public/boot.html, port: http, scheme: HTTPS }
             initialDelaySeconds: 3
             periodSeconds: 10
           livenessProbe:
-            httpGet: { path: /ajar-public/boot.html, port: http }
+            httpGet: { path: /ajar-public/boot.html, port: http, scheme: HTTPS }
             initialDelaySeconds: 15
             periodSeconds: 30
           resources:
