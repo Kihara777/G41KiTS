@@ -1,0 +1,38 @@
+# ajar 的两个 Service。
+#
+# **为什么要两个**：nginx 只能反代 TCP，而这个服务最重要的两个口是 UDP
+# （WebTransport 与主机端点）。所以 TCP 那个和 dsh-relay 一样只给 nginx 用，
+# UDP 那两个单独一个 LoadBalancer 直接对外。
+apiVersion: v1
+kind: Service
+metadata:
+  name: ajar
+  namespace: g41
+  labels:
+    app.kubernetes.io/part-of: g41
+    app.kubernetes.io/name: ajar
+spec:
+  selector:
+    app: ajar
+  ports:
+    - { name: http, port: 8543, targetPort: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ajar-udp
+  namespace: g41
+  labels:
+    app.kubernetes.io/part-of: g41
+    app.kubernetes.io/name: ajar
+  annotations:
+    # 两个口都要真的到公网 —— 否则隧道建不起来，而页面却是好的
+    # （那种"一半通"最难查）。
+    k3s.io/external-ip: ""
+spec:
+  type: LoadBalancer
+  selector:
+    app: ajar
+  ports:
+    - { name: wt, port: 8544, targetPort: wt, protocol: UDP }
+    - { name: host, port: 8545, targetPort: host, protocol: UDP }

@@ -1,0 +1,27 @@
+{
+  "name": "Ajar",
+  "desc": "自建远程访问中继（QUIC/WebTransport）：浏览器经 E2E 隧道访问家里的 dsh，主机端与客户端都不出局域网也能连",
+  "depends": [
+    "nginx"
+  ],
+  "k8s": {
+    "hostPath": "/opt/g41/.ajar"
+  },
+  "site": {
+    "domain": "dsh",
+    "upstream": "ajar:8543"
+  },
+  "notes": [
+    "**和 dsh-relay 不同，这个服务有三个端口，其中两个是 UDP。**",
+    "  8543/tcp  页面与静态资源，走 nginx 反代（和 dsh-relay 一样）",
+    "  8544/udp  WebTransport —— 浏览器那条隧道",
+    "  8545/udp  主机端点 —— hatch 连上来的那条",
+    "UDP 走不了 nginx，所以它单独一个 LoadBalancer Service（ajar-udp），",
+    "由 k3s 的 servicelb 直接暴露。防火墙要放开那两个口。",
+    "证书：复用 cert-manager 的 g41-tls（*.g41.moe 通配符），挂在 /certs 下。",
+    "  它同时给 nginx 和 lodge 的 QUIC 用 —— **同一份，不另签**。",
+    "镜像：ghcr.io/kihara777/dsh-ajar-lodge（CI 推的，见 lodge 仓的 .github/workflows/image.yml）。",
+    "主机侧要拿 hostPublic 填进 boot URL：先 `kubectl exec` 进 pod 看 /data 下的密钥，",
+    "  或者起一次 hatch 让它打印。"
+  ]
+}

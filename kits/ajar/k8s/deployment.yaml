@@ -1,0 +1,58 @@
+# ajar 中继 —— 跑的是 `ajar-lodge` 那个镜像（CI 构建，同一棵 store 树）。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ajar
+  namespace: g41
+  labels:
+    app.kubernetes.io/part-of: g41
+    app.kubernetes.io/name: ajar
+spec:
+  replicas: 1
+  # **Recreate**：同 dsh-relay。两个副本会各自拿着不同的会话表，
+  # 而隧道是有状态的 —— 滚动更新时新旧各撑一半，客户端会随机连到"不知道它"的那个。
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ajar
+  template:
+    metadata:
+      labels:
+        app: ajar
+    spec:
+      containers:
+        - name: lodge
+          image: ghcr.io/kihara777/dsh-ajar-lodge:v0.1.0
+          imagePullPolicy: Always
+          env:
+            - { name: AJAR_HOST, value: "0.0.0.0" }
+            - { name: AJAR_HTTP_PORT, value: "8543" }
+            - { name: AJAR_WT_PORT, value: "8544" }
+            - { name: AJAR_HOST_PORT, value: "8545" }
+            # 证书复用 cert-manager 那份通配符 —— nginx 和 QUIC 用同一份。
+            - { name: AJAR_CERT, value: "/certs/tls.crt" }
+            - { name: AJAR_KEY, value: "/certs/tls.key" }
+            # 页面资源（boot.html / sw.js / shim）在镜像里
+            - { name: AJAR_ASSETS, value: "/lib/ajar/clicker-public" }
+          ports:
+            - { name: http, containerPort: 8543 }
+            - { name: wt, containerPort: 8544, protocol: UDP }
+            - { name: host, containerPort: 8545, protocol: UDP }
+          volumeMounts:
+            - { name: certs, mountPath: /certs, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /ajar-public/boot.html, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /ajar-public/boot.html, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "1", memory: "256Mi" }
+      volumes:
+        - name: certs
+          secret:
+            secretName: g41-tls
