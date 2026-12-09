@@ -38,6 +38,7 @@ rules:
     resources:
       - modules/status
     verbs:
+      - get
       - update
       - patch
   # content / site / api-src 三类 ConfigMap 的派生与撤回。
