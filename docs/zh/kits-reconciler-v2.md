@@ -115,6 +115,9 @@ reconcile 顺序固定：**校验 `.local` → content → site → workload →
 | 启用 | persist 恢复；phase=Ready |
 | 坏样本 | 删掉 `.local` 必需文件 → phase=MissingLocal，**不 apply workload** |
 
+`.local/hello.txt` 不在版本库里（`.gitignore` 的 `.*/` 命中）。clone 后先跑
+`bash develop/setup-fixtures.sh` 重建基线，否则 `test_both` 一开始就是 `MissingLocal`。
+
 ## 六、实现语言
 
 默认 **Node.js**：仓库已有 Node 生态（home、redis API、lodge），reconciler 直接复用
