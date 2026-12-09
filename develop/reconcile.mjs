@@ -16,6 +16,7 @@
  * 现在只清单「哪些文件属于哪个类型」，供下一层渲染。
  */
 import { readFileSync, readdirSync, existsSync, statSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 
 const ROOT = process.cwd();
@@ -210,6 +211,32 @@ function renderAll(report) {
   return { dir, content: content.length, site: Object.values(site).reduce((n, e) => n + e.length, 0) };
 }
 
+/**
+ * 把渲染结果写进集群：site ConfigMap、workload、Module CR 的 status。
+ * 只在 `--apply` 下调用；需要 kubectl 在 PATH 里（Job 镜像已装）。
+ */
+function applyAll(report, dir) {
+  const kubectl = (args, input) =>
+    execFileSync("kubectl", args, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+  for (const layout of ["zones", "upstreams", "servers", "locations"]) {
+    const file = join(dir, `nginx-conf-${layout}.yaml`);
+    if (existsSync(file)) kubectl(["apply", "-f", file]);
+  }
+  for (const w of renderWorkload(report)) kubectl(["apply", "-f", "-"], w.yaml);
+  for (const mod of report) {
+    const manifest = {
+      apiVersion: "kits.g41.moe/v1alpha1",
+      kind: "Module",
+      metadata: { name: mod.name, namespace: "g41" },
+      spec: { version: mod.version ?? "0.0.0", kind: mod.kind ?? "both" },
+    };
+    kubectl(["apply", "-f", "-"], JSON.stringify(manifest));
+    const phase = mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Unknown"));
+    kubectl(["patch", "module", mod.name, "-n", "g41", "--subresource=status", "--type=merge",
+      "-p", JSON.stringify({ status: { phase, observedGeneration: 1 } })]);
+  }
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const disabled = new Set();
@@ -271,6 +298,13 @@ function main() {
       requires: info.requires ?? [],
       blocked: local.missing.length > 0,
     });
+  }
+
+  if (process.argv.includes("--apply")) {
+    const r = renderAll(report);
+    applyAll(report, r.dir);
+    console.log(`applied: ${r.dir}（content 键 ${r.content}，site 文件 ${r.site}）`);
+    process.exit(blocked > 0 ? 1 : 0);
   }
 
   if (process.argv.includes("--render")) {

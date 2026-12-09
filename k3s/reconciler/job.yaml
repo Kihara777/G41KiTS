@@ -28,7 +28,7 @@ spec:
           image: g41k3s/reconciler:local
           imagePullPolicy: IfNotPresent
           workingDir: /opt/g41
-          command: ["node", "/app/reconcile.mjs", "--render"]
+          command: ["node", "/app/reconcile.mjs", "--apply"]
           env:
             - { name: G41_PREFIX, value: "999" }
           volumeMounts:
