@@ -5,7 +5,7 @@ One picture of **how a module travels from declaration to production, which pipe
 single source for each pipeline is, and where the checks live.**
 
 Field-level detail is in [kits-spec.md](kits-spec.md); the migration story is in
-[k8s-migration.md](k8s-migration.md).
+[k3s-migration.md](k3s-migration.md).
 
 ## In one sentence
 
@@ -22,7 +22,7 @@ kits/<name>/
 ├── link.json          │
 ├── i18n/<lang>.json   │
 ├── data/<name>.json   ┘
-├── k8s/*.yaml         cluster manifests (a module is only deployed when it has these)
+├── k3s/*.yaml         cluster manifests (a module is only deployed when it has these)
 ├── store/             files hardlinked into the running directory (a few modules)
 └── .local/            deployment-specific files (never committed)
 ```
@@ -49,7 +49,7 @@ kits/<name>/
           │                                                          │
           │                                            redis Pod: /app/server.js
           │
-          ├──(3) g41-image-build.sh ──→ containerd: g41k8s/<module>:<version> (+ :local alias)
+          ├──(3) g41-image-build.sh ──→ containerd: g41k3s/<module>:<version> (+ :local alias)
           │
           └──(4) kits export <module> ──→ dist/<module>-<version>.yaml ──kubectl apply──→ cluster
 
@@ -98,11 +98,11 @@ git push
         ├─ rsync to the deploy host
         ├─ kits content → apply g41-content
         ├─ kits api-src → apply g41-api-src
-        └─ k8s apply --all
+        └─ k3s apply --all
 ```
 
 Images are not on this path: **self-built images live only in the deploy host's containerd** and are built
-with `/opt/g41/k8s/host/g41-image-build.sh` (no argument = every deployed module). That is the recovery path.
+with `/opt/g41/k3s/host/g41-image-build.sh` (no argument = every deployed module). That is the recovery path.
 
 ## Command surface
 
@@ -117,8 +117,8 @@ with `/opt/g41/k8s/host/g41-image-build.sh` (no argument = every deployed module
 | `kits images --verify` | are the manifest-referenced tags present in containerd | before applying |
 | `kits remote <url>` | install one manifest from a remote URL | external extensions |
 
-Under the k8s backend, `kits add` / `kits del` **forward** to `install` / `uninstall` — their original
-host-assembly path has no consumers in k8s mode.
+Under the k3s backend, `kits add` / `kits del` **forward** to `install` / `uninstall` — their original
+host-assembly path has no consumers in k3s mode.
 
 ## Where the checks live
 

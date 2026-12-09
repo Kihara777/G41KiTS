@@ -1,6 +1,6 @@
 [Unit]
 Description=G41KiTS BuildKit daemon (containerd-native image builds)
-Documentation=file:/opt/g41/k8s/host/g41-image-build.sh
+Documentation=file:/opt/g41/k3s/host/g41-image-build.sh
 After=k3s-standalone.service network-online.target
 Wants=k3s-standalone.service network-online.target
 

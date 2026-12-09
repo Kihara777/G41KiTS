@@ -1,6 +1,6 @@
 {
   "name": "Docker Socket Proxy",
-  "desc": "Legacy Docker socket proxy — retired under k8s (no docker.sock); Compose backend only",
+  "desc": "Legacy Docker socket proxy — retired under k3s (no docker.sock); Compose backend only",
   "depends": [
     "core"
   ],

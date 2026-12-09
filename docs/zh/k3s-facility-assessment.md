@@ -50,11 +50,11 @@
 
 | 镜像 | 大小 | 为何可删 |
 |---|---|---|
-| `g41k8s/tracker:local` | 440.2 MB | tracker 已并入 api 进程，无 Deployment 引用 |
+| `g41k3s/tracker:local` | 440.2 MB | tracker 已并入 api 进程，无 Deployment 引用 |
 | `rancher/local-path-provisioner` | 85.2 MB | k3s 已 `--disable local-storage`，无 PVC |
 | `ghcr.io/zhaofengli/attic:latest` | 82.9 MB | attic 模块已移除 |
-| `g41k8s/hexo:local` | 78.7 MB | hexo 模块已移除 |
-| `g41k8s/acme:local` | 35.6 MB | acme 在 k8s 下退役（cert-manager 替代） |
+| `g41k3s/hexo:local` | 78.7 MB | hexo 模块已移除 |
+| `g41k3s/acme:local` | 35.6 MB | acme 在 k3s 下退役（cert-manager 替代） |
 | `ghcr.io/stakater/reloader` | 14.6 MB | **本部署并未安装该控制器**（nginx 用自带 sidecar） |
 | `cert-manager-startupapicheck` | 13.7 MB | 仅 helm 安装时用一次 |
 | **显式合计** | **~751 MB** | |
@@ -115,7 +115,7 @@ coredns（24MB）虽只用集群内 DNS，但 nginx upstream 依赖它 —— �
 
 ### F. 换 k3s 发行版？（结论：不建议，收益不明确）
 
-若要极致省内存，可考虑 k0s / microk8s / 纯 kubelet+静态 Pod，
+若要极致省内存，可考虑 k0s / microk3s / 纯 kubelet+静态 Pod，
 但会失去 k3s 的单二进制自包含优势，且迁移风险 > 收益（预期仅省 50–100MB）。
 
 ### 优化收益汇总
@@ -158,11 +158,11 @@ kits/<m>/webroot/*   --ln-->  .wr/
 
 1. **Pod 无法自己完成装配**。Pod 里的进程看不到 `kits/`（只有被挂载的子目录），
    也不应该去改宿主机文件系统 —— 那等于给容器 host 写权限，是安全倒退。
-2. **硬链接无法用 k8s 原生资源表达**。ConfigMap 是文件复制而非链接；
+2. **硬链接无法用 k3s 原生资源表达**。ConfigMap 是文件复制而非链接；
    CSI/Projected volume 也不产出 inode 共享。改成 ConfigMap 会让
    「改源码即生效」的零拷贝特性消失，且 configMap 有 1MB 上限（`.wr` 与
    镜像层远不止）。
-3. **k8s 的声明式模型假设「期望状态可从集群内推导」**，而这里期望状态的
+3. **k3s 的声明式模型假设「期望状态可从集群内推导」**，而这里期望状态的
    真源是**仓库源码 + 宿主机装配结果**，集群内看不见。
 
 所以「模块安装」这件事，**其装配半部分天然属于宿主机**。
@@ -172,7 +172,7 @@ kits/<m>/webroot/*   --ln-->  .wr/
 | 职责 | 例子 | 能否迁到 k3s |
 |---|---|---|
 | **① 宿主机装配** | 硬链接 tile/i18n/site、`.local` 注入 | ❌ 必须在宿主 |
-| **② 集群资源编排** | `k8s apply`、ConfigMap 渲染、rollout | ✅ 应迁（Operator/CRD） |
+| **② 集群资源编排** | `k3s apply`、ConfigMap 渲染、rollout | ✅ 应迁（Operator/CRD） |
 | **③ 运维自动化** | 证书分发、镜像更新、健康检查 | ✅ 已有 timer，可再迁 |
 
 现在 ①②③ 全塞在 1342 行的 `g41.sh` 里。**可行的迁移是让 ②③ 进集群，
@@ -200,12 +200,12 @@ status:
 配一个 **`kit-operator`**（可直接用现有 Go/Rust 或 Python 写，跑在集群里），
 它 reconcile：
 
-- 读 `spec.source` 下的 `info.json` / `k8s/*.yaml`
+- 读 `spec.source` 下的 `info.json` / `k3s/*.yaml`
 - `kubectl apply` 该模块的 Deployment/Service（**② 迁进来了**）
-- 渲染 nginx ConfigMap（把 `k8s_nginx_conf_apply` 变成 controller 逻辑）
+- 渲染 nginx ConfigMap（把 `k3s_nginx_conf_apply` 变成 controller 逻辑）
 - 维护 `depends` 的拓扑顺序与 finalizer（卸载时先删资源再清理装配）
 
-**收益**：`k8s apply` / `k8s conf` / 依赖排序 / 卸载级联全部成为集群内声明式逻辑，
+**收益**：`k3s apply` / `k3s conf` / 依赖排序 / 卸载级联全部成为集群内声明式逻辑，
 `g41.sh` 相应函数可直接删除。
 
 **代价（关键）**：它仍需一个**宿主侧 agent** 来执行 ① 的硬链接装配。
@@ -244,9 +244,9 @@ status:
 ### 迁移后 `g41.sh` 的残留（应当保留的部分）
 
 ```
-./g41.sh init k8s        # 装 k3s + tmpfs-kine + 主机调优 + Apply base
+./g41.sh init k3s        # 装 k3s + tmpfs-kine + 主机调优 + Apply base
 ./g41.sh kits assemble   # ① 宿主装配（硬链接）+ 创建/更新 Kit CR
-./g41.sh k8s build       # 本地镜像构建（需 containerd + buildkit socket）
+./g41.sh k3s build       # 本地镜像构建（需 containerd + buildkit socket）
 ./g41.sh kits pack       # 归档（纯宿主文件操作）
 ./g41.sh kits verify     # L1–L4 校验（读 info.json + 检查装配结果）
 ```
@@ -276,15 +276,15 @@ status:
 
 | 阶段 | 内容 | 预期 |
 |---|---|---|
-| P1 | 定义 `Kit` CRD + operator，接收现有 `k8s apply/conf` 逻辑 | `g41.sh` 减 ~300 行 |
+| P1 | 定义 `Kit` CRD + operator，接收现有 `k3s apply/conf` 逻辑 | `g41.sh` 减 ~300 行 |
 | P2 | `cert-reload`/`image-update` 改 CronJob + RBAC | 再减 ~200 行 |
 | P3 | 保留宿主看门狗 + 极薄装配层 | 终态 ~400 行 |
 
 **终态**：`sh` 负责 ① 引导 k3s、② 宿主内容装配、③ 本地镜像构建；
 **其余（模块编排、卸载级联、证书分发、镜像巡检、健康巡检）全部在集群内声明式完成。**
 
-这既是 k8s 的惯用法，也保住了本项目「硬链接 + hostPath + 源码即真源」的既有优势
-——不必为了「全 k8s 化」而牺牲零拷贝装配。
+这既是 k3s 的惯用法，也保住了本项目「硬链接 + hostPath + 源码即真源」的既有优势
+——不必为了「全 k3s 化」而牺牲零拷贝装配。
 
 ### 需要你决策的两点
 

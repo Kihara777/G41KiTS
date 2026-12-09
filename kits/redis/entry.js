@@ -1,4 +1,4 @@
-// k8s 模式入口：bittorrent-tracker 与 redis API 同进程（1GB 机内存合并）
+// k3s 模式入口：bittorrent-tracker 与 redis API 同进程（1GB 机内存合并）
 // compose 模式不受影响（镜像默认入口仍是 node server.js）
 // bittorrent-tracker 为 ESM-only，用动态 import 在 CJS 里加载
 (async function () {

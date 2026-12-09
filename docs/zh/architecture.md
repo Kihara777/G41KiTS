@@ -3,7 +3,7 @@
 
 一张图看懂：**一个模块从声明到上线，经过哪几条管道、每条的单一来源是什么、判据落在哪里。**
 
-字段级细节见 [kits-spec.md](kits-spec.md)；迁移过程见 [k8s-migration.md](k8s-migration.md)。
+字段级细节见 [kits-spec.md](kits-spec.md)；迁移过程见 [k3s-migration.md](k3s-migration.md)。
 
 ## 一句话
 
@@ -20,7 +20,7 @@ kits/<名字>/
 ├── link.json          │
 ├── i18n/<lang>.json   │
 ├── data/<name>.json   ┘
-├── k8s/*.yaml         集群清单（有它才会被装进集群）
+├── k3s/*.yaml         集群清单（有它才会被装进集群）
 ├── store/             需要 hardlink 到运行目录的文件（少数模块）
 └── .local/            部署专属文件（不入库）
 ```
@@ -47,7 +47,7 @@ kits/<名字>/
           │                                                              │
           │                                                    redis Pod: /app/server.js
           │
-          ├──(3) g41-image-build.sh ──→ containerd: g41k8s/<模块>:<版本>（+ :local 别名）
+          ├──(3) g41-image-build.sh ──→ containerd: g41k3s/<模块>:<版本>（+ :local 别名）
           │
           └──(4) kits export <模块> ──→ dist/<模块>-<版本>.yaml ──kubectl apply──→ 集群
 
@@ -93,11 +93,11 @@ git push
         ├─ rsync 到部署机
         ├─ kits content → apply g41-content
         ├─ kits api-src → apply g41-api-src
-        └─ k8s apply --all
+        └─ k3s apply --all
 ```
 
 镜像不在这条线上：**自建镜像只在部署机的 containerd 里**，用
-`/opt/g41/k8s/host/g41-image-build.sh` 构建（无参 = 全部已部署模块）。这是恢复路径。
+`/opt/g41/k3s/host/g41-image-build.sh` 构建（无参 = 全部已部署模块）。这是恢复路径。
 
 ## 命令面
 
@@ -112,8 +112,8 @@ git push
 | `kits images --verify` | 清单引用的 tag 在不在 containerd | apply 之前 |
 | `kits remote <url>` | 从远程地址安装一个清单 | 装外部扩展 |
 
-`kits add` / `kits del` 在 k8s 后端下**转发**到 `install` / `uninstall`——
-它们原本的宿主装配路径在 k8s 下没有消费者。
+`kits add` / `kits del` 在 k3s 后端下**转发**到 `install` / `uninstall`——
+它们原本的宿主装配路径在 k3s 下没有消费者。
 
 ## 判据落在哪里
 

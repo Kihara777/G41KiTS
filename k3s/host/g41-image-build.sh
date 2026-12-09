@@ -1,8 +1,8 @@
 #!/bin/sh
 # G41KiTS — 本地 :local 镜像构建（containerd 原生路径，无需 dockerd）
 #
-# 背景：k8s 模式下 dockerd 是停用的（集群用 k3s 自带的 containerd）。原
-# `g41.sh k8s build` 走 `docker build` + `docker save | k3s ctr images import`，
+# 背景：k3s 模式下 dockerd 是停用的（集群用 k3s 自带的 containerd）。原
+# `g41.sh k3s build` 走 `docker build` + `docker save | k3s ctr images import`，
 # 在无 dockerd 的机器上无法运行。
 #
 # 本脚本改走 containerd 原生路径：
@@ -10,7 +10,7 @@
 # BuildKit 以 containerd worker 模式直接构建到 k3s 的 k8s.io namespace 与
 # overlayfs snapshotter，**省去 save/import 两步**，构建完镜像即刻可被 kubelet 使用。
 #
-# 依赖（由 k8s/host/buildkitd.service 提供 daemon 侧）：
+# 依赖（由 k3s/host/buildkitd.service 提供 daemon 侧）：
 #   /usr/local/bin/nerdctl      构建客户端
 #   /usr/local/bin/buildkitd    BuildKit 守护进程
 #
@@ -51,9 +51,9 @@ else
     m=$(basename "$(dirname "$f")")
     [ "$(jq -r '.compose // "none"' "$f" 2>/dev/null)" = "file" ] || continue
     [ -f "$REPO/kits/$m/Dockerfile" ] || continue
-    # 仅构建在 k8s 下真正部署的模块：autoheal/dsock 等已退役（无 k8s/ 目录），
+    # 仅构建在 k3s 下真正部署的模块：autoheal/dsock 等已退役（无 k3s/ 目录），
     # 构建它们既无意义，又会因构建上下文差异而失败。
-    [ -d "$REPO/kits/$m/k8s" ] || continue
+    [ -d "$REPO/kits/$m/k3s" ] || continue
     mods="$mods $m"
   done
 fi
@@ -74,7 +74,7 @@ for m in $mods; do
   # 而 kubelet 只会报 ImagePullBackOff，看不出是「tag 换了名字」。
   ver=$(jq -r '.version // ""' "$REPO/kits/$m/info.json" 2>/dev/null)
   [ -n "$ver" ] && [ "$ver" != "null" ] || ver=local
-  tag="g41k8s/$m:$ver"
+  tag="g41k3s/$m:$ver"
 
   # 构建上下文取决于 Dockerfile 的 COPY/ADD 路径风格：
   #   形如 kits/<m>/xxx -> 上下文为仓库根（如 redis）
@@ -95,8 +95,8 @@ for m in $mods; do
     # :local 别名 —— 现有清单引用它；版本化 tag 与别名指向同一个 digest。
     if [ "$ver" != "local" ]; then
       if nerdctl --address "$CONTAINERD_SOCK" --namespace "$NS" \
-           tag "$tag" "g41k8s/$m:local" >/dev/null 2>&1; then
-        log "TAG   $m -> g41k8s/$m:local（兼容别名）"
+           tag "$tag" "g41k3s/$m:local" >/dev/null 2>&1; then
+        log "TAG   $m -> g41k3s/$m:local（兼容别名）"
       else
         log "WARN  $m -> :local 别名打不上；引用 :local 的清单会拉不到镜像"
       fi

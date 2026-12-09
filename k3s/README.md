@@ -1,31 +1,31 @@
-# G41KiTS — k8s/k3s 部署层
+# G41KiTS — k3s/k3s 部署层
 
-Docker Compose 架构的 k3s 平替。核心思想：**k8s 只接管容器编排；内容装配
+Docker Compose 架构的 k3s 平替。核心思想：**k3s 只接管容器编排；内容装配
 （tile/i18n/site 硬链接、.local 注入）仍由 `g41.sh` 在宿主机完成**，容器通过
 `hostPath` 挂载 `/opt/g41/...`（`/opt/g41` 是指向仓库根目录的稳定符号链接）。
 
 ## 目录结构
 
 ```
-k8s/
+k3s/
 ├── base/                 # 集群级资源（Namespace、cert-manager）
 ├── examples/             # issuer/certificate 形状示例（真实对象由 g41.sh 生成）
 ├── host/                 # 宿主机级单元与脚本（调优、状态备份、定时任务）
 └── README.md
-kits/<module>/k8s/        # 每个容器模块的 Deployment/Service
+kits/<module>/k3s/        # 每个容器模块的 Deployment/Service
 ```
 
 ## 架构决策
 
 | 主题 | 决策 |
 |---|---|
-| include 痛点 | k8s 无中央清单：`g41.sh k8s apply` 自动遍历 `kits/*/k8s/`；纯 kubectl 等价于 `kubectl apply $(for d in k8s/base kits/*/k8s; do printf -- '-f %s ' "$d"; done)`（shell glob，零编辑） |
+| include 痛点 | k3s 无中央清单：`g41.sh k3s apply` 自动遍历 `kits/*/k3s/`；纯 kubectl 等价于 `kubectl apply $(for d in k3s/base kits/*/k3s; do printf -- '-f %s ' "$d"; done)`（shell glob，零编辑） |
 | 数据 | hostPath 挂载 `/opt/g41/.rd` 等 → **零数据迁移**，与 compose 共用同一批目录 |
 | 证书 | cert-manager（Cloudflare DNS01）替代 acme.sh；常驻（replicas=1）自动续期。续期后的分发见「证书轮换」一节 |
-| acme/autoheal/dsock | 无 k8s manifest，整体退役（探针/cert-manager 原生替代） |
-| 网关 | 保留 nginx（hostPort 80/443）；配置 ConfigMap 化（`g41.sh k8s conf` 从 .gx 装配结果渲染），sidecar 轮询检测变更自动 `nginx -s reload` |
+| acme/autoheal/dsock | 无 k3s manifest，整体退役（探针/cert-manager 原生替代） |
+| 网关 | 保留 nginx（hostPort 80/443）；配置 ConfigMap 化（`g41.sh k3s conf` 从 .gx 装配结果渲染），sidecar 轮询检测变更自动 `nginx -s reload` |
 | hy2 | hostNetwork（443/udp 与 nginx 共存，同现状） |
-| 镜像 | hub 模块沿用原镜像；`compose: file` 模块 `docker build` + `k3s ctr images import`（tag `g41k8s/<kit>:local`） |
+| 镜像 | hub 模块沿用原镜像；`compose: file` 模块 `docker build` + `k3s ctr images import`（tag `g41k3s/<kit>:local`） |
 | 密钥 | `kubectl create secret g41-env --from-env-file=.env`（声明式、幂等、自更新） |
 | 健康检查 | compose healthcheck → livenessProbe（同命令） |
 | 资源限制 | mem_limit/cpus → resources.limits/requests |
@@ -36,8 +36,8 @@ kits/<module>/k8s/        # 每个容器模块的 Deployment/Service
 | Pod | 内容 | 镜像 |
 |---|---|---|
 | nginx | 网关（ConfigMap + reload sidecar） | nginx:alpine |
-| redis | redis + api + tracker（同进程） | redis / g41k8s/redis:local（node:24-alpine） |
-| download | aria2 + bt 双容器共享 webroot | g41k8s/{aria2,bt}:local |
+| redis | redis + api + tracker（同进程） | redis / g41k3s/redis:local（node:24-alpine） |
+| download | aria2 + bt 双容器共享 webroot | g41k3s/{aria2,bt}:local |
 | dns / hy2 / hako / blc | 单服务 | 各自原镜像 |
 
 ## 证书轮换
@@ -52,7 +52,7 @@ cert-manager 续期后只更新 Secret `g41/g41-tls`；Pod 内证书文件虽由
 | dns | UDP/53/853，无热加载 | 滚动重启 |
 
 > `hy2`/`dns` 上的 `reloader.stakater.com/auto` 注解**是失效的** —— 集群内并未
-> 部署 stakater/reloader 控制器（`k8s/base/` 也不含它）。注解仅为历史遗留，
+> 部署 stakater/reloader 控制器（`k3s/base/` 也不含它）。注解仅为历史遗留，
 > 真正生效的重启由 `g41-cert-reload.timer` 负责。
 
 `g41-cert-reload.timer` 每 15 分钟比对 Secret 中 `tls.crt` 的 sha256，变化时
@@ -66,14 +66,14 @@ cert-manager 续期后只更新 Secret `g41/g41-tls`；Pod 内证书文件虽由
 | `g41-cert-reload.timer` | 每 15 分钟 | 证书更新后分发到 hy2/dns（nginx 热加载），指纹幂等 |
 | `g41-image-update.timer` | 每周日 04:30 | 比对浮动 tag 上游 digest + 重建本地 `:local` 镜像 |
 
-脚本位于 `k8s/host/`，部署到 `/opt/g41/k8s/host/`，宿主机单元装到
+脚本位于 `k3s/host/`，部署到 `/opt/g41/k3s/host/`，宿主机单元装到
 `/etc/systemd/system/`。状态存于 `/var/lib/g41/`。日志：`journalctl -u <unit>`。
 有实质动作（证书轮换 / 镜像更新 / 失败）时经 `g41-notify.py` 发信；未配置
 `G41_SMTP_*` 时静默跳过，不影响任务本身。
 
 ### 本地镜像构建（containerd 原生）
 
-k8s 模式下 **dockerd 是停用的**（集群用 k3s 自带 containerd），因此原有的
+k3s 模式下 **dockerd 是停用的**（集群用 k3s 自带 containerd），因此原有的
 `docker build` + `docker save | k3s ctr images import` 路径无法运行。改为：
 
 ```
@@ -84,7 +84,7 @@ nerdctl build --buildkit-host unix:///run/buildkit/buildkitd.sock \
 BuildKit 以 **containerd worker** 模式直接把镜像构建进 k3s 的 `k8s.io`
 namespace 与 `overlayfs` snapshotter，**省去 save/import 两步**，构建完成即可
 被 kubelet 使用。`buildkitd.service` 提供守护进程；`g41-image-build.sh` 是
-构建入口，`./g41.sh k8s build [module]` 也会优先路由到它。
+构建入口，`./g41.sh k3s build [module]` 也会优先路由到它。
 
 需预先放置的二进制（体积大，不随仓库分发，`install-1gb.sh` 会检测）：
 
@@ -94,7 +94,7 @@ namespace 与 `overlayfs` snapshotter，**省去 save/import 两步**，构建�
 | `/usr/local/bin/buildkitd` | https://github.com/moby/buildkit/releases |
 | `/usr/local/bin/buildctl` | 同上 |
 
-只构建 **k8s 下真正部署**的 `compose: "file"` 模块（有 `kits/<m>/k8s/` 的）；
+只构建 **k3s 下真正部署**的 `compose: "file"` 模块（有 `kits/<m>/k3s/` 的）；
 `autoheal`/`dsock`/`acme` 等已退役模块会自动跳过。构建上下文按 Dockerfile 的
 COPY 路径风格自动判定（`kits/<m>/...` → 仓库根；裸文件名 → kit 目录）。
 
@@ -129,13 +129,13 @@ COPY 路径风格自动判定（`kits/<m>/...` → 仓库根；裸文件名 → 
 ## 使用
 
 ```bash
-./g41.sh backend k8s              # 切换后端（写入 .env: G41_BACKEND=k8s）
-./g41.sh k8s apply --all          # 应用 base + 全部模块 manifest（引导部署）
-./g41.sh k8s conf                 # 仅重渲染 nginx 配置 ConfigMap（sidecar 自动 reload）
+./g41.sh backend k3s              # 切换后端（写入 .env: G41_BACKEND=k3s）
+./g41.sh k3s apply --all          # 应用 base + 全部模块 manifest（引导部署）
+./g41.sh k3s conf                 # 仅重渲染 nginx 配置 ConfigMap（sidecar 自动 reload）
 ./g41.sh kits add -y <module>     # 安装模块：装配内容 + 构建镜像 + apply manifest
 ./g41.sh kits del -y <module>     # 卸载模块：删除 manifest + 移除装配内容
-./g41.sh k8s build                # 重建全部 compose=file 模块的镜像
-./g41.sh k8s status               # pods/svc/deploy 概览
+./g41.sh k3s build                # 重建全部 compose=file 模块的镜像
+./g41.sh k3s status               # pods/svc/deploy 概览
 ./g41.sh kits reload              # Redis 热重载（kubectl exec deploy/api）
 ```
 
@@ -150,6 +150,6 @@ COPY 路径风格自动判定（`kits/<m>/...` → 仓库根；裸文件名 → 
 
 ## 回滚
 
-compose 与 k8s 共用宿主机数据目录，双轨共存。回滚 = `./g41.sh backend compose`
-+ `docker compose up -d`（k8s 侧先 `kubectl delete -f` 或直接停 k3s），数据无损。
-详见 `docs/zh/k8s-migration.md`。
+compose 与 k3s 共用宿主机数据目录，双轨共存。回滚 = `./g41.sh backend compose`
++ `docker compose up -d`（k3s 侧先 `kubectl delete -f` 或直接停 k3s），数据无损。
+详见 `docs/zh/k3s-migration.md`。

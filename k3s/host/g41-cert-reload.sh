@@ -154,7 +154,7 @@ fi
   echo
   echo "附: pod 状态"
   kubectl -n "$NS" get pods -o wide 2>/dev/null || true
-} | python3 /opt/g41/k8s/host/g41-notify.py \
+} | python3 /opt/g41/k3s/host/g41-notify.py \
       "[G41KiTS] 证书已轮换 ${notafter:-}" >/dev/null 2>&1 || true
 
 exit "$rc"

@@ -179,7 +179,7 @@ Alpine 自身不打包该模块。必须加 nginx.org 的私有仓库
 （`https://nginx.org/packages/mainline/alpine/...`）并处理其签名密钥，
 或自建镜像。
 
-### 4.4 与 k8s 声明式模型的契合度：偏差
+### 4.4 与 k3s 声明式模型的契合度：偏差
 
 - `acme_certificate` 是 **server 块级指令**，签发与 vhost 配置耦合；
   而当前 cert-manager 是**独立的 `Certificate` CR**，与 nginx 解耦。
@@ -187,7 +187,7 @@ Alpine 自身不打包该模块。必须加 nginx.org 的私有仓库
   `kubectl get certificate` / `describe` 查询；模块方案下只能看
   `state_path` 目录与 nginx error log。
 - 模块的 `state_path` 需持久化（**否则 account key 与证书重启即丢**），
-  在 k8s 下要挂 PVC 或 hostPath —— 而我们当前**刻意不用 PVC**
+  在 k3s 下要挂 PVC 或 hostPath —— 而我们当前**刻意不用 PVC**
   （`local-storage` 已禁用），这会破坏既有设计。
 
 ### 4.5 与现有 `g41-cert-reload.timer` 的关系
@@ -197,7 +197,7 @@ Alpine 自身不打包该模块。必须加 nginx.org 的私有仓库
 
 - `hy2` 与 `dns` 这两个**非 nginx 消费者**怎么办？它们当前直接挂载
   `g41-tls` Secret。nginx 原生 ACME 把私钥留在 nginx 的 `state_path`，
-  **不产出 k8s Secret** —— 这两个服务将失去证书来源。
+  **不产出 k3s Secret** —— 这两个服务将失去证书来源。
 - 除非再加一层「从 nginx state_path 导出证书到 Secret」的同步器，
   这反而比现在更绕。
 
@@ -212,12 +212,12 @@ Alpine 自身不打包该模块。必须加 nginx.org 的私有仓库
 | 附加域名 | ⚠️ 可调整消除 |
 | 版本匹配 | ⚠️ 需降级 nginx 或自建编译链 |
 | Alpine 打包 | ⚠️ 需第三方仓库或自建 |
-| k8s 契合度 | ⚠️ 与声明式模型及「无 PVC」设计冲突 |
+| k3s 契合度 | ⚠️ 与声明式模型及「无 PVC」设计冲突 |
 | 多消费者支持 | ❌ 不产出 Secret，hy2/dns 失去来源 |
 
 **结论：不迁移。** 保留 cert-manager + Cloudflare DNS01。
 
-主因是通配符 + DNS-01 的协议约束（不可绕过），外加它不产出 k8s Secret
+主因是通配符 + DNS-01 的协议约束（不可绕过），外加它不产出 k3s Secret
 这一点会直接破坏 hy2/dns 的证书供给。
 
 ---

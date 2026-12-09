@@ -104,7 +104,7 @@ spec:
       #     Error: EACCES: permission denied, open '/data/state.json.tmp'
       #     → Store 构造抛错 → 进程退出 → CrashLoopBackOff
       #
-      # **k8s 的 `fsGroup` 管不到 hostPath**（那是 PVC 的机制），
+      # **k3s 的 `fsGroup` 管不到 hostPath**（那是 PVC 的机制），
       # 所以不能靠 securityContext.fsGroup 解决。本仓其它模块的做法是把宿主目录
       # 预先建成 uid 1000（`.fb` 就是 1000:1000），但那是部署脚本的副作用，
       # 不该指望它——**清单自己要能自愈**。

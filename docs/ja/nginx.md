@@ -39,7 +39,7 @@ add_header Cache-Control "no-cache" always;   # server ブロック、セキュ�
 
 ## 設定変更はどう反映されるか（reloader sidecar）
 
-`kits/nginx/k8s/deployment.yaml` の `reloader` コンテナが `/etc/nginx`・`/certs` の変化を
+`kits/nginx/k3s/deployment.yaml` の `reloader` コンテナが `/etc/nginx`・`/certs` の変化を
 見て nginx に SIGHUP を送る役割です。**2026-10-12 の実測では動いていません**。理由は二つ：
 
 1. このコンテナには **volumeMounts が一つも無い** —— 自分のイメージ内の nginx ディレクトリを
@@ -49,8 +49,8 @@ add_header Cache-Control "no-cache" always;   # server ブロック、セキュ�
    `shareProcessNamespace` を有効にしているため PID 1 は **pause** であり、
    nginx master ではありません（`kill -HUP $(pgrep -f "nginx: master")` であるべきです）。
 
-結果：`k8s conf` / CD が ConfigMap を再描画しても **nginx は古い設定のまま動き続け**、
-pod の再起動だけが反映します。`k8s/host/g41-cert-reload.sh` の「reloader sidecar が
+結果：`k3s conf` / CD が ConfigMap を再描画しても **nginx は古い設定のまま動き続け**、
+pod の再起動だけが反映します。`k3s/host/g41-cert-reload.sh` の「reloader sidecar が
 ホットリロードする」という記述はしたがって誤りです（証明書更新後も nginx は古い証明書を
 持ち続けます）。
 

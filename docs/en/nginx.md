@@ -39,7 +39,7 @@ mixed generation.
 
 ## How config changes take effect (the reloader sidecar)
 
-The `reloader` container in `kits/nginx/k8s/deployment.yaml` is supposed to send nginx a SIGHUP when
+The `reloader` container in `kits/nginx/k3s/deployment.yaml` is supposed to send nginx a SIGHUP when
 `/etc/nginx` or `/certs` change. **Measured on 2026-10-12: it does not work**, for two reasons:
 
 1. That container has **no volumeMounts at all** — it scans the nginx config directory inside its own
@@ -48,8 +48,8 @@ The `reloader` container in `kits/nginx/k8s/deployment.yaml` is supposed to send
    `shareProcessNamespace`, so PID 1 is the **pause** container, not the nginx master
    (it should be `kill -HUP $(pgrep -f "nginx: master")`).
 
-Consequence: after `k8s conf` / CD re-renders the ConfigMaps, **nginx keeps running the old config**;
-only a pod restart applies it. The claim in `k8s/host/g41-cert-reload.sh` that nginx hot-reloads via
+Consequence: after `k3s conf` / CD re-renders the ConfigMaps, **nginx keeps running the old config**;
+only a pod restart applies it. The claim in `k3s/host/g41-cert-reload.sh` that nginx hot-reloads via
 this sidecar is therefore false (after a certificate renewal nginx keeps serving the old certificate).
 
 ## Compression (gzip)

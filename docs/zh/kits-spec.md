@@ -17,7 +17,7 @@
 | `docker` | object | compose≠none | `service`（服务名）和 `container`（2 字母缩写） |
 | `version` | string | 有镜像时 | 版本号；清单里的镜像 tag 必须与它一致（闸门会查） |
 | `provides` | object | 基础设施 | 向依赖方公开的目录和文件类型；`content: true` 表示该类型走内容种子 |
-| `k8s` | object | 有清单时 | `pod`：与谁共用一个 Deployment（缺省则自成一组） |
+| `k3s` | object | 有清单时 | `pod`：与谁共用一个 Deployment（缺省则自成一组） |
 | `inject` | object | 个别模块 | 把文件直接注入容器路径（如 `blc_template`），不走 `provides` |
 | `store` | object | 持久化配置 | 从 `store/` hardlink 的文件 |
 | `webroot` | object | web 资源 | `target`（目标 provider）和 `method`（`hardlink`） |

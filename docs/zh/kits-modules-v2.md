@@ -1,7 +1,7 @@
 # KITS 模块 v2 清单（k3s）
 
-**状态：推断清单，逐条待确认。** 不向前兼容：`kits/*/k8s/` 将改名为 `kits/*/k3s/`，
-`k8s.pod` 改名为 `k3s.pod`。本表按现有目录扫描得出，不是最终声明。
+**状态：推断清单，逐条待确认。** 不向前兼容：`kits/*/k3s/` 将改名为 `kits/*/k3s/`，
+`k3s.pod` 改名为 `k3s.pod`。本表按现有目录扫描得出，不是最终声明。
 
 缩写：content 列 `T`=tile.json、`A`=app.json、`L`=link.json、`I`=i18n/、`D`=data/。
 
@@ -66,7 +66,7 @@
 - 有 `.local/` 的加 `local: [{file, target}]`（`.local/site`、`.local/webroot` 也按目录声明）。
 - 有 persist 的补 `persist: {dir, survive: true}`。
 - pod 组内的模块加 `k3s: {pod, containers, services}`。
-- 目录 `k8s/` → `k3s/`；字段 `k8s.pod` → `k3s.pod`。
+- 目录 `k3s/` → `k3s/`；字段 `k3s.pod` → `k3s.pod`。
 - 删 `depends`（core 永远在）；需要顺序的用 `requires`。
 
 ## 五、类型表（`kits/types.json`）

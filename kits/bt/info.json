@@ -15,5 +15,5 @@
   "local": [{"file": "settings.json", "to": "settings.json"}],
   "persist": ".tr",
   "version": "1.0.0",
-  "k8s": {"pod": "download"}
+  "k3s": {"pod": "download"}
 }

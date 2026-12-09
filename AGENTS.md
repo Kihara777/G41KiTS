@@ -26,23 +26,23 @@ gh auth status 2>/dev/null && \
 source .env && echo "ssh root@${G41_DOMAIN} 'cd ~/G41KiTS && ./g41.sh kits list'"
 ```
 
-## k8s/k3s 后端
+## k3s/k3s 后端
 
-g41.sh 支持双后端：`compose`（默认）与 `k8s`（k3s）。切换：`./g41.sh backend k8s`（写入 `.env` 的 `G41_BACKEND`）。
+g41.sh 支持双后端：`compose`（默认）与 `k3s`（k3s）。切换：`./g41.sh backend k3s`（写入 `.env` 的 `G41_BACKEND`）。
 
-- **模块 manifest 位于 `kits/<m>/k8s/`**（Deployment/Service）；集群级资源在 `k8s/base/`。
-- **无中央清单**：安装模块 = `kits/<m>/k8s/` 存在即被 `./g41.sh k8s apply` 自动纳入
-  （等价于 `kubectl apply -f k8s/base -f kits/*/k8s` 的 shell glob 形态）——
+- **模块 manifest 位于 `kits/<m>/k3s/`**（Deployment/Service）；集群级资源在 `k3s/base/`。
+- **无中央清单**：安装模块 = `kits/<m>/k3s/` 存在即被 `./g41.sh k3s apply` 自动纳入
+  （等价于 `kubectl apply -f k3s/base -f kits/*/k3s` 的 shell glob 形态）——
   compose include 的痛点不复存在。
 - 内容装配（硬链接 tile/i18n/site）逻辑不变，宿主机目录经 `/opt/g41` 符号链接以
   hostPath 挂载进 Pod，**与 compose 共用同一批数据目录**。
-- `compose: file` 模块由 `k8s build` 走 `docker build` + `k3s ctr images import`。
-- acme/autoheal/dsock 在 k8s 下退役（cert-manager + 探针替代），无 k8s manifest。
-- **首次初始化**：`./g41.sh init k8s`（安装精简 k3s + tmpfs-kine + 主机调优 + 分阶段部署）；
+- `compose: file` 模块由 `k3s build` 走 `docker build` + `k3s ctr images import`。
+- acme/autoheal/dsock 在 k3s 下退役（cert-manager + 探针替代），无 k3s manifest。
+- **首次初始化**：`./g41.sh init k3s`（安装精简 k3s + tmpfs-kine + 主机调优 + 分阶段部署）；
   compose 模式仍用 `./g41.sh init`。
 - **CD**：共有内容经 GitHub Actions（`.github/workflows/deploy.yml`，secrets: VPS_HOST/USER/SSH_KEY/PATH）
   推送 main 时自动 rsync + apply；私有内容（`.env`、`kits/*/.local`）用 `./deploy-local.sh` 经本地 SSH 手动推送。
-- 迁移操作详见 `docs/zh/k8s-migration.md`，架构决策见 `k8s/README.md`。
+- 迁移操作详见 `docs/zh/k3s-migration.md`，架构决策见 `k3s/README.md`。
 
 ## 目标
 
@@ -203,13 +203,13 @@ Store、data、webroot、persist 和 local 文件分别处理。
 
 ## 模块生命周期
 
-### 安装（k8s 后端，2026-11-10 起的主路径）
+### 安装（k3s 后端，2026-11-10 起的主路径）
 ```bash
 ./g41.sh kits install <module>            # verify → 构建镜像 → 刷新内容种子/api 源码 → 出包 → apply
 ./g41.sh kits install <module> --dry-run  # 只出包，不落集群
 ./g41.sh kits install <module> --no-build # 跳过镜像构建（镜像已在时）
 ```
-- backend 必须是 `k8s`；否则退出 2（**没能验到**，不是失败）
+- backend 必须是 `k3s`；否则退出 2（**没能验到**，不是失败）
 - 装完用 `./g41.sh kits status <module> --cluster` 核对实际运行的东西
 
 ### 安装（compose 后端，旧的宿主装配路径）
@@ -217,7 +217,7 @@ Store、data、webroot、persist 和 local 文件分别处理。
 ./g41.sh kits add <module> [-y] [-C]     # 自动安装依赖，执行验证
 ./g41.sh kits add -y all                  # 安装全部
 ```
-- **在 k8s 后端下这是死路**：它往 `.rd/data`、`.gx` 铺硬链接，而内容已改由
+- **在 k3s 后端下这是死路**：它往 `.rd/data`、`.gx` 铺硬链接，而内容已改由
   `g41-content` ConfigMap 供给（`kits content`）、api 源码由 `g41-api-src` 供给。
   铺出去的文件**没有消费者**——装完页面正常，是因为生效的是另一条路。
 - `-C` 绕过"已安装"检查；`all` 安装 `kits/` 下的每个模块
@@ -280,18 +280,18 @@ rsync -av --delete \
 
 ### 重建特定模块
 ```bash
-ssh $HOST "cd $PATH && ./g41.sh kits install <module>"   # k8s 后端（主路径）
+ssh $HOST "cd $PATH && ./g41.sh kits install <module>"   # k3s 后端（主路径）
 ```
-> 旧的 `kits add -C -y <module> && docker compose up -d` 在 k8s 后端下不成立：
+> 旧的 `kits add -C -y <module> && docker compose up -d` 在 k3s 后端下不成立：
 > dockerd 是停用的，而内容已由 ConfigMap 供给，宿主装配那条路没有消费者。
 
 ### 镜像重建（2026-11-10 加）
-自建镜像（`g41k8s/<模块>:<版本>`）**只存在于部署机的 containerd 里，没有 registry**。
+自建镜像（`g41k3s/<模块>:<版本>`）**只存在于部署机的 containerd 里，没有 registry**。
 它们可以从仓库完整重建——这是恢复路径，不是猜测：
 
 ```bash
-ssh $HOST "/opt/g41/k8s/host/g41-image-build.sh"      # 不带参数 = 所有已部署的自建模块
-ssh $HOST "/opt/g41/k8s/host/g41-image-build.sh redis" # 只重建一个
+ssh $HOST "/opt/g41/k3s/host/g41-image-build.sh"      # 不带参数 = 所有已部署的自建模块
+ssh $HOST "/opt/g41/k3s/host/g41-image-build.sh redis" # 只重建一个
 ./g41.sh kits images --verify                          # 在部署机上跑：清单引用的 tag 是否都在
 ```
 - 构建脚本会同时打 `<版本>` 与 `:local` 两个 tag（同一 digest）

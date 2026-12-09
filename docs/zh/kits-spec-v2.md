@@ -1,7 +1,7 @@
 # KITS 模块系统 v2（k3s）
 
 **状态：设计基线，未实现。** 这份文档不是完成报告；它定义「什么算做完」。
-关键词统一为 **k3s**：叙述、文档、代码标识符都用它；旧名 `k8s` 只出现在第 9 节迁移清单里。
+关键词统一为 **k3s**：叙述、文档、代码标识符都用它；旧名 `k3s` 只出现在第 9 节迁移清单里。
 
 ---
 
@@ -183,15 +183,15 @@ core/
 
 ---
 
-## 九、迁移：`k8s` → `k3s`（代码标识符一起改）
+## 九、迁移：`k3s` → `k3s`（代码标识符一起改）
 
 | 旧 | 新 | 注意 |
 |---|---|---|
-| `kits/*/k8s/` | `kits/*/k3s/` | 33 个模块目录 + `g41.sh` 引用 + CI + 文档 |
-| `k8s.pod` | `k3s.pod` | `kit_k8s_pod()` 改名 |
-| `G41_BACKEND=k8s` | `G41_BACKEND=k3s` | 兼容期读旧值并警告，apply 后写新值 |
-| `docs/*/k8s-migration.md` | `k3s-migration.md` | 保留旧文件为跳转页 |
-| 叙述里的「k8s 集群」 | 「k3s 集群」 | `kubectl` 不动——它是 Kubernetes 的 CLI，不是关键词混用 |
+| `kits/*/k3s/` | `kits/*/k3s/` | 33 个模块目录 + `g41.sh` 引用 + CI + 文档 |
+| `k3s.pod` | `k3s.pod` | `kit_k3s_pod()` 改名 |
+| `G41_BACKEND=k3s` | `G41_BACKEND=k3s` | 兼容期读旧值并警告，apply 后写新值 |
+| `docs/*/k3s-migration.md` | `k3s-migration.md` | 保留旧文件为跳转页 |
+| 叙述里的「k3s 集群」 | 「k3s 集群」 | `kubectl` 不动——它是 Kubernetes 的 CLI，不是关键词混用 |
 
 迁移顺序：先加兼容（两个值都认）→ 机械重命名 → 跑一遍 `kits validate` → 删旧名。
 现有 9 个 Deployment 不动；新 reconciler 并行接管模块层，确认三个验收场景后再切换。

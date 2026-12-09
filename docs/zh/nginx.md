@@ -37,7 +37,7 @@ add_header Cache-Control "no-cache" always;   # server 块，与安全头并列
 
 ## 配置变更怎么生效（reloader sidecar）
 
-`kits/nginx/k8s/deployment.yaml` 里的 `reloader` 容器负责在 `/etc/nginx`、`/certs`
+`kits/nginx/k3s/deployment.yaml` 里的 `reloader` 容器负责在 `/etc/nginx`、`/certs`
 变化后给 nginx 发 SIGHUP。**2026-10-12 实测它不工作**，两个原因都要修：
 
 1. 该容器**没有任何 volumeMounts** —— 它 `find` 的是自己镜像里的 nginx 目录，永远看不到
@@ -45,8 +45,8 @@ add_header Cache-Control "no-cache" always;   # server 块，与安全头并列
 2. 即使挂上了，`kill -HUP 1` 也打错进程：pod 开了 `shareProcessNamespace`，
    PID 1 是 **pause** 容器，不是 nginx master（应改为 `kill -HUP $(pgrep -f "nginx: master")`）。
 
-后果：`k8s conf` / CD 重新渲染 ConfigMap 之后，**nginx 仍在跑旧配置**，只有 pod 重启才生效。
-`k8s/host/g41-cert-reload.sh` 里「交由 reloader sidecar 热加载」的说明因此是错的
+后果：`k3s conf` / CD 重新渲染 ConfigMap 之后，**nginx 仍在跑旧配置**，只有 pod 重启才生效。
+`k3s/host/g41-cert-reload.sh` 里「交由 reloader sidecar 热加载」的说明因此是错的
 （证书续期后 nginx 不会自动重载，仍持有旧证书）。
 
 ## 压缩（gzip）
