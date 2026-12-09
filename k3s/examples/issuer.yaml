@@ -1,4 +1,4 @@
-# 示例：ClusterIssuer（真实对象由 `g41.sh k8s apply` 从 .env 动态生成）
+# 示例：ClusterIssuer（真实对象由 `g41.sh k3s apply` 从 .env 动态生成）
 # cert-manager + Cloudflare DNS01（沿用旧版全局 API Key 对，即 .env 的 CF_Key/CF_Email）
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer

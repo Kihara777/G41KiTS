@@ -14,11 +14,11 @@ git clone https://github.com/Kihara777/G41KiTS.git
 cd G41KiTS
 cp .env.example .env
 # Edit .env with your domain and Cloudflare credentials
-./g41.sh init k8s        # first-time init (k3s + host tuning + staged deploy)
+./g41.sh init k3s        # first-time init (k3s + host tuning + staged deploy)
 ./g41.sh kits install <module>   # install one module afterwards
 ```
 
-> **Corrected 2026-11-12**: this used to say `./g41.sh kits add -y all`. Under the k8s backend
+> **Corrected 2026-11-12**: this used to say `./g41.sh kits add -y all`. Under the k3s backend
 > `kits add` performs **host content assembly**, but content is now supplied by the `g41-content`
 > ConfigMap (`kits content`) and the api source by `g41-api-src` — **nothing reads the files it lays
 > down**. Use `kits install` to install a module; `kits add` now prints a notice but does not block.
@@ -35,7 +35,7 @@ cp .env.example .env
 
 `kits health` also runs every six hours via `g41-health.timer`, and **notifies only on a state change**.
 
-**Kubernetes (k3s) mode**: `./g41.sh init k8s` (see [docs/zh/k8s-migration.md](docs/zh/k8s-migration.md)).
+**Kubernetes (k3s) mode**: `./g41.sh init k3s` (see [docs/zh/k3s-migration.md](docs/zh/k3s-migration.md)).
 
 ### Local Init
 

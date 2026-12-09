@@ -5,21 +5,21 @@ Docker Compose から k3s への移行。デュアルトラック共存、デー
 ## 前提条件
 
 - **RAM ≥ 1GB**（958MB VPS で実証済み）。**2GB 推奨** — 移行後 VPS を 1.6GB に増強し、cert-manager は常駐で稼働
-- リポジトリ同期済み（`k8s/`、`kits/*/k8s/`、最新 `g41.sh`）
+- リポジトリ同期済み（`k3s/`、`kits/*/k3s/`、最新 `g41.sh`）
 - 事前バックアップ：`./g41.sh kits pack -SAL`
 
 ## デプロイ
 
 ```bash
 # 一発実行：スリム k3s 導入 + ホストチューニング + 段階的デプロイ
-./g41.sh init k8s
+./g41.sh init k3s
 ```
 
 k3s（traefik/metrics-server/servicelb/local-storage 無効化）を導入し、tmpfs-kine +
 状態バックアップ/復元ユニットを適用、ホスト調整（journald volatile、zram、swappiness、
-snapd 停止、fail2ban 許可リスト）、その後 `k8s stage` で依存順にワークロードを起動します。
+snapd 停止、fail2ban 許可リスト）、その後 `k3s stage` で依存順にワークロードを起動します。
 
-## 1GB 構成の要点（`init k8s` が実施）
+## 1GB 構成の要点（`init k3s` が実施）
 
 1. **tmpfs kine** — sqlite データストアを `/dev/shm`（約 19MB）に配置。5 分タイマーで
    ディスクへバックアップし、起動時ユニットが復元。
@@ -31,12 +31,12 @@ snapd 停止、fail2ban 許可リスト）、その後 `k8s stage` で依存順�
 
 | タスク | コマンド |
 |---|---|
-| 全体適用 | `./g41.sh k8s apply --all` |
-| 段階的デプロイ | `./g41.sh k8s stage` |
-| nginx 設定再生成 | `./g41.sh k8s conf` |
-| hexo ブログ再構築 | `./g41.sh k8s hexo` |
-| イメージ再構築 | `./g41.sh k8s build` |
-| 状態確認 | `./g41.sh k8s status` |
+| 全体適用 | `./g41.sh k3s apply --all` |
+| 段階的デプロイ | `./g41.sh k3s stage` |
+| nginx 設定再生成 | `./g41.sh k3s conf` |
+| hexo ブログ再構築 | `./g41.sh k3s hexo` |
+| イメージ再構築 | `./g41.sh k3s build` |
+| 状態確認 | `./g41.sh k3s status` |
 
 ## 証明書
 
@@ -58,4 +58,4 @@ docker compose start   # コンテナは残存、データディレクトリは�
   api を redis Pod に統合、aria2+bt を 1 Pod に統合。
 - Service 名は nginx upstream に一致（例外：hexo は `hx`、api は `ra`）。
 - 外部ポートは hostPort/hostNetwork で compose と同一（80/443/53/853/51413）。
-- 詳細は `k8s/README.md` を参照。
+- 詳細は `k3s/README.md` を参照。

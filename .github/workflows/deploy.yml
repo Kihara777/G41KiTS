@@ -55,7 +55,7 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             cd ${{ secrets.VPS_PATH }}
-            ./g41.sh k8s conf
+            ./g41.sh k3s conf
             # 内容种子必须由仓库现生成再应用（2026-11-09）：
             # `g41-content` 此前是我手工 apply 的，全新部署不会带上它，
             # 而 tile/i18n 的内容解析已经只靠它。顺序在 workloads 之前——
@@ -66,4 +66,4 @@ jobs:
             # 靠人手工 cp——而实测两者 inode 不同源，改仓库不等于改运行的那份。
             ./g41.sh kits api-src
             kubectl apply -f dist/g41-api-src.yaml
-            ./g41.sh k8s apply --all
+            ./g41.sh k3s apply --all

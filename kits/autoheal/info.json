@@ -1,6 +1,6 @@
 {
   "name": "Autoheal",
-  "desc": "Legacy Docker auto-restart — retired under k8s (native liveness probes); Compose backend only",
+  "desc": "Legacy Docker auto-restart — retired under k3s (native liveness probes); Compose backend only",
   "depends": [
     "core",
     "dsock"

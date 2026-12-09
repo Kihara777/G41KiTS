@@ -4,7 +4,7 @@
   "depends": [
     "nginx"
   ],
-  "k8s": {
+  "k3s": {
     "secret": "dsh-relay-credentials",
     "hostPath": "/opt/g41/.relay"
   },

@@ -44,7 +44,7 @@ install) shift 2; kits_install "$@";;
 
 README 有一处 2026-11-12 的更正（`README.md` 部署一节下面）：
 
-> 在 k8s 后端下 `kits add` 走的是**宿主内容装配**，而内容已改由 `g41-content`
+> 在 k3s 后端下 `kits add` 走的是**宿主内容装配**，而内容已改由 `g41-content`
 > ConfigMap 供给（`kits content`）、api 源码由 `g41-api-src` 供给——铺出去的文件
 > **没有消费者**。装模块请用 `kits install`；`kits add` 现在会打印提示但不阻断。
 

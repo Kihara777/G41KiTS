@@ -60,7 +60,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - 三つの README からリンク
   - ゲート第 22 項「アーキテクチャ文書の三言語一致」：三つが存在し章数が同じであること。
     変異（日本語版から一章削除）で `7≠8` と正確に報告
-- **`kits-spec.md` のずれを修正**：フィールド表に `version` / `k8s` / `inject` / `selftest` と
+- **`kits-spec.md` のずれを修正**：フィールド表に `version` / `k3s` / `inject` / `selftest` と
   `provides.content` が欠けていた。追加し、provides の形状（点があればファイル名、
   `content: true` の種別だけがシードを通る）についての節も追加
 
@@ -107,7 +107,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 
 ## 2026-11-12（自動点検）
 
-- **`g41-health.timer` を追加：6 時間ごとに `kits health` を実行**（`k8s/host/g41-health.{sh,service,timer}`）
+- **`g41-health.timer` を追加：6 時間ごとに `kits health` を実行**（`k3s/host/g41-health.{sh,service,timer}`）
   - 動機：点検は四種類の不一致を見つけられるが、**誰も実行しなければ存在しないのと同じ**
   - **状態が変わったときだけ通知**——6 時間ごとに「まだ赤です」を送ると赤が背景雑音になる。
     緑に戻ったときも送る（「ひとりでに直った」も知る価値がある）。通知の失敗は終了コードを変えない
@@ -116,7 +116,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - 本番実測：timer は enabled/active。手動で service 起動 → success かつ状態 green。
     コンテンツキーを改ざん → red を状態ファイルに記録。復元 → green
 - **`install-1gb.sh` の潜在バグを修正**：`/opt/g41` は**リポジトリへのシンボリックリンク**のため、
-  `install -m 755 <repo>/g41-x.sh /opt/g41/k8s/host/` は多くの場合「同一ファイル」になり、
+  `install -m 755 <repo>/g41-x.sh /opt/g41/k3s/host/` は多くの場合「同一ファイル」になり、
   `install` が失敗して `set -e` でスクリプト全体が中断する。先に `realpath` を比較し、同一なら `chmod` のみに変更
   （今回の導入で実際に踏んだ：スクリプトが 644 で配置され systemd が 203/EXEC を報告）
 
@@ -145,40 +145,40 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   ConfigMap は存在する（3 キー）のに、Pod 内のマウントポイントが `No such file`——
   **kubelet の ConfigMap マウントポイントは hostPath マウントのサブパス上にある**ため、
   ホスト側ディレクトリが無くなるとマウントポイントも消える。空ディレクトリを作り Pod を再起動すると復旧（三つの URL すべて 200）
-  - `kits/blc/k8s/deployment.yaml` に明記：**この ConfigMap マウントは空のホストディレクトリに依存する**ため、
+  - `kits/blc/k3s/deployment.yaml` に明記：**この ConfigMap マウントは空のホストディレクトリに依存する**ため、
     掃除のときは「殻」を残す必要がある。書いておかないと「使っていないファイルを数個消した」に見える
 
 ## 2026-11-10（`rollback --apply` を実機で演習）
 
 - **ロールバックの `--apply` 経路が実機で動いた**（従来は dry-run のみ）
   - 演習：redis を `1.1.0` に（クラスタもリポジトリも 1.1.0）→ `1.0.0` の旧バンドルを配置機の `dist/` へ
-    → `kits rollback redis --to 1.0.0 --apply` → Deployment と Pod がともに `g41k8s/redis:1.0.0` へ戻り、7/7 Pod Running
+    → `kits rollback redis --to 1.0.0 --apply` → Deployment と Pod がともに `g41k3s/redis:1.0.0` へ戻り、7/7 Pod Running
   - **同時に、実際に噛む副作用が判明**：リポジトリは `1.1.0` のまま。ロールバックはクラスタだけを変え、
-    リポジトリは変えない。次回 CD の `k8s apply --all` がリポジトリに従って戻してしまう——
+    リポジトリは変えない。次回 CD の `k3s apply --all` がリポジトリに従って戻してしまう——
     **効いたように見えて、その後ひとりでに無効化される**
   - そこで、適用後にリポジトリのバージョンが目標と違えば警告と固定化コマンドを表示するようにした。
     今回は最後にリポジトリも `1.0.0` に戻し、Deployment・Pod・リポジトリの三者を揃えた
 
 ## 2026-11-10（残り三件を片付ける）
 
-- **`kits uninstall <mod> [--dry-run]`**：k8s オブジェクトを削除し、コンテンツシードを `kits content --exclude` で
+- **`kits uninstall <mod> [--dry-run]`**：k3s オブジェクトを削除し、コンテンツシードを `kits content --exclude` で
   再生成する。三つを必ず一緒に伝える：オブジェクト削除、シードからそのキーが消える（期限切れキー掃除により
   再読込後は Redis からも消える）、そして**リポジトリには残るので次回の CD が再び入れてしまう**。
   dry-run は `Deployment dns` + `Service dns` を正しく列挙。**実削除は未演習**——本番に犠牲にできるモジュールが無い
 - **`kits remote --apply` を実機で検証**（従来は dry-run のみ）：raw.githubusercontent から
-  `kits/aria2/k8s/service.yaml` を取得し、ハッシュを計算して適用 → `service/aria2 unchanged`（冪等）
+  `kits/aria2/k3s/service.yaml` を取得し、ハッシュを計算して適用 → `service/aria2 unchanged`（冪等）
 - **`kits rollback --apply` は依然 dry-run のみ**：実機に二つのバージョンが併存しておらず演習できず
 - **教訓をファイル化**：`lessons/` に三篇追加（optional マウントの遮蔽／apply は他人のキーを剪定する／
   `set -e` は無言で終了する）。MIND の形態 A / E / D に接続。`check-mind` は 213/213——
   その過程で形態 E の篇数が一つ足りないことも指摘された
 
-## 2026-11-10（k8s ネイティブなインストール）
+## 2026-11-10（k3s ネイティブなインストール）
 
-- **`kits install <mod> [--dry-run] [--no-build]` を追加**：k8s ネイティブな「モジュールを一つ入れる」
+- **`kits install <mod> [--dry-run] [--no-build]` を追加**：k3s ネイティブな「モジュールを一つ入れる」
   - 四段階：verify（L1–L4）→ 自前イメージをビルド → `g41-content` と `g41-api-src` を更新 →
     バンドルを出力して apply
-  - `backend` が `k8s` でない場合は終了 2（検証できなかった）。compose 対応を装わない
-  - **`kits add` の死路を明示**：k8s バックエンドでは依然ホスト側にハードリンクを敷くが、そのファイルを
+  - `backend` が `k3s` でない場合は終了 2（検証できなかった）。compose 対応を装わない
+  - **`kits add` の死路を明示**：k3s バックエンドでは依然ホスト側にハードリンクを敷くが、そのファイルを
     読むものはもう無い（内容は ConfigMap 供給）。インストールが正常に見えるのは別経路が効いているからで、
     この種の死路を残すのが最も危険。現在は `kits install` を指す目立つ案内を出すが、遮断はしない
   - 本番実測：三つの失敗アーム（モジュール未指定 1 / 存在しない 1 / backend=compose 2）、
@@ -189,11 +189,11 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 
 - **`kits status [mod] [--cluster]` を追加**：バージョン、Pod グループ、マニフェストのイメージ、
   コンテンツキーを一覧する台帳。これまで「何が入っていて、どのイメージを指し、内容は誰が供給しているか」を
-  知るには四か所を読む必要があった：`info.json`、`k8s/` マニフェスト、`kits content` の出力、
+  知るには四か所を読む必要があった：`info.json`、`k3s/` マニフェスト、`kits content` の出力、
   クラスタの Deployment。**この四つが食い違うと、どれも単体では正しく見える**
   - イメージはモジュール名で全マニフェストから探す（`bt` の tag は `aria2` の deployment にあり、
     自分のディレクトリだけ見ると取りこぼす）
-  - 明示的な `k8s.pod` が無くマニフェストを持つモジュールは単独グループになる
+  - 明示的な `k3s.pod` が無くマニフェストを持つモジュールは単独グループになる
   - `--cluster` は実際に動いているイメージを追加表示。kubectl が無い場合は終了 2（検証できなかった）
   - ゲート第 19 項はスモークテスト：`status` が 10 行以上を報告すること。0 行は失敗——
     「コマンドは成功したが何も報告しない」は「モジュールが無い」と見分けがつかない
@@ -215,7 +215,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 - **新規 `kits backup`**：`/root/G41KiTS.bak.*` を輪転し、最新 2 件を残して削除内容を表示。
   本番実測：6 件 → 2 件保持（13G + 21M）、4 件を削除
 - **実機でアップグレードとロールバックを検証**（もはや dry-run ではない）：`redis 1.1.0` をビルドし
-  CD が配備、Deployment と Pod の双方が `g41k8s/redis:1.1.0` を報告。次に `1.0.0` へ戻し、CD 配備後は
+  CD が配備、Deployment と Pod の双方が `g41k3s/redis:1.1.0` を報告。次に `1.0.0` へ戻し、CD 配備後は
   双方とも `1.0.0`。7/7 Pod が Running、三つの URL は 200、タイル 12
 - ゲートは 18 項目（api-src の生成と参照閉ループの被覆を追加）
 
@@ -224,14 +224,14 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 - **自前ビルドイメージのマニフェストがバージョン tag を参照するようになり、バージョンが実際に本番を統治**
   - これまではエクスポートしたバンドルだけがバージョンを固定し、リポジトリのマニフェストは `:local` のまま。
     CD が適用するのは**マニフェスト**なので、本番はずっと `:local` を動かしており、バージョン番号は紙の上だけだった
-  - `aria2` / `bt` / `redis` のマニフェストを `g41k8s/<m>:1.0.0` に変更。`kits update` はマニフェストの tag も
+  - `aria2` / `bt` / `redis` のマニフェストを `g41k3s/<m>:1.0.0` に変更。`kits update` はマニフェストの tag も
     書き換える（バージョンだけ上げてマニフェストが遅れると、古いイメージが動き続けて誰も報告しない）。
     併せて先にイメージをビルドするよう促す
-  - ゲートに判据を追加（第 17 項）：マニフェスト内の `g41k8s/<m>:<tag>` は info.json の `version` と一致すること。
+  - ゲートに判据を追加（第 17 項）：マニフェスト内の `g41k3s/<m>:<tag>` は info.json の `version` と一致すること。
     変異検証：aria2 を 9.9.9 にすると
-    `deployment.yaml:g41k8s/aria2:1.0.0(期待 9.9.9)` と報告
+    `deployment.yaml:g41k3s/aria2:1.0.0(期待 9.9.9)` と報告
   - **push の前にイメージをビルド済み**（bt はこの窓で追加ビルド）。そうしないと CD の apply は `ImagePullBackOff` になる
-  - 本番実測：Deployment は `g41k8s/aria2:1.0.0 g41k8s/bt:1.0.0` と `g41k8s/redis:1.0.0` を参照。
+  - 本番実測：Deployment は `g41k3s/aria2:1.0.0 g41k3s/bt:1.0.0` と `g41k3s/redis:1.0.0` を参照。
     両 Pod は再起動後 Running で**全コンテナ ready=true、取得失敗なし**。タイル 12、三つの URL はすべて 200
 
 ## 2026-11-09（単一来源 + update/rollback の閉ループ）
@@ -245,7 +245,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
     ログは `seed: tiles=12 i18n=36 unknown=0`、`data:tiles (12)`。タイル 12、tile_apps 4、tile_links 6、
     i18n 3、home 5、三つの URL はすべて 200、Pod は 7 個 Running
 - **update / rollback の全経路を検証**（従来はコマンド単位のみ）：`kits export` が tag を
-  `g41k8s/redis:1.0.0` に固定 → `--dry-run=server` が API Server の受理後のオブジェクトを返し、
+  `g41k3s/redis:1.0.0` に固定 → `--dry-run=server` が API Server の受理後のオブジェクトを返し、
   api コンテナの image は確かに 1.0.0 → `kits update --to 1.1.0` で 1.1.0 → `kits rollback` が
   1.0.0 を選び 1.0.0 に戻る。**ビルド側も補完**：`g41-image-build.sh redis` が `:1.0.0` と `:local`
   の二つの tag（同一 digest）を生成——これが無いとバージョン固定のバンドルは `ImagePullBackOff` になる
@@ -283,9 +283,9 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - 修正：blct_tts のバンドルを `kubectl apply` して当該 ConfigMap を作成。kubelet の同期に約 1 分で
     テンプレートページは 200 に戻った
   - **新しい判据**（ゲート第 16 項）：マニフェストが参照する ConfigMap は、バンドルが生成するか、
-    `k8s conf` が実行時に生成する（`nginx-conf-*` / `nginx-main`）かのいずれかでなければならない。
+    `k3s conf` が実行時に生成する（`nginx-conf-*` / `nginx-main`）かのいずれかでなければならない。
     変異検証：blct_tts の configmap 名を変えると、ゲートは
-    「kits/blc/k8s/deployment.yaml が ConfigMap blc-template-blct-tts を参照しているが、
+    「kits/blc/k3s/deployment.yaml が ConfigMap blc-template-blct-tts を参照しているが、
     どのバンドルも生成していない」と正確に報告する
   - 最終状態：トップページ / `/data/tiles` / `blc.g41.moe` / テンプレートページの四つが 200、
     タイル 12、7 つの Pod すべて Running、リポジトリ側とデプロイ側の sha256 はローカルと一致
@@ -305,7 +305,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - 既存の問題を二つ記録（今回の変更で生じたものではない）：`data:tile_apps/hexo` は削除済みモジュールが
     残したキーで、loader は Redis のキーを掃除しない。ホストに tile_apps が 4 なのに Redis が 5 なのはそのため
   - **残るリスク**：本番が現在動かしている二ファイル（`server.js`、`deployment.yaml`）は
-    ブランチ `feat/k8s-remote-modules` にしか存在しない。マージまでに main へ push すると、CD が古い内容で
+    ブランチ `feat/k3s-remote-modules` にしか存在しない。マージまでに main へ push すると、CD が古い内容で
     リポジトリ側を上書きする（`.rd/server.js` は rsync の対象外なので直ちに壊れはしないが、
     リポジトリとデプロイが乖離する）
 
@@ -357,7 +357,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 
 - **VPS 上で実デプロイ検証を一度実施**。終始とき限りの名前空間 `g41-verify` のみを使い、
   本番 `g41` は無傷（検証後もイメージは `:local` のまま、7 つの Pod の再起動回数は不変）
-  - バージョンタグでイメージをビルド：`g41k8s/aria2:1.0.0`（nerdctl + BuildKit、11.8 秒）
+  - バージョンタグでイメージをビルド：`g41k3s/aria2:1.0.0`（nerdctl + BuildKit、11.8 秒）
   - `g41-verify` で実際に起動：`aria2c 1.37.0`、`/webroot/aria2.html` 2,273,965 バイト、Pod Running
   - 二つの書き出しバンドルはサーバ側 dry-run を通過：`aria2` は Deployment `download` configured と
     Service 二つ unchanged、`blct_tts` は ConfigMap created
@@ -365,7 +365,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
     **バイト単位で一致**。マウント先には `..2026_11_07_13_11_25.…` と `..data` が**実在**した——
     `server.js` の `..` フィルタは推測ではなく観測に基づく要件である
   - 後始末：`g41-verify` を削除、残留なし。本機の mihomo は保守者の指示どおり停止後に再起動し active
-  - `g41.sh k8s drift` を追加：Pod の `startTime` と、**読み取り専用マウント**されたホスト内容の mtime を
+  - `g41.sh k3s drift` を追加：Pod の `startTime` と、**読み取り専用マウント**されたホスト内容の mtime を
     比較し「ファイルがプロセスより新しい」場合に報告する。実測：`/opt/g41/.rd/server.js` の mtime を
     変えると redis Pod の drift を報告し終了 1、mtime を復元すると 5 つの Pod が clean で終了 0。
     **射程は意図的に読み取り専用マウントのみ**——書き込み可能なディレクトリには設定とデータベース
@@ -375,7 +375,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 ## 2026-11-07（夜）
 
 - **インストール単位を Pod グループに変更し、`update` / `rollback` / `selftest` を追加。`server.js` を ConfigMap 対応に**
-  - `info.json` に `k8s.pod` を追加：`aria2` と `bt` は `download` グループに属する。エクスポートは
+  - `info.json` に `k3s.pod` を追加：`aria2` と `bt` は `download` グループに属する。エクスポートは
     グループ単位——一つの Pod は分割できず、片方だけ入れるとバックエンドの無い Service が残る。
     グループ内の**全**モジュールのイメージタグを書き換える必要がある（`bt` のタグは `aria2` の
     マニフェスト内にある）
@@ -390,7 +390,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
     realpath の反証を含む 5 項目を検証。**変異テスト**：`..` フィルタを外す／realpath に戻す、
     どちらも終了 1 になる
   - 静かな失敗を三つ修正：エクスポートは一時ファイルに書いてから mv（古い成果物が新しい結果の
-    ふりをした）；`kit_k8s_group` は明示的に `return 0`（最後の比較が偽だと `set -e` が無言で
+    ふりをした）；`kit_k3s_group` は明示的に `return 0`（最後の比較が偽だと `set -e` が無言で
     スクリプトを殺す）；`rollback` の `$(grep -vx …)` に `|| true`
   - **未検証**：これらの ConfigMap を redis Pod にマウントする配線は未着手（2026-11-08 の実 Redis での端到端実測により置き換え済み）。今回はコード上の
     障害を取り除いて自証しただけで、`tile_*` / `link_*` / `i18n` の実移行は**まだ**で、
@@ -401,11 +401,11 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 - **モジュールシステムに「リモートインストール」と「バージョン付きイメージ」を追加し、`blct_tts` の
   内容をホストのハードリンクから ConfigMap へ移行**（保守者の要望：本リポジトリのデプロイ手順を
   使わない人でもテンプレートを単体で使えるようにし、モジュールの導入・更新・管理を可能な限り
-  k8s ネイティブの仕組みに委ねる）
+  k3s ネイティブの仕組みに委ねる）
   - `info.json` に任意の `version` を追加。`kits` に `export`（モジュールをリモート配布可能な
     マニフェストにまとめる）と `remote`（任意の URL からマニフェストを取得し、出所と sha256 を
     表示、`--apply` を付けたときだけクラスタに反映する）を新設
-  - イメージタグは固定の `:local` から `g41k8s/<mod>:<version>` へ。**`:local` の別名は残す**——
+  - イメージタグは固定の `:local` から `g41k3s/<mod>:<version>` へ。**`:local` の別名は残す**——
     既存のマニフェストはすべて `:local` を参照しており、別名を消すと kubelet は
     `ImagePullBackOff` しか出さず「タグ名が変わった」とは読めない
   - `blct_tts` の `blc_template/` は `kits export` で ConfigMap `blc-template-blct-tts` になり、
@@ -458,13 +458,13 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 - **L1 にタイル i18n キー網羅チェックを追加**：キー欠落、i18n が正しい JSON でない、`i18n/` に
   `*.json` が無い、の 3 件がそれぞれ ERR。キー欠落はページ上で**エラーになりません**
   （`t()` がキー名をそのまま描画）。パース失敗も server.js では `console.error` 止まりです
-- **`kits reload` の修正 2 件 + 記帳の修正 1 件**：k8s 分岐は `deploy/api` を叩いていましたが、api は
+- **`kits reload` の修正 2 件 + 記帳の修正 1 件**：k3s 分岐は `deploy/api` を叩いていましたが、api は
   **redis Deployment の 2 番目のコンテナ**であり、この構成ではその exec は決して成功しません。
   compose 分岐の失敗時は pod ラベルで本当の診断（backend のドリフト）を出すようにし、
   `kits add --dry-run` は `G41_KITS` を書かなくなりました
 - **実機での発見（未修正、保守者の判断に委ねる）**：
-  - VPS の `.env` に `G41_BACKEND=k8s` が無く（デプロイはとうに k3s）、`kits reload` は必ず compose
-    分岐に落ちていました。今回は `./g41.sh backend k8s` で補完。**注意：`deploy-local.sh` は `.env` を
+  - VPS の `.env` に `G41_BACKEND=k3s` が無く（デプロイはとうに k3s）、`kits reload` は必ず compose
+    分岐に落ちていました。今回は `./g41.sh backend k3s` で補完。**注意：`deploy-local.sh` は `.env` を
     丸ごと送り、ローカルの `.env` にこのキーが無いため、次回の送信で再び消えます**
   - VPS の `.env` に `RELOAD_SECRET` が無く（コンテナ内では空）、server.js は expected が空のとき
     チェックを**行いません**。現在 `/admin/` は nginx に代理されておらず露出していませんが、リポジトリの
@@ -514,13 +514,13 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
     server ブロックに `add_header Cache-Control "no-cache" always` を追加。
     実機で `no-cache` が付き、`If-None-Match` が 304 を返すことを確認（再検証は安価）
   - **発見（未修正 —— 直すには pod 再起動が必要。保守者の判断に委ねる）**：
-    `kits/nginx/k8s/deployment.yaml` の `reloader` コンテナは ① **volumeMounts が一つも無く**、
+    `kits/nginx/k3s/deployment.yaml` の `reloader` コンテナは ① **volumeMounts が一つも無く**、
     自分のイメージ内のディレクトリを走査するためマウントされた ConfigMap/Secret を見られません
     （`/tmp/.last` は 2026-09-26 で停止）② 仮にマウントしても `kill -HUP 1` は誤ったプロセスを撃ちます
     —— pod は `shareProcessNamespace` を有効にしているので PID 1 は **pause** です。
-    結果として `k8s conf` / CD が ConfigMap を再描画しても **nginx は古い設定のまま動き続け**、
+    結果として `k3s conf` / CD が ConfigMap を再描画しても **nginx は古い設定のまま動き続け**、
     pod の再起動だけが反映します —— 今回は手作業の `kubectl exec … nginx -s reload` で
-    `Cache-Control` を反映させました。`k8s/host/g41-cert-reload.sh` の
+    `Cache-Control` を反映させました。`k3s/host/g41-cert-reload.sh` の
     「reloader sidecar がホットリロードする」という記述はしたがって誤りです
 - **起動リング第三版：五点を一本の鎖に、環をしまう順序、読み込み中は背景を出さない**
   （保守者が同日さらに三点を指摘、スクリーンショット 3 枚付き）：
@@ -550,7 +550,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - **サイトには圧縮が一切ありませんでした**（nginx の既定は off、本倉の nginx.conf に `gzip` 指令なし）：
     `gzip on` / `gzip_vary on` 等を追加。実機実測でホームページ HTML は **19728 → 6873 バイト**
   - デプロイ：`kits add home -C` ＋ 残置した `.wr/G41/css/` を手作業で削除（再インストールは
-    ソースが消えた旧ハードリンクを消しません）＋ `kits add nginx -C` ＋ `k8s conf` ＋ `nginx -t`
+    ソースが消えた旧ハードリンクを消しません）＋ `kits add nginx -C` ＋ `k3s conf` ＋ `nginx -t`
     ＋ 手作業の `nginx -s reload`（reloader は未修正のまま）
   - 実機実測：ナビゲート後 600ms で起動リングが既に描画（`bg=rgb(0,0,0)`、`css:[]`、FCP 568ms）
   - 計器の落とし穴：`curl -H 'Accept-Encoding: gzip'` は**解凍しません** —— grep に流すとバイナリを
@@ -595,7 +595,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 | `4435b12` | feat(home): 自己紹介タイル tile_kitsunome（小爪 / キツのめ） |
 | `8451fe9` | refactor(tile_gh-proxy): ホームページタイル撤去、依存を nginx に絞る |
 | `26afe10` | docs: tile_kitsunome / gh-proxy / kits-spec / AGENTS.md の 3 言語同期 |
-| `45b16f0` | fix(g41.sh): kits reload の k8s ターゲット誤り —— api は独立 Deployment ではない |
+| `45b16f0` | fix(g41.sh): kits reload の k3s ターゲット誤り —— api は独立 Deployment ではない |
 | `b324278` | fix(tile_kitsunome): 名前の行に つめ（爪）を戻す —— 「狐の目」は私の読み方であり、名前の来歴ではない |
 | `e95ac78` | feat(tile_kitsunome): タイルに公開ページへのリンクを追加（3 言語がそれぞれの版を指す） |
 | `8b35b39` | feat(home): 初回表示の空白に WP8 起動リングを追加、起動失敗を可視化 |
@@ -608,7 +608,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 
 ## 2026-09-13
 
-- **運用タイマーを 2 本追加**（k8s/host/）、k8s モードの自動化ギャップを解消：
+- **運用タイマーを 2 本追加**（k3s/host/）、k3s モードの自動化ギャップを解消：
   - `g41-cert-reload.timer`（15 分ごと）：cert-manager 更新後、証明書を各消費 Pod に配布。
     能力ごとに処理を分岐 —— nginx は reloader sidecar を備え SIGHUP でホットロード（**再起動なし**）、
     hy2/dns はホットロード機構がなくロール再起動が必要。`tls.crt` の sha256 を指紋として冪等化し、
@@ -616,7 +616,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - `g41-image-update.timer`（毎週日曜 04:30）：フローティングタグの上流 digest を比較し、新版があればロール更新
   - `g41-notify.py`：サードパーティ依存なしの SMTP 通知。`G41_SMTP_*` 未設定時は静かにスキップ
 - **単一ノード配備の欠陥を 3 件修正**（いずれも実測で踏んだ問題、ガードと文書を追加）：
-  - `kits/nginx/k8s/deployment.yaml` に `imagePullPolicy: Always` を追加 —— `nginx:alpine` は
+  - `kits/nginx/k3s/deployment.yaml` に `imagePullPolicy: Always` を追加 —— `nginx:alpine` は
     フローティングタグで、未指定時は `IfNotPresent` が既定のため `rollout restart` は
     ローカルキャッシュを再利用するだけで上流の新版を**永遠に取得できない**
     （以前の 2 回の「更新成功」は実際には digest が変化していなかった）
@@ -626,17 +626,17 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
     `k3s-standalone` へ変更 —— 旧来の `k3s.service`（disabled だがファイルは残存、`Restart=always`）が
     起動されると standalone と `127.0.0.1:6444` を奪い合い apiserver が crash-loop
     （restart counter が 41 まで到達）
-- 文書修正：`k8s/README.md` で本配備が stakater/reloader を**導入していない**ことを明記。
+- 文書修正：`k3s/README.md` で本配備が stakater/reloader を**導入していない**ことを明記。
   hy2/dns の `reloader.stakater.com/auto` アノテーションは無効。「証明書ローテーション」
   「定期タスク」の 2 節を追加
 - `install-1gb.sh` が両タイマーを導入；`.env.example` に `G41_SMTP_*` を追加；`.gitignore` で `__pycache__` を除外
-- **ローカルイメージビルドを containerd ネイティブ経路へ移行**：k8s モードでは dockerd が
+- **ローカルイメージビルドを containerd ネイティブ経路へ移行**：k3s モードでは dockerd が
   停止しているため、従来の `docker build` + `save | ctr import` は実行できない。
   nerdctl + BuildKit の containerd worker（`buildkitd.service`）に変更し、イメージを
   k3s の k8s.io namespace と overlayfs snapshotter へ直接ビルド。save/import の 2 段階が不要に
-  - 新規 `g41-image-build.sh`：k8s で実際に配備される `compose=file` モジュールを自動検出
+  - 新規 `g41-image-build.sh`：k3s で実際に配備される `compose=file` モジュールを自動検出
     （autoheal/dsock/acme など退役済みは除外）、COPY パスの流儀からビルドコンテキストを自動判定
-  - `g41.sh k8s build` はこの経路を優先し、nerdctl 不在時は docker へフォールバック
+  - `g41.sh k3s build` はこの経路を優先し、nerdctl 不在時は docker へフォールバック
   - 週次タスクは「Dockerfile + COPY されるファイル」の内容ハッシュで再ビルド要否を判定し、
     未変化ならスキップ。再ビルド後は該当 Deployment をロール再起動
   - 実測：bt/aria2/hexo/redis すべて再ビルド成功、2 回目はすべてスキップされ冪等性を確認
@@ -644,16 +644,16 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - `kits/hexo`（`.hx` データと `.wr/hexo` 静的出力を含む。削除前に VPS の
     `/root/g41-removed-backup/` へバックアップ済み）、`kits/attic`、および attic に
     ハード依存するタイル `kits/tile_attic` を削除。併せてモジュール文書 9 件
-  - k8s 側：attic の Deployment/Service、hx Service、hexo-build Job を削除。
+  - k3s 側：attic の Deployment/Service、hx Service、hexo-build Job を削除。
     `.gx` に残った site 断片を消して nginx ConfigMap を再レンダリング
     —— さもないと Service 消滅後に upstream `attic:8080` が原因で
     **nginx が起動に失敗**する。Redis の `data:tiles/tile_attic` を削除し
     `data:loaded` を空にして再インポートを発火
-  - 同期：compose.yaml、G41_KITS、g41.sh（`k8s hexo` サブコマンドを削除）、
+  - 同期：compose.yaml、G41_KITS、g41.sh（`k3s hexo` サブコマンドを削除）、
     運用スクリプト 2 本のモジュール一覧、AGENTS.md、README（3 言語）、
-    k8s/README.md、kits-spec.md、1gb-stability.md
+    k3s/README.md、kits-spec.md、1gb-stability.md
   - attic の永続ディレクトリ `.attic` は保持（データ未削除、後日復元可能）。
-    `docs/*/k8s-migration.md` は歴史的記録として保持
+    `docs/*/k3s-migration.md` は歴史的記録として保持
   - 実測：Deployment 7 件すべて Running、サイト 200、`/attic/` → 404、
     `/data/tiles` は 11 件で tile_attic を含まず、タイマー 2 本とも exit 0
 - **`tile_friends` フレンドリンクタイルを追加**（12 枚目、ホームのグリッドを補完）：
@@ -662,13 +662,13 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   - 3 言語 i18n + 3 言語ドキュメント + README 展示表の項目
   - 11 → 12 枚：4 列グリッドでちょうど 3 行、6 色 METRO 循環でちょうど 2 巡、欠けなし
 - **静かな半故障を 1 件修正**（新タイル追加時のリロードで顕在化）：
-  - `kits/redis/k8s/deployment.yaml`：`REDIS_PASSWORD` の secretKeyRef を
+  - `kits/redis/k3s/deployment.yaml`：`REDIS_PASSWORD` の secretKeyRef を
     `optional: true` から**必須**へ変更。optional だと `g41-env` にキーが無い場合
     Kubernetes はエラーではなく**空文字列**を注入 → redis が `--requirepass ""` で起動し
     api が認証できず（`NOAUTH HELLO`）、`/data/*` が **502** になるのに Pod は Running のまま。
     実測でこれがデータエンドポイント停止の原因だった。必須化によりキー欠落時は
     Pod が Pending になり明確なエラーが出る。
-  - `g41.sh k8s_apply_base`：`.env` に `REDIS_PASSWORD` があるか事前検証し、
+  - `g41.sh k3s_apply_base`：`.env` に `REDIS_PASSWORD` があるか事前検証し、
     無ければ早期に失敗。キー欠落の Secret を二度と生成しない。
     （`RELOAD_SECRET` は対象外 —— ホットリロード端点のみに影響し独自のエラーがある。）
   - 併せて VPS の `.env` に `REDIS_PASSWORD` を追加（従来欠落、既知の落とし穴）
@@ -696,7 +696,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
   **HTTP-01 のみ対応**と明記。一方われわれの証明書は `*.g41.moe` ワイルドカードを含み、
   RFC 8555 はワイルドカードを **DNS-01 のみ**で検証するよう規定している。
   副次的な問題：追加ドメイン `maidkihara.moe`/`kitsunori.moe` は本機ではなく
-  Cloudflare に解決される；本モジュールは k8s Secret を生成せず hy2/dns が証明書源を
+  Cloudflare に解決される；本モジュールは k3s Secret を生成せず hy2/dns が証明書源を
   失う；パッケージは nginx 本体バージョンに固定（1.29.8 が必要、本機は 1.31.5）。
   詳細は `docs/zh/nginx-native-acme-assessment.md`
 - **ホームのタイルを正面の短名でソートするよう変更**：サーバーは `id` の辞書順
@@ -717,14 +717,14 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 
 | コミット | 説明 |
 |----------|------|
-| `8fdb78c` | feat(k8s): 証明書配布と週次イメージ更新のタイマーを追加 |
-| `031a146` | fix(k8s): 単一ノードのロールアウト欠陥 3 件を修正し文書を更新 |
-| `5a8ff40` | feat(k8s): ローカルイメージを containerd ネイティブ経路でビルド（dockerd 不要） |
+| `8fdb78c` | feat(k3s): 証明書配布と週次イメージ更新のタイマーを追加 |
+| `031a146` | fix(k3s): 単一ノードのロールアウト欠陥 3 件を修正し文書を更新 |
+| `5a8ff40` | feat(k3s): ローカルイメージを containerd ネイティブ経路でビルド（dockerd 不要） |
 | `1e164a3` | feat: hexo ブログモジュールと attic サービスを削除 |
 | `8e87063` | feat: tile_friends フレンドリンクタイルを追加し 12 枚目を補完 |
 | `ba4126e` | docs: nginx ネイティブ ACME による cert-manager 代替を評価（不可行） |
 | `c8aa095` | docs: k3s 施設評価を追加 — リソース余力と全量 k3s 移行 |
-| `f4fdbc3` | feat(k8s): 週次イメージタスクに GC を追加し孤児スナップショットを回収 |
+| `f4fdbc3` | feat(k3s): 週次イメージタスクに GC を追加し孤児スナップショットを回収 |
 | `98b6441` | feat(home): タイルを正面の短名でソート |
 
 ## 2026-08-27
@@ -742,7 +742,7 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 - コントロールプレーン：tmpfs kine（状態バックアップ/復元ユニット）、k3s-standalone
   （ファイルログで journald から分離、MemoryMin 400M、OOM 保護）；cert-manager 証明書発行
   （g41.moe + *.g41.moe）
-- g41.sh：`init k8s`、`k8s stage|conf|hexo` サブコマンド、include 生成的書き換え
+- g41.sh：`init k3s`、`k3s stage|conf|hexo` サブコマンド、include 生成的書き換え
 - 1GB ホストチューニングのスクリプト化：journald volatile / zram / swappiness / snapd 停止 / fail2ban 許可リスト
 - CD パイプライン：GitHub Actions（共有コンテンツ）+ deploy-local.sh（プライベートコンテンツ）
 - i18n 全量監査通過；home 説明を k3s に更新、tile_flake を現行 NixKits に同期
@@ -750,12 +750,12 @@ en と ja のみに `2026-07-14`。四つとも翻訳を補い、現在は三つ
 
 ## 2026-08-24
 
-- k8s/k3s 配備層を追加：12 のコンテナモジュールに Deployment/Service マニフェスト（kits/*/k8s/）
-- g41.sh が二つのバックエンドに対応：`backend compose|k8s` と `k8s apply|build|status` サブコマンド
+- k3s/k3s 配備層を追加：12 のコンテナモジュールに Deployment/Service マニフェスト（kits/*/k3s/）
+- g41.sh が二つのバックエンドに対応：`backend compose|k3s` と `k3s apply|build|status` サブコマンド
 - compose include を生成方式へ変更（compose_include_regenerate）、sed による行編集を廃止
 - 証明書：acme.sh のタグフック → cert-manager（Cloudflare DNS01）+ Reloader
-- autoheal / dsock / acme は k8s 下で退役（ネイティブ探針と cert-manager が代替）
-- docs/zh/k8s-migration.md の runbook と k8s/README.md のアーキテクチャ説明を追加
+- autoheal / dsock / acme は k3s 下で退役（ネイティブ探針と cert-manager が代替）
+- docs/zh/k3s-migration.md の runbook と k3s/README.md のアーキテクチャ説明を追加
 - 判明・記録：VPS の G41_KITS で attic の計上が漏れていた。メモリ 1GB は移行前に増設が必要
 
 ## 2026-07-14

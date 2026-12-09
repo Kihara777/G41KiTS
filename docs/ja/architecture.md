@@ -5,7 +5,7 @@
 判定がどこにあるか**を一枚で示す。
 
 フィールド単位の詳細は [kits-spec.md](kits-spec.md)、移行の経緯は
-[k8s-migration.md](k8s-migration.md) を参照。
+[k3s-migration.md](k3s-migration.md) を参照。
 
 ## 一言で
 
@@ -22,7 +22,7 @@ kits/<名前>/
 ├── link.json          │
 ├── i18n/<lang>.json   │
 ├── data/<name>.json   ┘
-├── k8s/*.yaml         クラスタのマニフェスト（これがあるモジュールだけが配備される）
+├── k3s/*.yaml         クラスタのマニフェスト（これがあるモジュールだけが配備される）
 ├── store/             実行ディレクトリへ hardlink するファイル（一部のモジュール）
 └── .local/            配備固有のファイル（コミットしない）
 ```
@@ -49,7 +49,7 @@ kits/<名前>/
           │                                                          │
           │                                            redis Pod: /app/server.js
           │
-          ├──(3) g41-image-build.sh ──→ containerd: g41k8s/<モジュール>:<バージョン>（+:local 別名）
+          ├──(3) g41-image-build.sh ──→ containerd: g41k3s/<モジュール>:<バージョン>（+:local 別名）
           │
           └──(4) kits export <モジュール> ──→ dist/<モジュール>-<バージョン>.yaml ──kubectl apply──→ クラスタ
 
@@ -97,11 +97,11 @@ git push
         ├─ 配備機へ rsync
         ├─ kits content → apply g41-content
         ├─ kits api-src → apply g41-api-src
-        └─ k8s apply --all
+        └─ k3s apply --all
 ```
 
 イメージはこの線上に無い：**自前イメージは配備機の containerd にしか無く**、
-`/opt/g41/k8s/host/g41-image-build.sh` で構築する（引数なし＝配備済みの全モジュール）。これが復旧経路。
+`/opt/g41/k3s/host/g41-image-build.sh` で構築する（引数なし＝配備済みの全モジュール）。これが復旧経路。
 
 ## コマンド一覧
 
@@ -116,8 +116,8 @@ git push
 | `kits images --verify` | マニフェスト参照のタグが containerd にあるか | apply の前に |
 | `kits remote <url>` | 外部 URL からマニフェストを一つ導入 | 外部拡張の導入 |
 
-k8s バックエンドでは `kits add` / `kits del` は `install` / `uninstall` へ**転送**される——
-元のホスト組み立て経路には k8s での消費者が無い。
+k3s バックエンドでは `kits add` / `kits del` は `install` / `uninstall` へ**転送**される——
+元のホスト組み立て経路には k3s での消費者が無い。
 
 ## 判定はどこにあるか
 

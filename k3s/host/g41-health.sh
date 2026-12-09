@@ -13,7 +13,7 @@ set -uo pipefail
 
 REPO=${G41_REPO:-/opt/g41}
 STATE=${G41_HEALTH_STATE:-/var/lib/g41/health-last}
-NOTIFY="$REPO/k8s/host/g41-notify.py"
+NOTIFY="$REPO/k3s/host/g41-notify.py"
 
 cd "$REPO" || { echo "FATAL: $REPO 不存在"; exit 2; }
 

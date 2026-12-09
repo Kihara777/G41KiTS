@@ -1,6 +1,6 @@
 {
   "name": "ACME",
-  "desc": "Legacy cert management (acme.sh) — retired under k8s (cert-manager replaces it); Compose backend only",
+  "desc": "Legacy cert management (acme.sh) — retired under k3s (cert-manager replaces it); Compose backend only",
   "depends": [
     "core",
     "dsock"

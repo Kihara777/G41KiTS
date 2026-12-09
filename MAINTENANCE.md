@@ -54,7 +54,7 @@ en 与 ja 独有 `2026-07-14`。四条全部补齐翻译，三份现为 **34 条
   - 图用 ASCII（本地与 GitHub 都能看，不依赖 mermaid）
   - 三份 README 挂上入口链接
   - 闸门新增第 22 项「架构文档三语一致」：三份必须都在且章节数相同；变异（日文删一节）→ `7≠8`
-- **修 `kits-spec.md` 的漂移**：字段表缺 `version` / `k8s` / `inject` / `selftest` 与
+- **修 `kits-spec.md` 的漂移**：字段表缺 `version` / `k3s` / `inject` / `selftest` 与
   `provides.content`；补上，并加一节说明 provides 的形状（含点即文件名、`content:true` 才进种子）
 
 ## 2026-11-12（模块类型与目标位置改回 provider 驱动）
@@ -93,7 +93,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 
 ## 2026-11-12（自动巡检）
 
-- **新增 `g41-health.timer`：每 6 小时自动跑一次 `kits health`**（`k8s/host/g41-health.{sh,service,timer}`）
+- **新增 `g41-health.timer`：每 6 小时自动跑一次 `kits health`**（`k3s/host/g41-health.{sh,service,timer}`）
   - 动机：体检能查出四类不一致，但**没人跑它就等于没有**
   - **只在状态变化时通知**——每 6 小时发一封「还是红的」会把红变成背景噪音；
     恢复成绿时也发一封，因为「它自己好了」同样值得知道。通知失败不影响退出码
@@ -102,7 +102,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   - 实测（生产）：timer enabled/active；手动启动 service → success、状态 green；
     篡改内容键 → red 并记入状态文件；恢复 → green
 - **修 `install-1gb.sh` 的潜在 bug**：`/opt/g41` 是指向仓库的符号链接，
-  `install -m 755 <仓库>/g41-x.sh /opt/g41/k8s/host/` 常是「同一文件」，
+  `install -m 755 <仓库>/g41-x.sh /opt/g41/k3s/host/` 常是「同一文件」，
   `install` 报错并在 `set -e` 下中断整个脚本。改成先比 `realpath`，同文件时只 `chmod`
   （本次安装时就踩到了：脚本 644 落地，systemd 报 203/EXEC）
 
@@ -129,37 +129,37 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 - **踩到一个新耦合**：移走 `blc` 模板的宿主目录后，模板页 404。ConfigMap 还在（3 个键），
   但 Pod 里那个挂载点 `No such file`——**kubelet 的 ConfigMap 挂载点落在 hostPath 挂载的子路径上**，
   宿主目录没了，挂载点也没了。`mkdir` 一个空目录再重启 Pod 即恢复（三项 URL 全 200）
-  - 已写进 `kits/blc/k8s/deployment.yaml` 的注释：**这条 ConfigMap 挂载依赖一个空的宿主目录**，
+  - 已写进 `kits/blc/k3s/deployment.yaml` 的注释：**这条 ConfigMap 挂载依赖一个空的宿主目录**，
     清理时要留壳。不写下来的话，它看起来只是「删了几个没用的文件」
 
 ## 2026-11-10（rollback --apply 真机演练）
 
 - **回滚的 `--apply` 路径真机跑通了**（此前只有 dry-run）
   - 演练：redis 升 `1.1.0`（集群与仓库都 1.1.0）→ 把 `1.0.0` 旧包放进部署机 `dist/`
-    → `kits rollback redis --to 1.0.0 --apply` → Deployment 与 Pod 都回到 `g41k8s/redis:1.0.0`，7/7 Pod Running
+    → `kits rollback redis --to 1.0.0 --apply` → Deployment 与 Pod 都回到 `g41k3s/redis:1.0.0`，7/7 Pod Running
   - **同时暴露一个真会咬人的后果**：仓库仍是 `1.1.0`。回滚只改集群、不改仓库，
-    下一次 CD 的 `k8s apply --all` 会按仓库把它改回去——**回滚看起来生效，然后自己失效**
+    下一次 CD 的 `k3s apply --all` 会按仓库把它改回去——**回滚看起来生效，然后自己失效**
   - 因此 rollback 成功应用后，若仓库版本与目标不一致就直接打印警告并给出固化命令；
     本次最后把仓库也改回 `1.0.0`，Deployment / Pod / 仓库三方对齐
 
 ## 2026-11-10（补齐清单里剩下的三件）
 
-- **`kits uninstall <mod> [--dry-run]`**：删 k8s 对象 + 重生成内容种子（`kits content --exclude`）。
+- **`kits uninstall <mod> [--dry-run]`**：删 k3s 对象 + 重生成内容种子（`kits content --exclude`）。
   三件必须一起说清：删对象、种子里去掉它的键（配合过期键清理，重载后 Redis 也掉）、
   **仓库里它还在，下次 CD 会装回来**。dry-run 实测正确列出 `Deployment dns` + `Service dns`；
   **真删除未演练**——生产上没有可牺牲的模块
 - **`kits remote --apply` 真机验证**（此前只到 dry-run）：从 raw.githubusercontent 取
-  `kits/aria2/k8s/service.yaml` → 算哈希 → 应用 → `service/aria2 unchanged`（幂等）
+  `kits/aria2/k3s/service.yaml` → 算哈希 → 应用 → `service/aria2 unchanged`（幂等）
 - **`kits rollback --apply` 仍只到 dry-run**：真机上没有两个版本并存可练，未演练
 - **教训落文件**：`lessons/` 补三篇（optional 挂载遮蔽 / apply 会修剪别人的键 / set -e 无声杀脚本），
   接进 MIND 形态 A / E / D。`check-mind` 213/213——顺带被它抓到形态 E 的篇数写少了一篇
 
-## 2026-11-10（k8s 原生安装）
+## 2026-11-10（k3s 原生安装）
 
-- **新增 `kits install <mod> [--dry-run] [--no-build]`**：k8s 原生的「装一个模块」
+- **新增 `kits install <mod> [--dry-run] [--no-build]`**：k3s 原生的「装一个模块」
   - 四步：verify（L1–L4）→ 构建自建镜像 → 刷新 `g41-content` 与 `g41-api-src` → 导出包并 apply
-  - `backend` 不是 `k8s` 时退出 2（没能验到），不假装支持 compose
-  - **标出 `kits add` 的死路**：它在 k8s 后端下仍往宿主铺硬链接，而那批文件已无消费者
+  - `backend` 不是 `k3s` 时退出 2（没能验到），不假装支持 compose
+  - **标出 `kits add` 的死路**：它在 k3s 后端下仍往宿主铺硬链接，而那批文件已无消费者
     （内容走 ConfigMap）。装完页面正常，因为生效的是另一条路——这种死路留着最危险。
     现在它会打印显眼提示指向 `kits install`，但不阻断
   - 实测（生产）：三条失败臂（缺模块 1 / 不存在 1 / backend=compose 2）；
@@ -170,9 +170,9 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 
 - **新增 `kits status [mod] [--cluster]`**：一张模块现状账——版本、Pod 组、清单镜像、内容键。
   此前要回答「现在装了什么、清单指向哪个镜像、内容是谁供的」，得翻四处：`info.json`、
-  `k8s/` 清单、`kits content` 的产物、集群里的 Deployment。**四条一旦不一致，每一处单独看都是对的**
+  `k3s/` 清单、`kits content` 的产物、集群里的 Deployment。**四条一旦不一致，每一处单独看都是对的**
   - 镜像按模块名在全部清单里找（`bt` 的 tag 写在 `aria2` 的 deployment 里，只看自己目录会漏）
-  - 无显式 `k8s.pod` 且有清单的模块自成一组
+  - 无显式 `k3s.pod` 且有清单的模块自成一组
   - `--cluster` 追加集群侧实际运行的镜像；找不到 kubectl 时退出 2（没能验到）
   - 闸门加第 19 项冒烟：status 必须报出 ≥10 行——行数为 0 时判失败，
     因为「命令成功但什么都没报」和「没有模块」长得一样
@@ -193,7 +193,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 - **新增 `kits backup`**：轮转 `/root/G41KiTS.bak.*`，保留最近 2 份并打印删除项。
   实测生产 6 份 → 保留 2 份（13G + 21M），删掉 4 份旧备份
 - **真机验证升级与回退**（不再只是 dry-run）：
-  `redis 1.0.0 → 1.1.0` 构建镜像 → CD 部署 → Deployment 与 Pod 均为 `g41k8s/redis:1.1.0`；
+  `redis 1.0.0 → 1.1.0` 构建镜像 → CD 部署 → Deployment 与 Pod 均为 `g41k3s/redis:1.1.0`；
   再回退 `1.1.0 → 1.0.0` → CD 部署 → 两者均回到 `1.0.0`，7/7 Pod Running，三项 URL 200、磁贴 12
 - 闸门 18 项（新增 api-src 生成与引用闭环覆盖）
 
@@ -202,12 +202,12 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 - **自建镜像的清单改引用版本 tag，版本开始真正治理生产**
   - 此前只有导出包钉版本，仓库清单仍是 `:local`，而 CD apply 的是**清单**——
     所以生产跑的其实一直是 `:local`，版本号只是纸面
-  - `aria2` / `bt` / `redis` 的清单改为 `g41k8s/<m>:1.0.0`；`kits update` 一并改写清单 tag
+  - `aria2` / `bt` / `redis` 的清单改为 `g41k3s/<m>:1.0.0`；`kits update` 一并改写清单 tag
     （升版本后清单不跟 = 跑旧镜像而无人报错），并提示先构建镜像
-  - 新增闸门判据（第 17 项）：清单里的 `g41k8s/<m>:<tag>` 必须等于 info.json 的 version。
-    变异验证：把 aria2 的 version 改成 9.9.9 → `deployment.yaml:g41k8s/aria2:1.0.0(期望 9.9.9)`
+  - 新增闸门判据（第 17 项）：清单里的 `g41k3s/<m>:<tag>` 必须等于 info.json 的 version。
+    变异验证：把 aria2 的 version 改成 9.9.9 → `deployment.yaml:g41k3s/aria2:1.0.0(期望 9.9.9)`
   - **推之前先建镜像**（bt 是这个窗口里补建的），否则 CD 一 apply 就是 ImagePullBackOff
-  - 实测（生产）：Deployment 引用 `g41k8s/aria2:1.0.0 g41k8s/bt:1.0.0` 与 `g41k8s/redis:1.0.0`；
+  - 实测（生产）：Deployment 引用 `g41k3s/aria2:1.0.0 g41k3s/bt:1.0.0` 与 `g41k3s/redis:1.0.0`；
     两个 Pod 重启后 Running，**全部容器 ready=true，无拉取失败**；磁贴 12、三项 URL 200
 
 ## 2026-11-09（单一来源 + update/rollback 闭环）
@@ -221,7 +221,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
     日志 `seed: tiles=12 i18n=36 unknown=0`、`data:tiles (12)`；磁贴 12、tile_apps 4、
     tile_links 6、i18n 3、home 5；三项 URL 全 200、7 Pod Running
 - **update / rollback 的完整链路已验**（此前只有命令级）：
-  `kits export` 把 tag 钉成 `g41k8s/redis:1.0.0` → `--dry-run=server` 取回 API Server 接受后的
+  `kits export` 把 tag 钉成 `g41k3s/redis:1.0.0` → `--dry-run=server` 取回 API Server 接受后的
   对象，api 容器 image 确为 1.0.0 → `kits update --to 1.1.0` 后为 1.1.0 → `kits rollback` 选中
   1.0.0 并回到 1.0.0。**构建端补齐**：`g41-image-build.sh redis` 产出 `:1.0.0` 与 `:local`
   两个 tag（同一 digest）——没有这一步，钉版本的包会 `ImagePullBackOff`
@@ -251,9 +251,9 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
     `optional: true` **不会跳过挂载**——它挂一个空卷，**把宿主目录整块遮住**，模板页当场 404。
     我此前写的是「ConfigMap 缺失时是少一个模板」，结果对了一半，机制说反了
   - 修复：`kubectl apply` blct_tts 的包建出该 ConfigMap，kubelet 同步约 1 分钟后模板页恢复 200
-  - **新判据**（闸门第 16 项）：清单里引用的每个 ConfigMap，要么有包生产它，要么是 `k8s conf`
+  - **新判据**（闸门第 16 项）：清单里引用的每个 ConfigMap，要么有包生产它，要么是 `k3s conf`
     运行期生成的（`nginx-conf-*` / `nginx-main`）。变异验证：把 blct_tts 的 configmap 名字改掉 →
-    闸门精确报出「`kits/blc/k8s/deployment.yaml` 引用 ConfigMap blc-template-blct-tts，但没有包生产它」
+    闸门精确报出「`kits/blc/k3s/deployment.yaml` 引用 ConfigMap blc-template-blct-tts，但没有包生产它」
   - 终态：首页 / `/data/tiles` / `blc.g41.moe` / 模板页 四项 200，磁贴 12，7 个 Pod 全 Running，
     仓库副本与部署副本 sha256 与本地一致
 
@@ -271,7 +271,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   - 顺带记录两个既存问题（不是本次引入）：`data:tile_apps/hexo` 是已删除模块留下的键——
     loader 不清理 Redis 里过期的键；宿主 `tile_apps` 4 个而 Redis 里 5 个即由此而来
   - **遗留风险**：生产现在跑的两个文件（`server.js`、`deployment.yaml`）只存在于分支
-    `feat/k8s-remote-modules`，main 上还没有。在合并之前，任何对 main 的推送都会让 CD 用旧内容覆盖
+    `feat/k3s-remote-modules`，main 上还没有。在合并之前，任何对 main 的推送都会让 CD 用旧内容覆盖
     仓库副本（`.rd/server.js` 不被 rsync 触碰，故线上不会立刻坏，但会出现仓库与部署漂移）
 
 ## 2026-11-08（续）
@@ -316,7 +316,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 
 - **上 VPS 做了一次真实部署验证**，全程只用临时命名空间 `g41-verify`，生产 `g41` 未受影响
   （验证后镜像仍为 `:local`、7 个 Pod 的重启计数不变）
-  - 用版本 tag 构建镜像 `g41k8s/aria2:1.0.0`（nerdctl + BuildKit，11.8 秒）
+  - 用版本 tag 构建镜像 `g41k3s/aria2:1.0.0`（nerdctl + BuildKit，11.8 秒）
   - 在 `g41-verify` 里真跑该镜像：`aria2c 1.37.0`、`/webroot/aria2.html` 2,273,965 字节、Pod Running
   - 两个导出包过服务端 dry-run：`aria2` 包 → Deployment `download` configured + 两个 Service unchanged；
     `blct_tts` 包 → ConfigMap created
@@ -324,7 +324,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
     目录里**确实出现** `..2026_11_07_13_11_25.…` 与 `..data` —— 实测证实 `server.js` 的 `..` 过滤是必需的，
     不是防御性猜测
   - 清理：`g41-verify` 已删除，无残留。本机 mihomo 按维护者要求先停后启，现为 active
-  - 新增 `g41.sh k8s drift`：比较 Pod 的 `startTime` 与它**只读挂载**的宿主内容 mtime，
+  - 新增 `g41.sh k3s drift`：比较 Pod 的 `startTime` 与它**只读挂载**的宿主内容 mtime，
     报出「文件比进程新」。实测：篡改 `/opt/g41/.rd/server.js` 的 mtime → 报 redis Pod drift 并退出 1；
     复原 mtime → 5 个 Pod 无 drift、退出 0。**射程刻意只含只读挂载**——可写目录里既有配置也有数据库
     （`filebrowser.db`、`dump.rdb`），混进来会让判据天天响；代价是 `blc` 的 `config.ini` 这类
@@ -338,7 +338,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 ## 2026-11-07（晚）
 
 - **模块安装单位改为 Pod 组，新增 `update` / `rollback` / `selftest` 三个命令；`server.js` 兼容 ConfigMap 挂载**
-  - `info.json` 新增 `k8s.pod`：`aria2` 与 `bt` 同属 `download` 组。导出以整组为单位——
+  - `info.json` 新增 `k3s.pod`：`aria2` 与 `bt` 同属 `download` 组。导出以整组为单位——
     一个 Pod 拆不开，只装其中一个只会得到没有后端的 Service。组内**每个**模块的镜像 tag
     都要替换（`bt` 的 tag 写在 `aria2` 的清单里）
   - `kits update <mod> --to <ver>` 改版本并重出包；`kits rollback <mod>` 回滚到 `dist/` 现存的旧版本；
@@ -348,7 +348,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
     `..2026_xx/`，**磁贴的多语言标签会静默丢失**
   - 自证：`G41_FS_SELFTEST=1 node store/server.js` 造 ConfigMap 同形 fixture，5 项含 realpath 反证。
     **变异测试**：去掉 `..` 过滤、把 i18n 换回 realpath，两个变异各自让自检退出 1
-  - 修掉三个静默失败：导出先写临时文件再 mv（旧产物曾冒充新结果）；`kit_k8s_group` 显式 `return 0`
+  - 修掉三个静默失败：导出先写临时文件再 mv（旧产物曾冒充新结果）；`kit_k3s_group` 显式 `return 0`
     （末轮比较为假会让 `set -e` 无声杀掉脚本）；`rollback` 的 `$(grep -vx …)` 加 `|| true`（同上）
   - **未验证**：ConfigMap 真正挂进 redis Pod 尚未接线——本次只把代码层障碍清掉并自证，（已被 2026-11-08「真 Redis 端到端实测」取代）
     `tile_*` / `link_*` / `i18n` 的实际迁移**还没做**，仍走宿主机硬链接。VPS 依旧未部署
@@ -356,10 +356,10 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 ## 2026-11-07
 
 - **模块系统新增「远程安装」与「版本化镜像」，并把 `blct_tts` 的内容从宿主机硬链接改到 ConfigMap**
-  （维护者要求：让不使用本仓部署流程的人也能单独用上模板；模块的装/更新/管理尽量交给 k8s 原生机制）
+  （维护者要求：让不使用本仓部署流程的人也能单独用上模板；模块的装/更新/管理尽量交给 k3s 原生机制）
   - `info.json` 新增可选 `version`；`kits` 命令新增 `export`（把模块打成可远程分发的清单）与
     `remote`（从任意 URL 取清单、打印来源与 sha256、`--apply` 才落集群）
-  - 镜像 tag 由恒定的 `:local` 改为 `g41k8s/<mod>:<version>`，**并保留 `:local` 别名**——
+  - 镜像 tag 由恒定的 `:local` 改为 `g41k3s/<mod>:<version>`，**并保留 `:local` 别名**——
     现有清单全部引用 `:local`，删别名会让 kubelet 只报 `ImagePullBackOff`，看不出是「tag 改名了」
   - `blct_tts` 的 `blc_template/` 经 `kits export` 产出 ConfigMap `blc-template-blct-tts`；
     `blc` 的 Deployment 在 hostPath 目录的**子路径**上挂它，且 `optional: true`——
@@ -402,12 +402,12 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   compose=file 无 Dockerfile）各翻一次脸
 - **L1 补磁贴 i18n 键覆盖检查**：缺键、i18n 不是合法 JSON、`i18n/` 下无 `*.json` 各报 ERR。
   缺键在页面上**不报错**（`t()` 原样渲染键名），i18n 解析失败 server.js 也只 `console.error`
-- **`kits reload` 两处修正 + 一条记账修正**：k8s 分支原写 `deploy/api`，而 api 是
+- **`kits reload` 两处修正 + 一条记账修正**：k3s 分支原写 `deploy/api`，而 api 是
   **redis Deployment 的第二个容器**，该 exec 在本部署里永远失败；compose 分支失败时改成
   按 pod 标签报出真诊断（backend 漂移）；`kits add --dry-run` 不再写 `G41_KITS`
 - **实机发现（未修，留维护者定夺）**：
-  - VPS `.env` 原无 `G41_BACKEND=k8s`（部署早就是 k3s），`kits reload` 必走 compose 分支；
-    本次已 `./g41.sh backend k8s` 补上。**注意 `deploy-local.sh` 整份推 `.env`，本地 `.env`
+  - VPS `.env` 原无 `G41_BACKEND=k3s`（部署早就是 k3s），`kits reload` 必走 compose 分支；
+    本次已 `./g41.sh backend k3s` 补上。**注意 `deploy-local.sh` 整份推 `.env`，本地 `.env`
     没有该键，下次推送会再抹掉**
   - VPS `.env` 无 `RELOAD_SECRET`（容器内为空），而 server.js 在 expected 为空时**不校验**；
     当前 `/admin/` 未被 nginx 代理故未暴露，但仓库里的 `kits/redis/site/location.conf` 带着
@@ -444,13 +444,13 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
     浏览器按 `Last-Modified` 走启发式缓存（10%）→ 部署后可能是「旧 HTML 配新 JS/CSS」的混合体。
     `kits/nginx/store/nginx.conf` 的 server 块加 `add_header Cache-Control "no-cache" always`；
     实测 `no-cache` 生效、`If-None-Match` 返回 304（再验证很便宜）
-  - **发现（未修，修它要重启 pod，留维护者定夺）**：`kits/nginx/k8s/deployment.yaml` 的
+  - **发现（未修，修它要重启 pod，留维护者定夺）**：`kits/nginx/k3s/deployment.yaml` 的
     `reloader` 容器①**没有任何 volumeMounts**，`find` 的是自己镜像里的目录，永远看不到
     挂载的 ConfigMap/Secret（`/tmp/.last` 停在 2026-09-26）②即使挂上了，`kill -HUP 1` 也打错进程：
-    pod 开了 `shareProcessNamespace`，PID 1 是 **pause** 容器。后果是 `k8s conf` / CD 重渲染
+    pod 开了 `shareProcessNamespace`，PID 1 是 **pause** 容器。后果是 `k3s conf` / CD 重渲染
     ConfigMap 之后 **nginx 仍跑旧配置**，只有 pod 重启才生效——本次是靠手工
     `kubectl exec … nginx -s reload` 才让 `Cache-Control` 上线的。
-    `k8s/host/g41-cert-reload.sh` 里「交由 reloader sidecar 热加载」的说法因此不成立
+    `k3s/host/g41-cert-reload.sh` 里「交由 reloader sidecar 热加载」的说法因此不成立
 - **启动环第三版：五点成链、就绪顺序、加载期不显示背景**（维护者同日再反馈，附三张截图）：
   - **成链**：旧实现每个点各自跑完整条 keyframes（含各自的停顿），相位只保证分布不保证顺序——
     实测同一时刻相邻间隔 **96°/282°/81°/147°/114°**（两颗几乎重叠），「各自为政」是准确的描述。
@@ -471,7 +471,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   - **站点此前完全没有压缩**（nginx 默认 off，本仓 nginx.conf 一个 `gzip` 指令都没有）：
     加 `gzip on` / `gzip_vary on` 等；线上实测首页 HTML **19728 → 6873 字节**
   - 部署：`kits add home -C` + 手工删除遗留的 `.wr/G41/css/`（重装不会删「源文件已移除」的旧硬链接）
-    + `kits add nginx -C` + `k8s conf` + `nginx -t` + 手工 `nginx -s reload`（reloader 仍未修）
+    + `kits add nginx -C` + `k3s conf` + `nginx -t` + 手工 `nginx -s reload`（reloader 仍未修）
   - 线上实测：导航后 600ms 启动环已在画（`bg=rgb(0,0,0)`、`css:[]`、FCP 568ms）
   - 仪器坑记一笔：`curl -H 'Accept-Encoding: gzip'` **不会解压**，管道给 grep 读到的是二进制——
     那条「页面里还有没有外部样式表」的检查一度是无效的，用 `--compressed` 重做后才算数
@@ -507,7 +507,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 | `4435b12` | feat(home): 新增自我介绍磁贴 tile_kitsunome（小爪 / キツのめ） |
 | `8451fe9` | refactor(tile_gh-proxy): 撤下首页磁贴，依赖收窄为 nginx |
 | `26afe10` | docs: 三语同步 tile_kitsunome / gh-proxy / kits-spec / AGENTS.md |
-| `45b16f0` | fix(g41.sh): kits reload 的 k8s 目标写错 —— api 不是独立 Deployment |
+| `45b16f0` | fix(g41.sh): kits reload 的 k3s 目标写错 —— api 不是独立 Deployment |
 | `b324278` | fix(tile_kitsunome): 名字那行把 つめ（爪）还回去 —— 狐の目 是我的读法，不是名字的来处 |
 | `e95ac78` | feat(tile_kitsunome): 磁贴补上到门面的链接（三语各指自己那一份） |
 | `8b35b39` | feat(home): 首屏空白期补上 WP8 启动环，并让启动失败变成可见状态 |
@@ -520,7 +520,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 
 ## 2026-09-13
 
-- **新增两个运维定时任务**（k8s/host/），补齐 k8s 模式下的自动化缺口：
+- **新增两个运维定时任务**（k3s/host/），补齐 k3s 模式下的自动化缺口：
   - `g41-cert-reload.timer`（每 15 分钟）：cert-manager 续期后把证书分发到各消费 Pod。
     按能力区分处理 —— nginx 自带 reloader sidecar 走 SIGHUP 热加载**不重启**；
     hy2/dns 无热加载机制须滚动重启。以 `tls.crt` 的 sha256 作指纹实现幂等，
@@ -528,7 +528,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   - `g41-image-update.timer`（每周日 04:30）：比对浮动 tag 的上游 digest，有新版本则滚动更新
   - `g41-notify.py`：无第三方依赖的 SMTP 通知，未配置 `G41_SMTP_*` 时静默跳过
 - **修正三处单节点部署缺陷**（均实测踩坑，已内置护栏与文档）：
-  - `kits/nginx/k8s/deployment.yaml` 补 `imagePullPolicy: Always` —— `nginx:alpine` 为浮动 tag，
+  - `kits/nginx/k3s/deployment.yaml` 补 `imagePullPolicy: Always` —— `nginx:alpine` 为浮动 tag，
     未声明时默认 `IfNotPresent`，`rollout restart` 只复用本地缓存镜像，
     上游新版**永远拉不到**（此前两次"更新成功"实际 digest 纹丝不动）
   - `dns`(53/853)、`download`(51413) 的 `maxSurge` 归零 —— 与 nginx(80/443) 同理，
@@ -536,16 +536,16 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   - `k3s-standalone.service` 增加 `Conflicts=k3s.service`，定时任务改依赖 `k3s-standalone`
     —— 遗留的 `k3s.service`（disabled 但文件仍在、`Restart=always`）被依赖拉起后
     与 standalone 抢占 `127.0.0.1:6444`，导致 apiserver crash-loop（restart counter 涨到 41）
-- 文档更正：`k8s/README.md` 澄清本部署**并未安装** stakater/reloader，
+- 文档更正：`k3s/README.md` 澄清本部署**并未安装** stakater/reloader，
   hy2/dns 上的 `reloader.stakater.com/auto` 注解是失效的；新增「证书轮换」「定时任务」两节
 - `install-1gb.sh` 补装两个定时任务；`.env.example` 补 `G41_SMTP_*` 说明；`.gitignore` 忽略 `__pycache__`
-- **本地镜像构建改走 containerd 原生路径**：k8s 模式下 dockerd 停用，原
+- **本地镜像构建改走 containerd 原生路径**：k3s 模式下 dockerd 停用，原
   `docker build` + `save | ctr import` 无法运行。改用 nerdctl + BuildKit 的
   containerd worker（`buildkitd.service`），镜像直接构建进 k3s 的 k8s.io namespace
   与 overlayfs snapshotter，省去 save/import 两步
-  - 新增 `g41-image-build.sh`：自动发现 k8s 下部署的 `compose=file` 模块
+  - 新增 `g41-image-build.sh`：自动发现 k3s 下部署的 `compose=file` 模块
     （跳过 autoheal/dsock/acme 等退役模块），按 COPY 路径风格自动判定构建上下文
-  - `g41.sh k8s build` 优先路由到该路径，nerdctl 不可用时回退 docker
+  - `g41.sh k3s build` 优先路由到该路径，nerdctl 不可用时回退 docker
   - 每周任务改为「Dockerfile + 被 COPY 文件」内容哈希判定，未变化则跳过重建，
     重建后自动滚动重启对应 Deployment
   - 实测 bt/aria2/hexo/redis 全部重建成功，二次运行全部跳过，幂等成立
@@ -553,15 +553,15 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   - 删除 `kits/hexo`（含 `.hx` 数据与 `.wr/hexo` 静态输出，移除前已备份至
     VPS `/root/g41-removed-backup/`）、`kits/attic`、以及硬依赖 attic 的磁贴
     `kits/tile_attic`；连带 9 篇模块文档
-  - k8s 侧：删除 attic Deployment/Service、hx Service、hexo-build Job；
+  - k3s 侧：删除 attic Deployment/Service、hx Service、hexo-build Job；
     清除 `.gx` 残留 site 片段后重渲染 nginx ConfigMap（否则 upstream
     `attic:8080` 因 Service 消失会导致 **nginx 启动失败**）；
     清除 Redis `data:tiles/tile_attic` 并置空 `data:loaded` 触发重导入
-  - 同步 compose.yaml / G41_KITS / g41.sh（移除 `k8s hexo` 子命令）/
-    两个运维脚本的模块列表 / AGENTS.md、README（三语）、k8s/README.md、
+  - 同步 compose.yaml / G41_KITS / g41.sh（移除 `k3s hexo` 子命令）/
+    两个运维脚本的模块列表 / AGENTS.md、README（三语）、k3s/README.md、
     kits-spec.md、1gb-stability.md
   - 保留 attic 持久化目录 `.attic`（数据未删，便于日后恢复）；
-    `docs/*/k8s-migration.md` 作为历史记录保留
+    `docs/*/k3s-migration.md` 作为历史记录保留
   - 实测：7 个 Deployment 全部 Running，站点 200，`/attic/` → 404，
     `/data/tiles` 返回 11 项且不含 tile_attic，两个定时任务 exit 0
 - **新增 `tile_friends` 友情链接磁贴**（第 12 块磁贴，补齐首页网格）：
@@ -570,12 +570,12 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   - 三语 i18n + 三语文档 + README 展示表条目
   - 11 → 12 块：4 列网格正好 3 行、6 色 METRO 循环正好 2 轮，无空缺
 - **修复一处静默半失效缺陷**（新增磁贴触发 reload 时暴露）：
-  - `kits/redis/k8s/deployment.yaml`：`REDIS_PASSWORD` 的 secretKeyRef 由
+  - `kits/redis/k3s/deployment.yaml`：`REDIS_PASSWORD` 的 secretKeyRef 由
     `optional: true` 改为**必需**。optional 时若 `g41-env` 缺该键，Kubernetes 会
     注入**空字符串**而不报错 → redis 以 `--requirepass ""` 启动、api 无法认证
     （`NOAUTH HELLO`），表现为 `/data/*` 全部 **502** 而 Pod 仍显示 Running。
     实测就是这个原因导致数据端点中断，改为必需后缺键会让 Pod 直接 Pending。
-  - `g41.sh k8s_apply_base`：前置校验 `.env` 是否含 `REDIS_PASSWORD`，缺失即
+  - `g41.sh k3s_apply_base`：前置校验 `.env` 是否含 `REDIS_PASSWORD`，缺失即
     失败退出，避免再次生成缺键的 Secret。（`RELOAD_SECRET` 不在此列 —— 仅影响
     热重载端点且已有独立报错。）
   - 附带：VPS `.env` 补上 `REDIS_PASSWORD`（原缺失，属已知易错点）
@@ -601,7 +601,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   **仅支持 HTTP-01**，而我们的证书含 `*.g41.moe` 通配符 —— ACME 规范
   （RFC 8555）规定通配符**只能**用 DNS-01 验证。次要问题：附加域名
   `maidkihara.moe`/`kitsunori.moe` 解析到 Cloudflare 而非本机；模块不产出
-  k8s Secret，会使 hy2/dns 失去证书来源；包版本与 nginx 主版本绑定
+  k3s Secret，会使 hy2/dns 失去证书来源；包版本与 nginx 主版本绑定
   （需要 1.29.8，本机 1.31.5）。详见 `docs/zh/nginx-native-acme-assessment.md`
 - **首页磁贴改为按正面短名排序**：服务端按 `id` 字典序返回（`tile_apps`、
   `tile_friends`…），与用户看到的文字无关，顺序无规律可循。改为在
@@ -620,14 +620,14 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 
 | 提交 | 说明 |
 |------|------|
-| `8fdb78c` | feat(k8s): 新增证书分发与每周镜像更新定时任务 |
-| `031a146` | fix(k8s): 修正单节点滚动更新的三处缺陷并补文档 |
-| `5a8ff40` | feat(k8s): 本地镜像构建改走 containerd 原生路径（无需 dockerd） |
+| `8fdb78c` | feat(k3s): 新增证书分发与每周镜像更新定时任务 |
+| `031a146` | fix(k3s): 修正单节点滚动更新的三处缺陷并补文档 |
+| `5a8ff40` | feat(k3s): 本地镜像构建改走 containerd 原生路径（无需 dockerd） |
 | `1e164a3` | feat: 移除 hexo 博客模块与 attic 服务 |
 | `8e87063` | feat: 新增 tile_friends 友情链接磁贴，补齐第 12 块磁贴 |
 | `ba4126e` | docs: 评估 nginx 原生 ACME 替代 cert-manager 的可行性（结论：不可行） |
 | `c8aa095` | docs: 新增 k3s 设施评估 — 资源优化空间与全量迁移可行性 |
-| `f4fdbc3` | feat(k8s): 每周镜像任务增加 GC，回收孤儿快照 |
+| `f4fdbc3` | feat(k3s): 每周镜像任务增加 GC，回收孤儿快照 |
 | `98b6441` | feat(home): 磁贴按正面短名排序 |
 
 ## 2026-08-27
@@ -644,7 +644,7 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
   （hexo 静态化、tracker 并入 api 进程、api 并入 redis Pod、aria2+bt 合 Pod）
 - 控制面：tmpfs kine（状态备份/恢复 systemd 单元）、k3s-standalone（文件日志解耦 journald、
   MemoryMin 400M、OOM 保护）；cert-manager 签发证书（g41.moe + *.g41.moe）
-- g41.sh：`init k8s`、`k8s stage|conf|hexo` 子命令、include 生成式重写
+- g41.sh：`init k3s`、`k3s stage|conf|hexo` 子命令、include 生成式重写
 - 1GB 主机调优脚本化：journald volatile / zram / swappiness / snapd 停用 / fail2ban 白名单
 - CD 管道：GitHub Actions（共有内容）+ deploy-local.sh（私有内容本地 SSH 推送）
 - i18n 全量检查通过；home 描述更新为 k3s、tile_flake 对齐 NixKits 现状
@@ -653,12 +653,12 @@ provider 改 `dir` 代码不跟，且「有 `tile.json` 但不依赖 home」的�
 
 ## 2026-08-24
 
-- 新增 k8s/k3s 部署层：12 个容器模块的 Deployment/Service manifest（kits/*/k8s/）
-- g41.sh 双后端支持：`backend compose|k8s` + `k8s apply|build|status` 子命令
+- 新增 k3s/k3s 部署层：12 个容器模块的 Deployment/Service manifest（kits/*/k3s/）
+- g41.sh 双后端支持：`backend compose|k3s` + `k3s apply|build|status` 子命令
 - compose include 改为生成式重写（compose_include_regenerate），废除 sed 行编辑
 - 证书方案：acme.sh 标签钩子 → cert-manager（Cloudflare DNS01）+ Reloader
-- autoheal/dsock/acme 三模块在 k8s 下退役（原生探针/cert-manager 替代）
-- 新增 docs/zh/k8s-migration.md 迁移 runbook 与 k8s/README.md 架构说明
+- autoheal/dsock/acme 三模块在 k3s 下退役（原生探针/cert-manager 替代）
+- 新增 docs/zh/k3s-migration.md 迁移 runbook 与 k3s/README.md 架构说明
 - 发现并记录：VPS 上 G41_KITS 曾遗漏 attic 记账；内存 1GB 需先升级才能迁移
 
 ## 2026-07-14

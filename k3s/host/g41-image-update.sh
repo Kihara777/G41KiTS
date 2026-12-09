@@ -7,7 +7,7 @@
 #                             若是则重建并导入 k3s containerd（需 dockerd）
 #
 # 明确跳过：
-#   - cert-manager / coredns 等集群组件（锁定版本，由 k8s 生命周期管理）
+#   - cert-manager / coredns 等集群组件（锁定版本，由 k3s 生命周期管理）
 #
 # 关键约束 —— hostPort 与滚动更新互斥：
 #   nginx 占用 hostPort 80/443 且集群只有一个节点。默认 maxSurge=25%（=1）
@@ -175,7 +175,7 @@ done
 
 # --- 2. 本地 :local 镜像：构建上下文是否变化 -----------------------------
 # 构建走 containerd 原生路径（nerdctl + BuildKit 的 containerd worker），
-# **不依赖 dockerd**（k8s 模式下 dockerd 是停用的）。详见 g41-image-build.sh。
+# **不依赖 dockerd**（k3s 模式下 dockerd 是停用的）。详见 g41-image-build.sh。
 #
 # 判定"是否需要重建"：对模块的构建输入（Dockerfile + 被 COPY 的本地文件）
 # 求哈希，与上次成功构建时记录的哈希比对；仅哈希变化才重建，避免每周空转。
@@ -201,7 +201,7 @@ build_sig() {
 
 for m in aria2 bt redis; do
   [ -f "$REPO/kits/$m/Dockerfile" ] || continue
-  [ -d "$REPO/kits/$m/k8s" ] || continue   # 仅 k8s 下真正部署的模块
+  [ -d "$REPO/kits/$m/k3s" ] || continue   # 仅 k3s 下真正部署的模块
 
   sig=$(build_sig "$m")
   prev_sig=""
@@ -222,9 +222,9 @@ if [ -z "${updated# }" ] && [ -z "${local_stale# }" ]; then
 else
   # 3a. 本地镜像重建（containerd 原生，无需 dockerd）
   if [ -n "${local_stale# }" ]; then
-    if [ -x /opt/g41/k8s/host/g41-image-build.sh ]; then
+    if [ -x /opt/g41/k3s/host/g41-image-build.sh ]; then
       log "REBUILD 本地镜像:${local_stale}"
-      if /opt/g41/k8s/host/g41-image-build.sh $local_stale >/tmp/g41-rebuild.log 2>&1; then
+      if /opt/g41/k3s/host/g41-image-build.sh $local_stale >/tmp/g41-rebuild.log 2>&1; then
         log "REBUILD 完成:${local_stale}"
         # 重建成功后更新各模块的构建指纹
         for m in $local_stale; do
@@ -355,7 +355,7 @@ if [ -n "${updated# }" ] || [ -n "${failed# }" ] || [ -n "${local_stale# }" ]; t
     echo
     echo "附: pod 状态"
     kubectl -n "$NS" get pods 2>/dev/null || true
-  } | python3 /opt/g41/k8s/host/g41-notify.py \
+  } | python3 /opt/g41/k3s/host/g41-notify.py \
         "[G41KiTS] 镜像更新${failed:+ (有失败)}" >/dev/null 2>&1 || true
 fi
 

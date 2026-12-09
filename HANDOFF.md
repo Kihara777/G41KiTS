@@ -63,11 +63,11 @@ fatal: not a git repository (or any of the parent directories): .git
 | `kubectl set env deployment/ajar -n g41 AJAR_ASSETS-` | 从 Deployment 里删掉了 `AJAR_ASSETS`（文件里本来写着 `/lib/ajar/clicker-public`，那个值是错的） |
 | `kubectl rollout restart deployment/ajar -n g41` | 拉了新镜像 |
 
-**文件里 `AJAR_ASSETS` 那行还在**（`k8s/deployment.yaml`）。也就是说**集群和仓库
+**文件里 `AJAR_ASSETS` 那行还在**（`k3s/deployment.yaml`）。也就是说**集群和仓库
 现在不一致**：下次谁跑一次 `kits install ajar`，那个错的变量会**重新回到**集群里，
 pod 会再次报「静态路由 /ajar-seam/ 指向的目录不存在」。
 
-**修法**（未执行）：把 `k8s/deployment.yaml` 里 `AJAR_ASSETS` 那一行删掉。
+**修法**（未执行）：把 `k3s/deployment.yaml` 里 `AJAR_ASSETS` 那一行删掉。
 `bin/lodge.mjs` 的默认值（`join(here, '..', '..')` = `/lib/ajar`）本来就是对的，
 **不该设这个变量**。
 
@@ -166,7 +166,7 @@ try {
 
 窄，但都是量到的：
 
-- `kits/ajar/` 五个文件（`info.json`、`k8s/deployment.yaml`、`k8s/service.yaml`、
+- `kits/ajar/` 五个文件（`info.json`、`k3s/deployment.yaml`、`k3s/service.yaml`、
   `site/upstream.conf`、`site/server.conf`）在 `152ca34`，形状照 `kits/dsh-relay`。
 - 镜像 `ghcr.io/kihara777/dsh-ajar-lodge:v0.1.0` **确实在** ghcr 上，由
   `.github/workflows/image.yml` 构建推送（CI 日志里有 `pushed …:v0.1.0`），包已 public。

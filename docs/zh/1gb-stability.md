@@ -25,7 +25,7 @@
 
 关键：**kine（sqlite）在 tmpfs**，负载页面换出换入不阻塞 apiserver——这是 1GB 能稳定的根基。
 
-## 三、完整配方（均已脚本化于 k8s/host/）
+## 三、完整配方（均已脚本化于 k3s/host/）
 
 1. **8-Pod 整合**（12→8）：hexo 静态化（Job 按需构建）、tracker 并入 api 进程、api 并入 redis Pod、aria2+bt 合 Pod。
 2. **tmpfs kine**：`datastore-endpoint: sqlite:///dev/shm/k3s-db/state.db?...` + `k3s-state-backup.timer`（30min）+ `k3s-state-prep.service`（开机恢复）。
@@ -50,7 +50,7 @@
 
 1. **cert-manager 常态缩 0**——它是唯一会周期性把内存推到墙上的组件。签发/续期时临时 `kubectl scale --replicas=1`，完成后**立即缩回 0**。任何"临时拉起后忘缩"都会在下次重启/Pod 风暴时复现内存墙。
 2. **镜像构建用 docker 短窗**：`systemctl start docker → build → save -o /tmp/x.tar → systemctl stop docker → k3s ctr images import`，docker 与 k3s **不同时在线**。
-3. **部署用 `k8s stage`**（全缩 0 → 依赖顺序逐个拉起），不要 `apply --all` 直接放全部 Pod 启动风暴。
+3. **部署用 `k3s stage`**（全缩 0 → 依赖顺序逐个拉起），不要 `apply --all` 直接放全部 Pod 启动风暴。
 4. 重启后 5 分钟内是 k3s 启动 + Pod 恢复的脆弱期，勿叠加操作。
 
 ## 六、何时应升级内存
@@ -59,4 +59,4 @@
 - 需要 cert-manager 常驻（自动续期）、或频繁发布、或同时跑多个临时 Job；
 - 不再想维护"窗口+缩 0"这类纪律。
 
-生产环境最终采用 2GB；1GB 配方保留为**低配部署/边缘场景的备选方案**（脚本即 `k8s/host/install-1gb.sh` + `host-tune.sh`，入口 `./g41.sh init k8s`）。
+生产环境最终采用 2GB；1GB 配方保留为**低配部署/边缘场景的备选方案**（脚本即 `k3s/host/install-1gb.sh` + `host-tune.sh`，入口 `./g41.sh init k3s`）。

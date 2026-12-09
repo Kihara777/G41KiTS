@@ -53,10 +53,10 @@ spec:
 
               state() {
                 # 每个 ConfigMap 卷在挂载点根部各有一个 `..data`，
-                # 它指向 `..<时间戳>` 目录 —— k8s 更新 ConfigMap 时切换的是这个链接。
+                # 它指向 `..<时间戳>` 目录 —— k3s 更新 ConfigMap 时切换的是这个链接。
                 #
                 # **不要用 `\` 续行**（2026-11-27 第七次修）：YAML 块标量里的
-                # 反斜杠续行经过 k8s API 传递后可能变成字面量 + 换行，`for`
+                # 反斜杠续行经过 k3s API 传递后可能变成字面量 + 换行，`for`
                 # 只会跑第一个词。症状是 watcher 的 state 永远不变，
                 # 而手工在容器里跑同样逻辑却能得到不同的值 —— 我正是这样发现的。
                 # **一行写完，不留续行。**
@@ -71,7 +71,7 @@ spec:
               tick=0
               while true; do
                 sleep 5
-                # nginx 死了就退出，让 k8s 重启整个容器
+                # nginx 死了就退出，让 k3s 重启整个容器
                 kill -0 "$NGINX_PID" 2>/dev/null || { wait "$NGINX_PID"; exit $?; }
                 now=$(state)
                 tick=$((tick + 1))

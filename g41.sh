@@ -107,7 +107,7 @@ do_init() {
   show_ascii
 }
 
-do_init_k8s() {
+do_init_k3s() {
   validate_dirs
 
   # 部署者专属主机初始化（.local/install.sh 或 .local.sh）
@@ -126,12 +126,12 @@ do_init_k8s() {
   if ! command -v k3s >/dev/null 2>&1; then
     curl -sfL https://get.k3s.io | sh -s - --disable traefik --disable metrics-server --disable servicelb
   fi
-  bash k8s/host/install-1gb.sh     # tmpfs kine + 状态备份 + standalone 单元
-  bash k8s/host/host-tune.sh       # journald/zram/swappiness/snapd/fail2ban
-  ./g41.sh backend k8s
+  bash k3s/host/install-1gb.sh     # tmpfs kine + 状态备份 + standalone 单元
+  bash k3s/host/host-tune.sh       # journald/zram/swappiness/snapd/fail2ban
+  ./g41.sh backend k3s
   systemctl enable --now k3s-standalone
   for i in $(seq 1 72); do kubectl get nodes 2>/dev/null | grep -q ' Ready ' && break; sleep 5; done
-  ./g41.sh k8s stage
+  ./g41.sh k3s stage
   show_ascii
 }
 
@@ -182,15 +182,15 @@ kits_help() {
   echo "  kits del <mod>    Uninstall module (-y skip, -C core, 'all' cascading)"
   echo "  kits reload       Hot-reload tile/i18n/link data into Redis (zero downtime)"
   echo "  kits pack [-L] [-S] [-A] [-D]  Build archive (-L .local, -S store, -A agents, -D docs)"
-  echo "  kits export <mod> [-o <path>]  Bundle a module's k8s manifests into one file (可远程分发)"
+  echo "  kits export <mod> [-o <path>]  Bundle a module's k3s manifests into one file (可远程分发)"
   echo "  kits update <mod> [--to <ver>] [--build] [--apply]   改版本号、重出包、可选构建与落集群"
   echo "  kits rollback <mod> [--to <ver>] [--apply] 回滚到 dist/ 里现存的一个旧版本"
   echo "  kits selftest [mod]  跑模块自带的自检（info.json 的 selftest 字段）"
   echo "  kits remote <url> [--apply] [-n <ns>] [--sha256 <hex>]"
   echo "                   从远程地址安装模块：先取、算哈希、显示来源，--apply 才落集群"
   echo "  kits simulate       Trace mode (--dry-run)"
-  echo "  backend [get|compose|k8s]  Select deployment backend"
-  echo "  k8s [apply|build|status]   k8s backend operations (apply --all = bootstrap all kits)"
+  echo "  backend [get|compose|k3s]  Select deployment backend"
+  echo "  k3s [apply|build|status]   k3s backend operations (apply --all = bootstrap all kits)"
   exit 0
 }
 
@@ -311,10 +311,10 @@ kits_check() {
 
   # backend artifacts
   case "$(backend_get)" in
-    k8s)
-      [ -d "kits/$m/k8s" ] && [ -n "$(ls kits/$m/k8s/*.yaml 2>/dev/null)" ] && { echo "  [k8s] manifests: kits/$m/k8s/"; found=$((found+1)); }
+    k3s)
+      [ -d "kits/$m/k3s" ] && [ -n "$(ls kits/$m/k3s/*.yaml 2>/dev/null)" ] && { echo "  [k3s] manifests: kits/$m/k3s/"; found=$((found+1)); }
       if command -v kubectl >/dev/null 2>&1 && kubectl get deploy -n g41 "$m" >/dev/null 2>&1; then
-        echo "  [k8s] deployment $m"; found=$((found+1))
+        echo "  [k3s] deployment $m"; found=$((found+1))
       fi
       ;;
     *)
@@ -406,7 +406,7 @@ kits_mark() {
   mv "$tmp" .env
 }
 
-# ==== Backend (compose | k8s) ====
+# ==== Backend (compose | k3s) ====
 backend_get() {
   local v=$(grep "^G41_BACKEND=" .env 2>/dev/null | sed 's/^G41_BACKEND=//;s/"//g' | tr -d '\r\n')
   [ -n "$v" ] && { echo "$v"; return 0; }
@@ -414,7 +414,7 @@ backend_get() {
 }
 backend_set() {
   local v="$1" tmp=$(mktemp)
-  case "$v" in compose|k8s) ;; *) echo "ERROR: backend must be 'compose' or 'k8s'"; return 1;; esac
+  case "$v" in compose|k3s) ;; *) echo "ERROR: backend must be 'compose' or 'k3s'"; return 1;; esac
   sed "/^G41_BACKEND=/d" .env > "$tmp"
   echo "G41_BACKEND=$v" >> "$tmp"
   mv "$tmp" .env
@@ -455,25 +455,25 @@ compose_include_regenerate() {
   echo "  [compose] include regenerated"
 }
 
-# ==== k8s backend helpers ====
-G41K8S_ROOT="/opt/g41"
+# ==== k3s backend helpers ====
+G41K3S_ROOT="/opt/g41"
 
-k8s_ready() {
+k3s_ready() {
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: kubectl not found — install k3s first"; return 1; }
   kubectl cluster-info >/dev/null 2>&1 || { echo "ERROR: k3s API unreachable — is k3s running?"; return 1; }
   return 0
 }
 
-k8s_link_root() {
+k3s_link_root() {
   # stable absolute path for hostPath volumes, independent of the checkout location
-  if [ "$(readlink -f "$G41K8S_ROOT" 2>/dev/null)" != "$(pwd)" ]; then
-    ln -sfn "$(pwd)" "$G41K8S_ROOT"
-    echo "  [k8s] $G41K8S_ROOT -> $(pwd)"
+  if [ "$(readlink -f "$G41K3S_ROOT" 2>/dev/null)" != "$(pwd)" ]; then
+    ln -sfn "$(pwd)" "$G41K3S_ROOT"
+    echo "  [k3s] $G41K3S_ROOT -> $(pwd)"
   fi
 }
 
-k8s_apply_base() {
-  # 前置校验：REDIS_PASSWORD 缺失会导致**静默半失效**（k8s secretKeyRef 缺键时
+k3s_apply_base() {
+  # 前置校验：REDIS_PASSWORD 缺失会导致**静默半失效**（k3s secretKeyRef 缺键时
   # 注入空串，redis 以 --requirepass "" 启动、api 无法认证 → /data/* 502 而 pod
   # 仍显示 Running）。曾在实机踩到：.env 少该键，重启 redis 后数据端点全 502。
   # RELOAD_SECRET 不在此列 —— 它只影响热重载端点，且已有独立报错（见 kits reload）。
@@ -505,25 +505,25 @@ k8s_apply_base() {
     printf 'apiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: g41-issuer\nspec:\n  acme:\n    server: https://acme-v02.api.letsencrypt.org/directory\n    email: %s\n    privateKeySecretRef:\n      name: g41-issuer-key\n    solvers:\n    - dns01:\n        cloudflare:\n          email: %s\n          apiKeySecretRef:\n            name: g41-env\n            key: CF_Key\n        cnameStrategy: Follow\n' "$ACME_EMAIL" "$CF_Email" | kubectl apply --validate=false -f -
     printf 'apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: g41-tls\n  namespace: g41\nspec:\n  secretName: g41-tls\n  issuerRef:\n    name: g41-issuer\n    kind: ClusterIssuer\n  dnsNames:\n%b' "$dns" | kubectl apply --validate=false -f -
   else
-    echo "  [k8s] cert-manager 未运行（续期窗口模式），跳过 issuer/certificate 应用"
+    echo "  [k3s] cert-manager 未运行（续期窗口模式），跳过 issuer/certificate 应用"
   fi
 }
 
-k8s_build() {
+k3s_build() {
   local m="$1"
   local mode=$(jq -r '.compose // "none"' "kits/$m/info.json" 2>/dev/null)
   [ "$mode" = "file" ] || return 0
-  local tag="g41k8s/$m:local"
+  local tag="g41k3s/$m:local"
 
   # 优先走 containerd 原生路径（nerdctl + BuildKit 的 containerd worker）。
-  # k8s 模式下 dockerd 通常是停用的，老的 docker build + save/import 无法运行；
+  # k3s 模式下 dockerd 通常是停用的，老的 docker build + save/import 无法运行；
   # 该路径直接构建进 k3s 的 k8s.io namespace，省去 save/import 两步。
-  if command -v /opt/g41/k8s/host/g41-image-build.sh >/dev/null 2>&1; then
-    /opt/g41/k8s/host/g41-image-build.sh "$m" || { echo "ERROR: containerd 构建失败 for $m"; return 1; }
+  if command -v /opt/g41/k3s/host/g41-image-build.sh >/dev/null 2>&1; then
+    /opt/g41/k3s/host/g41-image-build.sh "$m" || { echo "ERROR: containerd 构建失败 for $m"; return 1; }
     return 0
   fi
   if command -v nerdctl >/dev/null 2>&1 && systemctl is-active --quiet buildkitd.service 2>/dev/null; then
-    echo "  [k8s] build $tag via nerdctl+BuildKit (containerd)"
+    echo "  [k3s] build $tag via nerdctl+BuildKit (containerd)"
     local ctx="." dfrel="kits/$m/Dockerfile"
     # COPY 路径不含 kits/ 前缀时，构建上下文为 kit 目录本身
     grep -qE '^(COPY|ADD)[[:space:]]+[^[:space:]]*kits/' "kits/$m/Dockerfile" 2>/dev/null \
@@ -535,57 +535,57 @@ k8s_build() {
   fi
 
   # 回退：传统 docker 路径（需 dockerd 运行）
-  echo "  [k8s] build $tag (kits/$m/Dockerfile) via docker"
+  echo "  [k3s] build $tag (kits/$m/Dockerfile) via docker"
   docker build -q -f "kits/$m/Dockerfile" -t "$tag" . || { echo "ERROR: docker build failed for $m"; return 1; }
   docker save "$tag" | k3s ctr images import - || { echo "ERROR: image import failed for $m"; return 1; }
 }
 
-k8s_apply_module() {
-  k8s_ready || return 1
-  k8s_link_root
+k3s_apply_module() {
+  k3s_ready || return 1
+  k3s_link_root
   local f
-  [ -d "k8s/base" ] && for f in k8s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
-  k8s_apply_base
-  for f in "kits/$1/k8s"/*.yaml; do
+  [ -d "k3s/base" ] && for f in k3s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
+  k3s_apply_base
+  for f in "kits/$1/k3s"/*.yaml; do
     [ -f "$f" ] && kubectl apply --validate=false -f "$f"
   done
-  k8s_nginx_conf_apply
+  k3s_nginx_conf_apply
 }
 
-k8s_apply() {
-  k8s_ready || return 1
-  k8s_link_root
+k3s_apply() {
+  k3s_ready || return 1
+  k3s_link_root
   local f m dir
-  [ -d "k8s/base" ] && for f in k8s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
-  k8s_apply_base
+  [ -d "k3s/base" ] && for f in k3s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
+  k3s_apply_base
   if [ "$1" = "--all" ]; then
     for m in kits/*/; do
-      dir="${m%/}/k8s"
+      dir="${m%/}/k3s"
       [ -d "$dir" ] && for f in "$dir"/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
     done
   else
     for m in $(kits_installed_list); do
-      dir="kits/$m/k8s"
+      dir="kits/$m/k3s"
       [ -d "$dir" ] && for f in "$dir"/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
     done
   fi
-  k8s_nginx_conf_apply
-  echo "k8s apply done."
+  k3s_nginx_conf_apply
+  echo "k3s apply done."
 }
 
-k8s_stage() {
+k3s_stage() {
   # 分阶段部署（1GB 机防 Pod 启动风暴）：
   # 应用全部 manifest → 全部缩 0 → 按依赖顺序逐个拉起并等待 Ready
-  k8s_ready || return 1
-  k8s_link_root
+  k3s_ready || return 1
+  k3s_link_root
   local f m dir
-  [ -d "k8s/base" ] && for f in k8s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
-  k8s_apply_base
+  [ -d "k3s/base" ] && for f in k3s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
+  k3s_apply_base
   for m in kits/*/; do
-    dir="${m%/}/k8s"
+    dir="${m%/}/k3s"
     [ -d "$dir" ] && for f in "$dir"/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
   done
-  k8s_nginx_conf_apply
+  k3s_nginx_conf_apply
   kubectl scale deployment -n g41 --replicas=0 --all 2>/dev/null
   local order="redis nginx dns download hako blc hy2"
   for m in $order; do
@@ -602,13 +602,13 @@ k8s_stage() {
   echo "stage done."
 }
 
-k8s_nginx_conf_apply() {
+k3s_nginx_conf_apply() {
   # 将 g41.sh 装配进 .gx 的 nginx 配置渲染为 ConfigMap 并应用
   # （nginx-main: nginx.conf+mime.types；conf.d 下 4 个固定子目录各一个 ConfigMap）
   # （nginx-main: nginx.conf+mime.types；conf.d 下 4 个固定子目录各一个 ConfigMap）
   # delete+apply 确保移除的 site 片段不会残留在 ConfigMap 中
-  [ -d .gx ] || { echo "  [k8s] nginx conf: .gx 未装配，跳过"; return 0; }
-  [ -f .gx/nginx.conf ] || { echo "  [k8s] nginx conf: .gx/nginx.conf 缺失，跳过"; return 0; }
+  [ -d .gx ] || { echo "  [k3s] nginx conf: .gx 未装配，跳过"; return 0; }
+  [ -f .gx/nginx.conf ] || { echo "  [k3s] nginx conf: .gx/nginx.conf 缺失，跳过"; return 0; }
   kubectl delete configmap nginx-main --ignore-not-found >/dev/null 2>&1
   kubectl create configmap nginx-main --namespace g41 --from-file=nginx.conf=.gx/nginx.conf --from-file=mime.types=.gx/mime.types \
     --dry-run=client -o yaml | kubectl apply --validate=false -f -
@@ -622,20 +622,20 @@ k8s_nginx_conf_apply() {
     kubectl create configmap "nginx-conf-$sub" --namespace g41 --from-file="$dir" \
       --dry-run=client -o yaml | kubectl apply --validate=false -f -
   done
-  echo "  [k8s] nginx conf ConfigMaps applied"
+  echo "  [k3s] nginx conf ConfigMaps applied"
 }
 
-k8s_apply_base_only() {
-  k8s_ready || return 1
-  k8s_link_root
+k3s_apply_base_only() {
+  k3s_ready || return 1
+  k3s_link_root
   local f
-  [ -d "k8s/base" ] && for f in k8s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
-  k8s_apply_base
-  echo "k8s base applied."
+  [ -d "k3s/base" ] && for f in k3s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
+  k3s_apply_base
+  echo "k3s base applied."
 }
 
-k8s_status() {
-  k8s_ready || return 1
+k3s_status() {
+  k3s_ready || return 1
   kubectl get -n g41 pods,svc,deploy 2>/dev/null
 }
 
@@ -758,18 +758,18 @@ kits_add() {
       -y) skip="-y";;
       -C|--core) core="1";;
       --dry-run) dry="1";;
-      --no-build) nb="1";;   # k8s 转发给 install 时会用到
+      --no-build) nb="1";;   # k3s 转发给 install 时会用到
       *) m="$1";;
     esac
     shift
   done
   [ -z "$m" ] && { echo "ERROR: module name required"; return 1; }
 
-  # 2026-11-12：k8s 后端下 `kits add` **直接转给 kits install**，不再走宿主装配。
+  # 2026-11-12：k3s 后端下 `kits add` **直接转给 kits install**，不再走宿主装配。
   # 之前它只打印提示然后继续铺文件——那批文件没有消费者（内容走 g41-content ConfigMap、
   # api 源码走 g41-api-src），铺出去只会让人以为装好了。
-  if [ "$(backend_get)" = "k8s" ]; then
-    echo "（backend=k8s：kits add 转给 kits install）"
+  if [ "$(backend_get)" = "k3s" ]; then
+    echo "（backend=k3s：kits add 转给 kits install）"
     if [ "$m" = "all" ]; then
       # 共享生成物（内容种子 / api 源码）与装哪个模块无关，批量时只做一次。
       # 否则 25 个模块各生成一次 63 键的 ConfigMap，实测一轮要几分钟。
@@ -818,7 +818,7 @@ kits_add() {
   fi
   kits_confirm "$skip" "Install module '$m'?" || { echo "Cancelled."; return 0; }
 
-  # Backend: compose include (regenerated) — k8s handled after content assembly
+  # Backend: compose include (regenerated) — k3s handled after content assembly
   if [ "$(backend_get)" = "compose" ] && [ -f "kits/$m/compose.yaml" ]; then
     if [ -n "$dry" ]; then
       echo "  [dry] compose include"
@@ -1044,13 +1044,13 @@ kits_add() {
   # 就分不出「真装过」和「只是演练过」了（演练会污染 `kits check` 与 include 生成）。
   [ -z "$dry" ] && kits_mark "$m" "add"
 
-  # k8s backend: build local images and apply manifests (after content assembly)
-  if [ "$(backend_get)" = "k8s" ]; then
+  # k3s backend: build local images and apply manifests (after content assembly)
+  if [ "$(backend_get)" = "k3s" ]; then
     if [ -n "$dry" ]; then
-      echo "  [dry] k8s build + apply"
+      echo "  [dry] k3s build + apply"
     else
-      k8s_build "$m" || return 1
-      [ -d "kits/$m/k8s" ] && k8s_apply_module "$m"
+      k3s_build "$m" || return 1
+      [ -d "kits/$m/k3s" ] && k3s_apply_module "$m"
     fi
   fi
 
@@ -1069,12 +1069,12 @@ kits_del() {
   done
   [ -z "$m" ] && { echo "ERROR: module name required"; return 1; }
 
-  # k8s 后端下 `kits del` 走的是宿主装配的删除，而内容/源码已由 ConfigMap 供给——
+  # k3s 后端下 `kits del` 走的是宿主装配的删除，而内容/源码已由 ConfigMap 供给——
   # 删宿主文件删不掉线上任何东西（2026-11-12）。直接转给 uninstall。
-  if [ "$(backend_get)" = "k8s" ]; then
-    echo "（backend=k8s：kits del 转给 kits uninstall）"
+  if [ "$(backend_get)" = "k3s" ]; then
+    echo "（backend=k3s：kits del 转给 kits uninstall）"
     if [ "$m" = "all" ]; then
-      echo "ERROR: k8s 后端下不支持 del all —— 那会把整站删空。请逐个指名。"
+      echo "ERROR: k3s 后端下不支持 del all —— 那会把整站删空。请逐个指名。"
       return 2
     fi
     kits_uninstall "$m" ${core:+--force}
@@ -1115,21 +1115,21 @@ kits_del() {
   kits_confirm "$skip" "Uninstall module '$m'?" || { echo "Cancelled."; return 0; }
   local removed=0
 
-  # Backend: compose include (regenerated) / k8s manifests
+  # Backend: compose include (regenerated) / k3s manifests
   if [ "$(backend_get)" = "compose" ]; then
     if grep -q "kits/$m/compose.yaml" compose.yaml 2>/dev/null; then
       compose_include_regenerate del "$m"
       echo "  - compose include"; removed=$((removed+1))
     fi
-  elif [ -d "kits/$m/k8s" ]; then
+  elif [ -d "kits/$m/k3s" ]; then
     if command -v kubectl >/dev/null 2>&1; then
       local f
-      for f in "kits/$m/k8s"/*.yaml; do
+      for f in "kits/$m/k3s"/*.yaml; do
         [ -f "$f" ] && kubectl delete -f "$f" --ignore-not-found=true
       done
-      echo "  - k8s manifests"; removed=$((removed+1))
+      echo "  - k3s manifests"; removed=$((removed+1))
     else
-      echo "  WARN: kubectl not found — skip k8s manifest removal"
+      echo "  WARN: kubectl not found — skip k3s manifest removal"
     fi
   fi
 
@@ -1335,10 +1335,10 @@ kits_reload() {
     req.write(data);req.end();
   "
   case "$(backend_get)" in
-    k8s)
-      k8s_ready >/dev/null 2>&1 || return 1
+    k3s)
+      k3s_ready >/dev/null 2>&1 || return 1
       # api 不是独立的 Deployment —— 它是 redis Deployment 的第二个容器
-      # （kits/redis/k8s/deployment.yaml）。原先写 `deploy/api`，那条 exec 在本
+      # （kits/redis/k3s/deployment.yaml）。原先写 `deploy/api`，那条 exec 在本
       # 部署里永远失败，于是「零停机热重载」只能报一句指向错误方向的错。
       kubectl exec -n g41 deploy/redis -c api -- node -e "$node_script" 2>/dev/null || {
         echo "ERROR: Reload failed. Ensure the redis Deployment's api container is running."
@@ -1349,11 +1349,11 @@ kits_reload() {
       docker compose exec -T api node -e "$node_script" 2>/dev/null || {
         # backend=compose 而机器上跑的是 k3s 时，上面的失败只会报「api container
         # is not running」——指向错误的方向。检测到 k3s 里真有 api 容器就改成
-        # 报真正的诊断（.env 缺 G41_BACKEND=k8s 是已知的漂移形态）。
+        # 报真正的诊断（.env 缺 G41_BACKEND=k3s 是已知的漂移形态）。
         if command -v kubectl >/dev/null 2>&1 && \
            kubectl get pods -n g41 -l app.kubernetes.io/name=api --no-headers 2>/dev/null | grep -q Running; then
           echo "ERROR: reload failed via compose, but a k3s 'api' container is Running."
-          echo "       backend=$(backend_get) — switch with: ./g41.sh backend k8s"
+          echo "       backend=$(backend_get) — switch with: ./g41.sh backend k3s"
         else
           echo "ERROR: Reload failed. Ensure api container is running."
         fi
@@ -1386,23 +1386,23 @@ kit_version() {
   echo "local"
 }
 
-# Pod 组（2026-11-07 加）：一个 k8s Deployment 里可能塞着多个模块的容器。
-# 1GB 机上「Pod 整合」是刻意决策（见 k8s/README.md），不能为了模块化把它拆开。
+# Pod 组（2026-11-07 加）：一个 k3s Deployment 里可能塞着多个模块的容器。
+# 1GB 机上「Pod 整合」是刻意决策（见 k3s/README.md），不能为了模块化把它拆开。
 # 所以安装单位不是模块，是 Pod 组——拆开装只会得到没有后端的 Service。
-kit_k8s_pod() {
+kit_k3s_pod() {
   local m="$1" p=""
-  p=$(jq -r '.k8s.pod // ""' "kits/$m/info.json" 2>/dev/null || true)
+  p=$(jq -r '.k3s.pod // ""' "kits/$m/info.json" 2>/dev/null || true)
   [ -n "$p" ] && [ "$p" != "null" ] && { echo "$p"; return 0; }
   echo "$m"
 }
 
-kit_k8s_group() {
+kit_k3s_group() {
   local m="$1" pod d n
-  pod=$(kit_k8s_pod "$m")
+  pod=$(kit_k3s_pod "$m")
   for d in kits/*/; do
     n=$(basename "$d")
     [ -f "$d/info.json" ] || continue
-    [ "$(kit_k8s_pod "$n")" = "$pod" ] && echo "$n"
+    [ "$(kit_k3s_pod "$n")" = "$pod" ] && echo "$n"
   done
   # 必须显式 return 0：最后一次比较若为假，函数会以 1 退出，
   # 而调用方是 `group=$(…)` —— set -e 会把整个脚本杀掉且**一字不打印**。
@@ -1634,9 +1634,9 @@ kits_backup() {
 #
 # 为什么需要它：设施现在能建版本、能发、能回滚，但没有一张「现在装了什么、
 # 清单指向哪个镜像、内容键是谁供的」的账。查这些要翻四个地方：
-# info.json、k8s 清单、kits content 的产物、集群里的 Deployment。
+# info.json、k3s 清单、kits content 的产物、集群里的 Deployment。
 # 这四条一旦不一致，**每一处单独看都是对的**。
-# k8s 原生的「装一个模块」（2026-11-10）。
+# k3s 原生的「装一个模块」（2026-11-10）。
 #
 # 为什么不是复用 `kits add`：那条路是**宿主内容装配**（往 .rd/data、.gx 铺硬链接），
 # 而内容已经改由 ConfigMap 供给——现在跑它只会往宿主铺一批没人读的文件。
@@ -1662,8 +1662,8 @@ kits_install() {
   [ -f "kits/$m/info.json" ] || { echo "ERROR: 模块 '$m' 不存在"; return 1; }
 
   local be; be=$(backend_get)
-  if [ "$be" != "k8s" ]; then
-    echo "ERROR: backend=$be —— kits install 只实现 k8s 路径；compose 请用 kits add（没能验到）"
+  if [ "$be" != "k3s" ]; then
+    echo "ERROR: backend=$be —— kits install 只实现 k3s 路径；compose 请用 kits add（没能验到）"
     return 2
   fi
 
@@ -1683,8 +1683,8 @@ kits_install() {
       [ "$dep" = "$kc" ] && continue
       [ "$dep" = "core" ] && continue
       [ -d "kits/$dep" ] || { echo "ERROR: 依赖 '$dep' 不在仓库里（kits/$dep）"; return 1; }
-      # 只装「有东西可装」的依赖：有 k8s 清单或有内容种子的
-      if [ -d "kits/$dep/k8s" ] || [ -f "kits/$dep/tile.json" ] || [ -f "kits/$dep/app.json" ] \
+      # 只装「有东西可装」的依赖：有 k3s 清单或有内容种子的
+      if [ -d "kits/$dep/k3s" ] || [ -f "kits/$dep/tile.json" ] || [ -f "kits/$dep/app.json" ] \
          || [ -f "kits/$dep/link.json" ] || [ -d "kits/$dep/i18n" ] || [ -d "kits/$dep/data" ]; then
         echo "→ 依赖 $dep"
         KITS_INSTALL_DEPTH=$((depth+1)) kits_install "$dep" \
@@ -1701,7 +1701,7 @@ kits_install() {
 
   local mode; mode=$(jq -r '.compose // "none"' "kits/$m/info.json" 2>/dev/null)
   if [ "$mode" = "file" ] && [ -z "$nohandoff" ]; then
-    local bs="/opt/g41/k8s/host/g41-image-build.sh"
+    local bs="/opt/g41/k3s/host/g41-image-build.sh"
     if [ -x "$bs" ]; then
       echo "=== 2/4 构建镜像 ==="
       "$bs" "$m" || { echo "ERROR: 镜像构建失败"; return 1; }
@@ -1761,22 +1761,22 @@ kits_status() {
     m=$(basename "$d")
     [ -f "$d/info.json" ] || continue
     [ -n "$only" ] && [ "$only" != "$m" ] && continue
-    # 只报「有 k8s 清单」或「有内容」或「已部署」的模块，其余是纯宿主模块
-    [ -d "$d/k8s" ] || [ -f "$d/tile.json" ] || [ -f "$d/app.json" ] || \
+    # 只报「有 k3s 清单」或「有内容」或「已部署」的模块，其余是纯宿主模块
+    [ -d "$d/k3s" ] || [ -f "$d/tile.json" ] || [ -f "$d/app.json" ] || \
       [ -f "$d/link.json" ] || [ -d "$d/i18n" ] || [ -d "$d/data" ] || continue
 
     ver=$(kit_version "$m")
-    pod=$(jq -r '.k8s.pod // ""' "$d/info.json" 2>/dev/null || true)
+    pod=$(jq -r '.k3s.pod // ""' "$d/info.json" 2>/dev/null || true)
     if [ -z "$pod" ] || [ "$pod" = "null" ]; then
       # 没有显式组的模块自成一组（有清单才算）
-      if [ -d "$d/k8s" ]; then pod="$m"; else pod="-"; fi
+      if [ -d "$d/k3s" ]; then pod="$m"; else pod="-"; fi
     fi
 
     img="-"
     # 镜像可能写在同组别的模块文件里（bt 的 tag 在 aria2 的 deployment 里），
     # 所以按模块名在全部清单里找，而不是只看自己的目录。
-    if [ -d "$d/k8s" ] || [ "$pod" != "-" ]; then
-      img=$(grep -rhoE "g41k8s/$m:[A-Za-z0-9._+-]+" kits/*/k8s/*.yaml 2>/dev/null | sort -u | head -2 | tr '\n' ' ' || true)
+    if [ -d "$d/k3s" ] || [ "$pod" != "-" ]; then
+      img=$(grep -rhoE "g41k3s/$m:[A-Za-z0-9._+-]+" kits/*/k3s/*.yaml 2>/dev/null | sort -u | head -2 | tr '\n' ' ' || true)
       img=${img% }
       [ -n "$img" ] || img="-"
     fi
@@ -1823,9 +1823,9 @@ kits_images() {
   done
 
   # 仓库侧：清单引用了哪些 tag
-  local refs; refs=$(grep -rhoE 'g41k8s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' kits/*/k8s/*.yaml 2>/dev/null | sort -u || true)
+  local refs; refs=$(grep -rhoE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' kits/*/k3s/*.yaml 2>/dev/null | sort -u || true)
   if [ -z "$refs" ]; then
-    echo "ERROR: 清单里没有任何 g41k8s/ 镜像引用 —— 没能验到"; return 2
+    echo "ERROR: 清单里没有任何 g41k3s/ 镜像引用 —— 没能验到"; return 2
   fi
 
   # 集群侧：本机 containerd 里有哪些
@@ -1853,15 +1853,15 @@ kits_images() {
   echo "⚠ 清单引用了、但本机 containerd 里没有的镜像:"
   for m in $missing; do echo "    $m"; done
   echo
-  echo "补建：/opt/g41/k8s/host/g41-image-build.sh   （不带参数 = 全部已部署模块）"
+  echo "补建：/opt/g41/k3s/host/g41-image-build.sh   （不带参数 = 全部已部署模块）"
   echo "装出来会怎样：apply 之后 Pod 变 ImagePullBackOff，而 Deployment 看起来是好的。"
   return 1
 }
 
-# 卸载（2026-11-10）：k8s 原生。
+# 卸载（2026-11-10）：k3s 原生。
 #
 # 三件事必须一起说清楚，否则「删了」会是个错觉：
-#   1. 删 k8s 对象（按导出包 delete）
+#   1. 删 k3s 对象（按导出包 delete）
 #   2. 重生成内容种子并**排除**该模块 —— 配合 server.js 的过期键清理，
 #      重载后 Redis 里那份也会掉
 #   3. **仓库里该模块还在**：下一次 CD 会把它装回来。真要移除，得先删模块目录。
@@ -1878,7 +1878,7 @@ kits_uninstall() {
   done
   [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
   [ -f "kits/$m/info.json" ] || { echo "ERROR: 模块 '$m' 不存在"; return 1; }
-  [ "$(backend_get)" = "k8s" ] || { echo "ERROR: backend=$(backend_get) —— uninstall 只实现 k8s 路径（没能验到）"; return 2; }
+  [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— uninstall 只实现 k3s 路径（没能验到）"; return 2; }
 
   # 反向依赖检查（2026-11-12）：删掉一个别人依赖的模块，坏的不是这台机器，
   # 是依赖它的那些服务——而它们的 Pod 会继续 Running，直到下一次启动/重连才发现。
@@ -1920,7 +1920,7 @@ kits_uninstall() {
   kits_content --exclude "$m" || return 1
   kubectl apply -f dist/g41-content.yaml 2>&1 | tail -1
   echo
-  echo "⚠ 仓库里 $m 仍在：下一次 CD 的 k8s apply --all 会把它装回来。"
+  echo "⚠ 仓库里 $m 仍在：下一次 CD 的 k3s apply --all 会把它装回来。"
   echo "  真要移除：删掉 kits/$m/ 并提交。"
   echo "  要让 Redis 立刻掉键：DEL data:loaded 并重启 redis Pod（装载时会清理过期键）。"
 }
@@ -2012,7 +2012,7 @@ MAP
 
   echo
   echo "=== 2/5 内容比进程新（drift）==="
-  k8s_drift
+  k3s_drift
   case $? in 0) ;; 2) unverified=$((unverified+1));; *) failed=$((failed+1));; esac
 
   echo
@@ -2187,8 +2187,8 @@ kits_export() {
   { [ -f "kits/$m/tile.json" ] || [ -f "kits/$m/app.json" ] || [ -f "kits/$m/link.json" ] \
     || [ -d "kits/$m/i18n" ] || [ -d "kits/$m/data" ]; } && has_seed=1 || true
 
-  if [ ! -d "kits/$m/k8s" ] && [ -z "$inj_from" ] && [ -z "$has_seed" ]; then
-    echo "ERROR: kits/$m 既没有 k8s/ 清单，也没有可注入的内容 —— 没有可导出的东西"
+  if [ ! -d "kits/$m/k3s" ] && [ -z "$inj_from" ] && [ -z "$has_seed" ]; then
+    echo "ERROR: kits/$m 既没有 k3s/ 清单，也没有可注入的内容 —— 没有可导出的东西"
     return 1
   fi
 
@@ -2200,28 +2200,28 @@ kits_export() {
   rm -f "$tmpout" 2>/dev/null || true
 
   local f count=0 objs=0
-  local group; group=$(kit_k8s_group "$m")
+  local group; group=$(kit_k3s_group "$m")
   {
     echo "# G41KiTS module bundle — $m @ $ver"
     echo "# repo: https://github.com/Kihara777/G41KiTS"
     echo "# generated: $(date -Is)"
     if [ "$(echo "$group" | wc -l)" -gt 1 ]; then
-      echo "# pod group '$(kit_k8s_pod "$m")' — 本次含同组模块: $(echo "$group" | tr '\n' ' ')"
+      echo "# pod group '$(kit_k3s_pod "$m")' — 本次含同组模块: $(echo "$group" | tr '\n' ' ')"
       echo "# 一个 Pod 不能拆开装：只装其中一个会得到没有后端的 Service。"
     fi
     echo "# 用法: kubectl apply -f <这份文件>；卸载: kubectl delete -f <同一份文件>"
     local gm
-    # 镜像 tag 钉到各模块自己的版本：`g41k8s/<m>:local` → `g41k8s/<m>:<version>`。
+    # 镜像 tag 钉到各模块自己的版本：`g41k3s/<m>:local` → `g41k3s/<m>:<version>`。
     # 必须对**组内全部模块**做替换：一个 Pod 里可能跑着别的模块的容器
     # （如 download 里的 bt），它的镜像 tag 写在 aria2 的文件里。
     # 不钉住的话，包与镜像的对应只存在于「当时 :local 指向谁」，而那是会变的。
     local seds=() gm gmver
     for gm in $group; do
       gmver=$(kit_version "$gm")
-      seds+=(-e "s|g41k8s/${gm}:local|g41k8s/${gm}:${gmver}|g")
+      seds+=(-e "s|g41k3s/${gm}:local|g41k3s/${gm}:${gmver}|g")
     done
     for gm in $group; do
-      for f in "kits/$gm/k8s"/*.yaml; do
+      for f in "kits/$gm/k3s"/*.yaml; do
         [ -f "$f" ] || continue
         count=$((count+1))
         echo "---"
@@ -2334,7 +2334,7 @@ kits_remote() {
 
   # 0 个对象不是「空清单」，是「这不是清单」——拒绝，且不许静默通过。
   if [ "$docs" -eq 0 ]; then
-    echo "ERROR: 内容里没有任何 k8s 对象（0 个 kind:），拒绝安装"
+    echo "ERROR: 内容里没有任何 k3s 对象（0 个 kind:），拒绝安装"
     rm -f "$tmp"; return 1
   fi
 
@@ -2434,16 +2434,16 @@ kits_update() {
       # 不同步的话：info.json 说 1.1.0、清单还写着 1.0.0，apply 出去跑的是旧镜像，
       # 而两个 tag 都存在、Pod 也健康——没有东西会报错。
       local mf changed=0
-      for mf in "kits/$m/k8s"/*.yaml; do
+      for mf in "kits/$m/k3s"/*.yaml; do
         [ -f "$mf" ] || continue
-        grep -q "g41k8s/$m:$cur" "$mf" 2>/dev/null || continue
-        sed -i "s|g41k8s/$m:$cur|g41k8s/$m:$to|g" "$mf"
+        grep -q "g41k3s/$m:$cur" "$mf" 2>/dev/null || continue
+        sed -i "s|g41k3s/$m:$cur|g41k3s/$m:$to|g" "$mf"
         changed=$((changed+1))
       done
       if [ "$changed" -gt 0 ]; then
-        echo "清单 tag 已同步: $changed 份（g41k8s/$m:$cur → $to）"
+        echo "清单 tag 已同步: $changed 份（g41k3s/$m:$cur → $to）"
         echo "  注意：新 tag 的镜像必须先构建出来，否则 apply 后是 ImagePullBackOff"
-        echo "  （在部署机上跑 /opt/g41/k8s/host/g41-image-build.sh $m）"
+        echo "  （在部署机上跑 /opt/g41/k3s/host/g41-image-build.sh $m）"
       fi
     fi
   fi
@@ -2453,7 +2453,7 @@ kits_update() {
   # --build：镜像必须先于清单存在，否则 apply 下去就是 ImagePullBackOff。
   # 把这一步并进来，是为了不再依赖「人记得先建」（2026-11-09 我自己就差点漏）。
   if [ -n "$build" ]; then
-    local bs="/opt/g41/k8s/host/g41-image-build.sh"
+    local bs="/opt/g41/k3s/host/g41-image-build.sh"
     if [ -x "$bs" ]; then
       echo "构建镜像（$m @ $ver）…"
       "$bs" "$m" || { echo "ERROR: 镜像构建失败，未生成包"; return 1; }
@@ -2517,13 +2517,13 @@ kits_rollback() {
   if [ -z "$apply" ]; then
     echo "未加 --apply：**没有**发送到集群。"
     echo "  应用: kubectl apply -f dist/$m-$target.yaml"
-    echo "  注意：包里的镜像 tag 是 g41k8s/$m:$target，该镜像必须仍在 containerd 里，否则会 ImagePullBackOff。"
+    echo "  注意：包里的镜像 tag 是 g41k3s/$m:$target，该镜像必须仍在 containerd 里，否则会 ImagePullBackOff。"
     return 0
   fi
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
   kubectl apply --validate=false -f "dist/$m-$target.yaml" || return 1
   # 2026-11-10 实测：回滚只改集群，**不改仓库**。集群退回 1.0.0 而
-  # kits/<m>/info.json 仍是 1.1.0 时，下一次 CD 的 k8s apply --all 会按仓库
+  # kits/<m>/info.json 仍是 1.1.0 时，下一次 CD 的 k3s apply --all 会按仓库
   # 把它改回 1.1.0——回滚看起来生效了，然后自己悄悄失效。
   local repo_ver; repo_ver=$(kit_version "$m")
   if [ "$repo_ver" != "$target" ]; then
@@ -2565,8 +2565,8 @@ kits_selftest() {
   [ "$fails" -eq 0 ]
 }
 
-k8s_drift() {
-  # 「宿主内容变了，而 Pod 没重启」——这类不一致在 k8s 下不会自己报错：
+k3s_drift() {
+  # 「宿主内容变了，而 Pod 没重启」——这类不一致在 k3s 下不会自己报错：
   # 文件是新的、进程是旧的，服务照常响应，只是行为还是旧的。
   # 判据：Pod 的 startTime 之后，它挂载的 hostPath 里还有文件被改过 → 报 drift。
   local kubectl="kubectl"
@@ -2627,7 +2627,7 @@ k8s_drift() {
 main() {
   case "${1:-}" in
     init)
-      if [ "${2:-}" = "k8s" ]; then do_init_k8s; else do_init; fi
+      if [ "${2:-}" = "k3s" ]; then do_init_k3s; else do_init; fi
       ;;
     kits)
       case "${2:-}" in
@@ -2657,34 +2657,34 @@ main() {
         *) echo "Unknown kits command: $2"; kits_help;;
       esac
       ;;
-    k8s)
+    k3s)
       case "${2:-}" in
-        apply) shift 2; k8s_apply "$@";;
-        stage) k8s_stage;;
-        base) k8s_apply_base_only;;
-        conf) k8s_nginx_conf_apply;;
-        build) shift 2; if [ -n "${1:-}" ]; then k8s_build "$1"; else for m in $(kits_installed_list); do [ -d "kits/$m/k8s" ] && k8s_build "$m"; done; fi;;
-        status) k8s_status;;
-        drift) shift 2; k8s_drift "$@";;
-        ""|--help|-h) echo "Usage: $0 k8s [apply|stage|base|conf|build|status]  (stage = 分阶段部署，1GB 机推荐)"
+        apply) shift 2; k3s_apply "$@";;
+        stage) k3s_stage;;
+        base) k3s_apply_base_only;;
+        conf) k3s_nginx_conf_apply;;
+        build) shift 2; if [ -n "${1:-}" ]; then k3s_build "$1"; else for m in $(kits_installed_list); do [ -d "kits/$m/k3s" ] && k3s_build "$m"; done; fi;;
+        status) k3s_status;;
+        drift) shift 2; k3s_drift "$@";;
+        ""|--help|-h) echo "Usage: $0 k3s [apply|stage|base|conf|build|status]  (stage = 分阶段部署，1GB 机推荐)"
         echo "        drift [ns]   报出「宿主文件比 Pod 新」的不一致（默认 ns=g41）";;
-        *) echo "Unknown k8s command: $2";;
+        *) echo "Unknown k3s command: $2";;
       esac
       ;;
     backend)
       case "${2:-}" in
         ""|get) backend_get;;
-        compose|k8s) backend_set "$2";;
-        *) echo "Usage: $0 backend [get|compose|k8s]";;
+        compose|k3s) backend_set "$2";;
+        *) echo "Usage: $0 backend [get|compose|k3s]";;
       esac
       ;;
     --help|-h)
-      echo "Usage: $0 [init|kits|backend|k8s|--help]"
+      echo "Usage: $0 [init|kits|backend|k3s|--help]"
       echo "  (no args)   Show G41 ASCII art"
       echo "  init        Run full server setup"
       echo "  kits        Module management"
-      echo "  backend     Select deployment backend (compose|k8s)"
-      echo "  k8s         k8s backend operations"
+      echo "  backend     Select deployment backend (compose|k3s)"
+      echo "  k3s         k3s backend operations"
       exit 0
       ;;
     "")

@@ -3,7 +3,7 @@
 #
 # 为什么要有这个文件：
 #   2026-11-07 之前，本仓的判据散在几处——`kits selftest`、导出的对照臂、
-#   `k8s drift`、kubeconform——但**没有一条命令把它们跑一遍**。判据存在而在跑，
+#   `k3s drift`、kubeconform——但**没有一条命令把它们跑一遍**。判据存在而在跑，
 #   与判据存在但没人跑，是两件事；后者只是一份说明书。
 #
 # 三种结果不许合并（和本仓其他判据同一条规矩）：
@@ -17,7 +17,7 @@
 #   bash develop/check-modules.sh --quiet    # 只打印失败与汇总
 #
 # 不做什么（明说，免得被当成验过了）：
-#   - 不连集群。`k8s drift` 需要集群，这里只检查命令存在与语法。
+#   - 不连集群。`k3s drift` 需要集群，这里只检查命令存在与语法。
 #   - 不构建镜像。/真跑镜像在 CI 里没有 k3s，属于另一层验证。
 
 set -uo pipefail
@@ -40,7 +40,7 @@ section() { [ -n "$QUIET" ] || { echo; echo "=== $* ==="; }; }
 # ---------- 1. 语法 ----------
 section "语法"
 if bash -n g41.sh 2>/tmp/cm.err; then pass "g41.sh 语法"; else fail "g41.sh 语法：$(head -2 /tmp/cm.err | tr '\n' ' ')"; fi
-if sh -n k8s/host/g41-image-build.sh 2>/tmp/cm.err; then pass "k8s/host/g41-image-build.sh 语法"; else fail "k8s/host/g41-image-build.sh 语法"; fi
+if sh -n k3s/host/g41-image-build.sh 2>/tmp/cm.err; then pass "k3s/host/g41-image-build.sh 语法"; else fail "k3s/host/g41-image-build.sh 语法"; fi
 if command -v node >/dev/null 2>&1; then
   if node --check kits/redis/store/server.js 2>/tmp/cm.err; then pass "server.js 语法"; else fail "server.js 语法：$(head -2 /tmp/cm.err | tr '\n' ' ')"; fi
 else
@@ -65,19 +65,19 @@ for f in kits/*/info.json; do
 done
 if [ -z "$bad_ver" ]; then pass "version 字段字符安全"; else fail "version 含非法字符:$bad_ver"; fi
 
-# 同 Pod 组内不能有两个模块都缺 k8s 目录（否则组是不完整的）
+# 同 Pod 组内不能有两个模块都缺 k3s 目录（否则组是不完整的）
 section "Pod 组完整性"
 group_broken=""
 for f in kits/*/info.json; do
   m=$(basename "$(dirname "$f")")
-  pod=$(jq -r '.k8s.pod // ""' "$f" 2>/dev/null)
+  pod=$(jq -r '.k3s.pod // ""' "$f" 2>/dev/null)
   [ -n "$pod" ] && [ "$pod" != "null" ] || continue
   # 组里至少有一个模块提供 Deployment，否则整组没有工作负载
   has_deploy=0
   for g in kits/*/info.json; do
     gm=$(basename "$(dirname "$g")")
-    [ "$(jq -r '.k8s.pod // ""' "$g" 2>/dev/null)" = "$pod" ] || continue
-    grep -q '^kind: Deployment' "kits/$gm/k8s/"*.yaml 2>/dev/null && has_deploy=1
+    [ "$(jq -r '.k3s.pod // ""' "$g" 2>/dev/null)" = "$pod" ] || continue
+    grep -q '^kind: Deployment' "kits/$gm/k3s/"*.yaml 2>/dev/null && has_deploy=1
   done
   [ "$has_deploy" -eq 1 ] || group_broken="$group_broken $pod"
 done
@@ -101,13 +101,13 @@ exported=0
 bad_export=""
 for d in kits/*/; do
   m=$(basename "$d")
-  # 三类都要覆盖：有 k8s 清单的、声明了 inject 的、以及带内容种子（tile/link/i18n）的。
+  # 三类都要覆盖：有 k3s 清单的、声明了 inject 的、以及带内容种子（tile/link/i18n）的。
   # 漏掉第三类时，`tile_*` 这些模块**一个包都不会生成**，而检查照样全绿——
   # 2026-11-08 变异测试正是这样发现漏洞的。
-  # 只导出有 k8s 清单或 inject 的模块。
+  # 只导出有 k3s 清单或 inject 的模块。
   # 内容（tile/app/link/i18n/data）不再按模块导出——2026-11-08 实测发现同名 ConfigMap
   # 依次 apply 会互相修剪，所以内容统一由 `kits content` 生成一张聚合的。
-  if [ -d "$d/k8s" ] \
+  if [ -d "$d/k3s" ] \
      || [ -n "$(jq -r '.inject.from // ""' "$d/info.json" 2>/dev/null | grep -v null)" ]; then :; else
     continue
   fi
@@ -276,7 +276,7 @@ if command -v ruby >/dev/null 2>&1; then
   if ruby -e '
     require "yaml"
     refs = {}
-    Dir["kits/*/k8s/*.yaml"].each do |f|
+    Dir["kits/*/k3s/*.yaml"].each do |f|
       YAML.load_stream(File.read(f)).compact.each do |d|
         next unless d["kind"] == "Deployment"
         (d.dig("spec","template","spec","volumes") || []).each do |v|
@@ -285,7 +285,7 @@ if command -v ruby >/dev/null 2>&1; then
         end
       end
     end
-    # nginx 的几张 ConfigMap 是 `g41.sh k8s conf` 在运行期生成的，不在导出包里；
+    # nginx 的几张 ConfigMap 是 `g41.sh k3s conf` 在运行期生成的，不在导出包里；
     # 判据要求「要么有包生产，要么 g41.sh 里提到了这个名字」。
     src = (File.read("g41.sh") rescue "")
     produced = []
@@ -295,7 +295,7 @@ if command -v ruby >/dev/null 2>&1; then
         produced << d.dig("metadata","name")
       end
     end
-    # nginx 的几张 ConfigMap 由 `g41.sh k8s conf` 在运行期用 `nginx-conf-$sub` 拼名生成，
+    # nginx 的几张 ConfigMap 由 `g41.sh k3s conf` 在运行期用 `nginx-conf-$sub` 拼名生成，
     # 导出包里没有、g41.sh 里也不是字面量。这里显式列出这类运行期生成的形状。
     runtime = ->(n) { n.start_with?("nginx-conf-") || n == "nginx-main" }
     missing = refs.reject { |name, _| produced.include?(name) || runtime.call(name) }
@@ -314,19 +314,19 @@ else
 fi
 
 # ---------- 4d. 镜像 tag 与版本一致 ----------
-# 2026-11-09：自建镜像的清单开始引用版本 tag（g41k8s/<m>:<ver>）而不是 :local。
+# 2026-11-09：自建镜像的清单开始引用版本 tag（g41k3s/<m>:<ver>）而不是 :local。
 # 一旦版本升级而清单没跟，apply 出去的就是旧 tag（或 :local），而两者都存在，
 # 没有任何东西会报错——只有「跑的不是你以为的那份镜像」。
 section "镜像 tag 与版本一致"
 bad_tag=""
-for f in kits/*/k8s/*.yaml; do
+for f in kits/*/k3s/*.yaml; do
   [ -f "$f" ] || continue
   while read -r mod tag; do
     [ -n "$mod" ] || continue
     [ -f "kits/$mod/info.json" ] || { bad_tag="$bad_tag ${f##*/}:$mod(无此模块)"; continue; }
     want=$(jq -r '.version // "local"' "kits/$mod/info.json" 2>/dev/null || echo "local")
-    [ "$tag" = "$want" ] || bad_tag="$bad_tag ${f##*/}:g41k8s/$mod:$tag(期望 $want)"
-  done < <(grep -oE 'g41k8s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' "$f" 2>/dev/null | sed 's|g41k8s/||' | tr ':' ' ' || true)
+    [ "$tag" = "$want" ] || bad_tag="$bad_tag ${f##*/}:g41k3s/$mod:$tag(期望 $want)"
+  done < <(grep -oE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' "$f" 2>/dev/null | sed 's|g41k3s/||' | tr ':' ' ' || true)
 done
 if [ -z "$bad_tag" ]; then pass "清单引用的自建镜像 tag 与 info.json 版本一致"; else fail "tag 与版本不一致:$bad_tag"; fi
 
@@ -397,7 +397,7 @@ else
 fi
 
 section "集群类判据（不连集群）"
-if grep -q '^k8s_drift()' g41.sh; then pass "k8s drift 已实现（这里不连集群，故不验它的行为）"; else fail "k8s drift 缺失"; fi
+if grep -q '^k3s_drift()' g41.sh; then pass "k3s drift 已实现（这里不连集群，故不验它的行为）"; else fail "k3s drift 缺失"; fi
 
 # ---------- 汇总 ----------
 echo

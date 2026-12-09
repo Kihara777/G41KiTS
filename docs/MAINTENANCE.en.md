@@ -68,7 +68,7 @@ identical date sequence**.
   - All three READMEs link to it
   - Gate check #22 "architecture docs agree across languages": all three must exist and have the same number
     of sections; a mutation (delete one section from the Japanese version) reports `7≠8`
-- **Fixed drift in `kits-spec.md`**: the field table was missing `version` / `k8s` / `inject` / `selftest` and
+- **Fixed drift in `kits-spec.md`**: the field table was missing `version` / `k3s` / `inject` / `selftest` and
   `provides.content`; added, plus a section on the shape of `provides` (a dot means a file name, and only
   `content: true` types travel through the seed)
 
@@ -121,7 +121,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 ## 2026-11-12 (automatic inspection)
 
-- **New `g41-health.timer`: runs `kits health` every six hours** (`k8s/host/g41-health.{sh,service,timer}`)
+- **New `g41-health.timer`: runs `kits health` every six hours** (`k3s/host/g41-health.{sh,service,timer}`)
   - Motivation: the check can find four classes of mismatch, but **if nobody runs it, it does not exist**
   - **Notifies only on a state change** — a "still red" mail every six hours turns red into background noise;
     it also mails when it returns to green, because "it fixed itself" is worth knowing too. A failing
@@ -131,7 +131,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
   - Measured in production: the timer is enabled/active; starting the service by hand → success and state green;
     tampering with a content key → red recorded in the state file; restoring it → green
 - **Fixed a latent bug in `install-1gb.sh`**: `/opt/g41` is a **symlink to the repository**, so
-  `install -m 755 <repo>/g41-x.sh /opt/g41/k8s/host/` is usually "the same file"; `install` errors and, under
+  `install -m 755 <repo>/g41-x.sh /opt/g41/k3s/host/` is usually "the same file"; `install` errors and, under
   `set -e`, aborts the whole script. It now compares `realpath` first and only `chmod`s when they match
   (hit during this install: the script landed as 644 and systemd reported 203/EXEC)
 
@@ -162,7 +162,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
   kubelet mount point for that ConfigMap sits on a sub-path of a hostPath mount**, so removing the host
   directory removes the mount point. Recreating an empty directory and restarting the Pod restored it (all
   three URLs 200)
-  - Recorded in `kits/blc/k8s/deployment.yaml`: **this ConfigMap mount depends on an empty host directory**, so
+  - Recorded in `kits/blc/k3s/deployment.yaml`: **this ConfigMap mount depends on an empty host directory**, so
     cleanup has to leave the shell behind. Without that note it just looks like "deleted a few unused files"
 
 ## 2026-11-10 (`rollback --apply` rehearsed on the real cluster)
@@ -170,9 +170,9 @@ module with a `tile.json` that does not depend on `home` was still collected int
 - **The rollback `--apply` path now runs for real** (previously dry-run only)
   - Rehearsal: bumped redis to `1.1.0` (cluster and repo both 1.1.0) → placed the `1.0.0` bundle into the deploy
     host's `dist/` → `kits rollback redis --to 1.0.0 --apply` → both the Deployment and the Pod went back to
-    `g41k8s/redis:1.0.0`, 7/7 Pods Running
+    `g41k3s/redis:1.0.0`, 7/7 Pods Running
   - **It also exposed a consequence that really bites**: the repo still said `1.1.0`. Rollback changes the cluster,
-    not the repo, so the next CD's `k8s apply --all` would put it back — **the rollback looks like it worked and then
+    not the repo, so the next CD's `k3s apply --all` would put it back — **the rollback looks like it worked and then
     quietly undoes itself**
   - So after a successful rollback, if the repo version differs from the target, the command now prints a warning
     and the command to make it stick. This run finished by setting the repo back to `1.0.0`, aligning Deployment,
@@ -180,25 +180,25 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 ## 2026-11-10 (closing the last three items)
 
-- **`kits uninstall <mod> [--dry-run]`**: deletes the k8s objects and regenerates the content seed with
+- **`kits uninstall <mod> [--dry-run]`**: deletes the k3s objects and regenerates the content seed with
   `kits content --exclude`. Three facts have to travel together: the objects are deleted, that module's keys
   leave the seed (and with stale-key pruning, leave Redis after a reload too), and **the module is still in the
   repo, so the next CD installs it again**. Dry-run correctly listed `Deployment dns` + `Service dns`;
   **the real deletion was not exercised** — there is no expendable module in production
 - **`kits remote --apply` verified against the real cluster** (previously dry-run only): fetched
-  `kits/aria2/k8s/service.yaml` from raw.githubusercontent, hashed it, applied it → `service/aria2 unchanged`
+  `kits/aria2/k3s/service.yaml` from raw.githubusercontent, hashed it, applied it → `service/aria2 unchanged`
 - **`kits rollback --apply` is still dry-run only**: there were no two coexisting versions to rehearse with
 - **Lessons landed as files**: three new entries under `lessons/` (optional mounts shadow, apply prunes other
   keys, `set -e` exits silently), wired into MIND forms A / E / D. `check-mind` reports 213/213 — and it caught
   that form E's count was one short
 
-## 2026-11-10 (k8s-native install)
+## 2026-11-10 (k3s-native install)
 
-- **New `kits install <mod> [--dry-run] [--no-build]`**: the k8s-native "install one module"
+- **New `kits install <mod> [--dry-run] [--no-build]`**: the k3s-native "install one module"
   - Four steps: verify (L1–L4) → build the self-built image → refresh `g41-content` and `g41-api-src` →
     export the bundle and apply it
-  - When `backend` is not `k8s` it exits 2 (could not verify) instead of pretending compose is supported
-  - **Flags `kits add` as a dead path**: under the k8s backend it still lays hardlinks into the host tree, and
+  - When `backend` is not `k3s` it exits 2 (could not verify) instead of pretending compose is supported
+  - **Flags `kits add` as a dead path**: under the k3s backend it still lays hardlinks into the host tree, and
     nothing reads those files any more because content ships as ConfigMaps. The install looks fine because a
     different path is doing the work — that kind of dead path is the most dangerous to leave around. It now
     prints a prominent pointer to `kits install` without blocking
@@ -210,11 +210,11 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 - **New `kits status [mod] [--cluster]`**: one ledger of module facts — version, Pod group, manifest image,
   content keys. Answering "what is installed, which image does the manifest point at, who supplies the
-  content" used to mean reading four places: `info.json`, the `k8s/` manifests, the `kits content` output, and
+  content" used to mean reading four places: `info.json`, the `k3s/` manifests, the `kits content` output, and
   the Deployments in the cluster. **When those four disagree, each one looks right on its own**
   - Images are looked up by module name across all manifests (`bt`'s tag lives in `aria2`'s deployment, so
     looking only in its own directory misses it)
-  - A module with manifests but no explicit `k8s.pod` forms its own group
+  - A module with manifests but no explicit `k3s.pod` forms its own group
   - `--cluster` appends the images actually running; without kubectl it exits 2 (could not verify)
   - Gate check #19 is a smoke test: `status` must report at least 10 rows — zero rows fails, because
     "the command succeeded and reported nothing" looks exactly like "there are no modules"
@@ -235,7 +235,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
 - **New `kits backup`**: rotates `/root/G41KiTS.bak.*`, keeps the newest 2 and prints what it deletes.
   Measured in production: 6 backups → 2 kept (13G + 21M), 4 removed
 - **Real upgrade and rollback verified** (no longer dry-run only): built `redis 1.1.0`, CD deployed it, and
-  both the Deployment and the Pod reported `g41k8s/redis:1.1.0`; then rolled back to `1.0.0`, CD deployed it,
+  both the Deployment and the Pod reported `g41k3s/redis:1.1.0`; then rolled back to `1.0.0`, CD deployed it,
   and both returned to `1.0.0` with 7/7 Pods Running, all three URLs 200 and 12 tiles
 - The gate runs 18 checks (api-src generation and its reference-closure coverage added)
 
@@ -244,15 +244,15 @@ module with a `tile.json` that does not depend on `home` was still collected int
 - **Manifests for self-built images now reference version tags, so the version actually governs production**
   - Until now only exported bundles pinned a version; the repo manifests still said `:local`, and CD applies
     the **manifests** — so production was really running `:local` and the version number was paperwork
-  - `aria2` / `bt` / `redis` manifests now reference `g41k8s/<m>:1.0.0`; `kits update` rewrites the manifest tag
+  - `aria2` / `bt` / `redis` manifests now reference `g41k3s/<m>:1.0.0`; `kits update` rewrites the manifest tag
     too (bumping a version while the manifest lags means running the old image with nothing reporting it) and
     reminds you to build the image first
-  - New gate criterion (#17): every `g41k8s/<m>:<tag>` in a manifest must equal that kit's `version` in
+  - New gate criterion (#17): every `g41k3s/<m>:<tag>` in a manifest must equal that kit's `version` in
     info.json. Mutation-verified: setting aria2 to 9.9.9 yields
-    `deployment.yaml:g41k8s/aria2:1.0.0(expected 9.9.9)`
+    `deployment.yaml:g41k3s/aria2:1.0.0(expected 9.9.9)`
   - **Images were built before pushing** (bt was built in this window); otherwise CD apply means `ImagePullBackOff`
-  - Measured in production: the Deployments reference `g41k8s/aria2:1.0.0 g41k8s/bt:1.0.0` and
-    `g41k8s/redis:1.0.0`; both Pods restarted and are Running with **every container ready=true and no pull
+  - Measured in production: the Deployments reference `g41k3s/aria2:1.0.0 g41k3s/bt:1.0.0` and
+    `g41k3s/redis:1.0.0`; both Pods restarted and are Running with **every container ready=true and no pull
     failures**; tiles 12 and all three URLs 200
 
 ## 2026-11-09 (single source + update/rollback closed loop)
@@ -268,7 +268,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
     `data:loaded` and restarting, the log read `seed: tiles=12 i18n=36 unknown=0` and `data:tiles (12)`;
     tiles 12, tile_apps 4, tile_links 6, i18n 3, home 5; all three URLs 200, 7 Pods Running
 - **The full update / rollback chain is verified** (previously only at the command level): `kits export` pins
-  the tag to `g41k8s/redis:1.0.0` → `--dry-run=server` returns the object the API server would accept, with
+  the tag to `g41k3s/redis:1.0.0` → `--dry-run=server` returns the object the API server would accept, with
   the api container image at 1.0.0 → after `kits update --to 1.1.0` it is 1.1.0 → `kits rollback` picks
   1.0.0 and returns to 1.0.0. **The build side was completed too**: `g41-image-build.sh redis` produces both
   `:1.0.0` and `:local` (same digest) — without it, a version-pinned bundle hits `ImagePullBackOff`
@@ -307,9 +307,9 @@ module with a `tile.json` that does not depend on `home` was still collected int
   - Fix: `kubectl apply` of the blct_tts bundle created that ConfigMap; kubelet synced it in about a minute
     and the template page returned 200 again
   - **New criterion** (check #16): every ConfigMap referenced by a manifest must either be produced by a
-    bundle or be generated at runtime by `k8s conf` (`nginx-conf-*` / `nginx-main`). Mutation-verified:
+    bundle or be generated at runtime by `k3s conf` (`nginx-conf-*` / `nginx-main`). Mutation-verified:
     renaming blct_tts's configmap makes the gate print exactly
-    "kits/blc/k8s/deployment.yaml references ConfigMap blc-template-blct-tts but no bundle produces it"
+    "kits/blc/k3s/deployment.yaml references ConfigMap blc-template-blct-tts but no bundle produces it"
   - Final state: homepage / `/data/tiles` / `blc.g41.moe` / template page all 200, 12 tiles, all 7 Pods
     Running, and the repo copy plus the deployed copy match the local sha256
 
@@ -330,7 +330,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
     removed module (the loader never prunes Redis keys), which is why the host has 4 tile_apps files while
     Redis shows 5
   - **Leftover risk**: the two files production now runs (`server.js`, `deployment.yaml`) exist only on
-    `feat/k8s-remote-modules`. Until that branch is merged, any push to main lets CD overwrite the repo copy
+    `feat/k3s-remote-modules`. Until that branch is merged, any push to main lets CD overwrite the repo copy
     with older content (`.rd/server.js` is not touched by rsync, so the live service will not break at once,
     but repo and deployment will drift)
 
@@ -385,7 +385,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 - **A real deployment verification ran on the VPS**, using only the throwaway namespace `g41-verify`; production
   `g41` was untouched (images still `:local`, restart counts on all 7 Pods unchanged)
-  - Built the image under a version tag, `g41k8s/aria2:1.0.0` (nerdctl + BuildKit, 11.8 s)
+  - Built the image under a version tag, `g41k3s/aria2:1.0.0` (nerdctl + BuildKit, 11.8 s)
   - Actually ran that image in `g41-verify`: `aria2c 1.37.0`, `/webroot/aria2.html` 2,273,965 bytes, Pod Running
   - Both exported bundles passed a server dry-run: the `aria2` bundle → Deployment `download` configured plus
     two Services unchanged; the `blct_tts` bundle → ConfigMap created
@@ -394,7 +394,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
     `server.js` is required by observation, not defensive guessing
   - Cleanup: `g41-verify` deleted, nothing left behind. The local mihomo was stopped then restarted per the
     maintainer and is active again
-  - Added `g41.sh k8s drift`: compares a Pod'\''s `startTime` against the mtime of what it mounts **read-only**
+  - Added `g41.sh k3s drift`: compares a Pod'\''s `startTime` against the mtime of what it mounts **read-only**
     and reports "the file is newer than the process". Measured: touching `/opt/g41/.rd/server.js` → reports
     the redis Pod and exits 1; restoring the mtime → 5 Pods clean, exit 0. **The scope is deliberately
     limited to read-only mounts** — writable directories hold both config and databases
@@ -404,7 +404,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
 ## 2026-11-07 (evening)
 
 - **The install unit is now the Pod group; `update` / `rollback` / `selftest` added; `server.js` made ConfigMap-safe**
-  - `info.json` gained `k8s.pod`: `aria2` and `bt` share the `download` group. Export bundles the whole
+  - `info.json` gained `k3s.pod`: `aria2` and `bt` share the `download` group. Export bundles the whole
     group — a Pod cannot be split, and installing one member alone yields a Service with no backend.
     Every module in the group needs its image tag rewritten (`bt`'s tag lives in `aria2`'s manifest)
   - `kits update <mod> --to <ver>` bumps the version and re-exports; `kits rollback <mod>` returns to an
@@ -417,7 +417,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
     including a realpath counterexample. **Mutation-tested**: removing the `..` filter and reverting to
     realpath each make it exit 1
   - Three silent failures fixed: export writes a temp file then moves (a stale artifact once posed as the
-    new result); `kit_k8s_group` now ends with an explicit `return 0` (a false last iteration made
+    new result); `kit_k3s_group` now ends with an explicit `return 0` (a false last iteration made
     `set -e` kill the script silently); `rollback`'s `$(grep -vx …)` gained `|| true` for the same reason
   - **Not verified**: mounting these ConfigMaps into the redis Pod is not wired yet. This round only cleared
     the code-level obstacles and self-tested them; the actual migration of `tile_*` / `link_*` / `i18n` is
@@ -428,12 +428,12 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 - **The module system gained remote installation and versioned images; `blct_tts` content moved from a
   host hardlink to a ConfigMap** (maintainer's request: let people who do not use this repo's deployment
-  flow use the template on its own, and hand module install/update/management to native k8s mechanisms
+  flow use the template on its own, and hand module install/update/management to native k3s mechanisms
   as far as possible)
   - Optional `version` added to `info.json`; two new `kits` subcommands: `export` (bundle a module into a
     remotely distributable manifest) and `remote` (fetch a manifest from any URL, print source and
     sha256, and only `--apply` touches the cluster)
-  - Image tags went from a constant `:local` to `g41k8s/<mod>:<version>`, **keeping the `:local` alias** —
+  - Image tags went from a constant `:local` to `g41k3s/<mod>:<version>`, **keeping the `:local` alias** —
     every existing manifest references `:local`, and dropping the alias would make kubelet report only
     `ImagePullBackOff`, which does not read as "the tag was renamed"
   - `blct_tts`'s `blc_template/` is exported by `kits export` into the ConfigMap `blc-template-blct-tts`;
@@ -490,13 +490,13 @@ module with a `tile.json` that does not depend on `home` was still collected int
 - **L1 now checks tile i18n key coverage**: a missing key, an i18n file that is not valid JSON, and an
   `i18n/` directory with no `*.json` each report an ERR. A missing key does **not** error on the page
   (`t()` renders the key name as-is), and a parse failure only reaches `console.error` in server.js
-- **Two `kits reload` fixes plus one bookkeeping fix**: the k8s branch called `deploy/api`, but the api
+- **Two `kits reload` fixes plus one bookkeeping fix**: the k3s branch called `deploy/api`, but the api
   is the **second container of the redis Deployment**, so that exec could never work in this deployment;
   the compose branch now reports the real diagnosis (backend drift) using the pod label; and
   `kits add --dry-run` no longer writes `G41_KITS`
 - **Found on the live host (not fixed, left to the maintainer)**:
-  - The VPS `.env` had no `G41_BACKEND=k8s` (the deployment has long been k3s), so `kits reload` always
-    took the compose branch; added with `./g41.sh backend k8s` this time. **Note: `deploy-local.sh`
+  - The VPS `.env` had no `G41_BACKEND=k3s` (the deployment has long been k3s), so `kits reload` always
+    took the compose branch; added with `./g41.sh backend k3s` this time. **Note: `deploy-local.sh`
     pushes `.env` wholesale and the local `.env` lacks that key, so the next push wipes it again**
   - The VPS `.env` has no `RELOAD_SECRET` (empty inside the container), and server.js **skips** the check
     when expected is empty. `/admin/` is not proxied by nginx today, so nothing is exposed — but the
@@ -547,13 +547,13 @@ module with a `tile.json` that does not depend on `home` was still collected int
     `add_header Cache-Control "no-cache" always` in the server block; verified live that `no-cache` is
     served and that `If-None-Match` answers 304 (cheap revalidation)
   - **Found (not fixed — fixing it restarts the pod, the maintainer decides)**: the `reloader` container
-    in `kits/nginx/k8s/deployment.yaml` has ① **no volumeMounts at all**, so it scans its own image's
+    in `kits/nginx/k3s/deployment.yaml` has ① **no volumeMounts at all**, so it scans its own image's
     directories and can never see the mounted ConfigMap/Secret (`/tmp/.last` is stuck at 2026-09-26);
     ② even with mounts, `kill -HUP 1` targets the wrong process — the pod sets
-    `shareProcessNamespace`, so PID 1 is the **pause** container. Consequence: after `k8s conf` / CD
+    `shareProcessNamespace`, so PID 1 is the **pause** container. Consequence: after `k3s conf` / CD
     re-renders the ConfigMaps, **nginx keeps running the old config** until the pod restarts — this time
     `Cache-Control` only went live after a manual `kubectl exec … nginx -s reload`. The claim in
-    `k8s/host/g41-cert-reload.sh` that nginx hot-reloads via this sidecar is therefore false
+    `k3s/host/g41-cert-reload.sh` that nginx hot-reloads via this sidecar is therefore false
 - **Boot ring, third revision: one chain, reveal order, no background while loading**
   (the maintainer gave three more points the same day, with three screenshots):
   - **One chain**: the old build had every dot run the whole keyframe track (pauses included), so the
@@ -584,7 +584,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
     directive): now `gzip on` / `gzip_vary on` etc.; measured live, the homepage HTML drops from
     **19728 to 6873 bytes**
   - Deployment: `kits add home -C` plus a manual removal of the leftover `.wr/G41/css/` (reinstalling
-    never deletes hardlinks whose source files are gone) + `kits add nginx -C` + `k8s conf` +
+    never deletes hardlinks whose source files are gone) + `kits add nginx -C` + `k3s conf` +
     `nginx -t` + a manual `nginx -s reload` (the reloader is still broken)
   - Live measurement: 600 ms after navigation the boot ring is already painted
     (`bg=rgb(0,0,0)`, `css:[]`, FCP 568 ms)
@@ -634,7 +634,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
 | `4435b12` | feat(home): self-introduction tile tile_kitsunome (小爪 / キツのめ) |
 | `8451fe9` | refactor(tile_gh-proxy): homepage tile retired, depends narrowed to nginx |
 | `26afe10` | docs: three-language sync for tile_kitsunome / gh-proxy / kits-spec / AGENTS.md |
-| `45b16f0` | fix(g41.sh): kits reload's k8s target was wrong — api is not a standalone Deployment |
+| `45b16f0` | fix(g41.sh): kits reload's k3s target was wrong — api is not a standalone Deployment |
 | `b324278` | fix(tile_kitsunome): restore the つめ (claw) in the name line — "fox's eye" is my reading, not the origin |
 | `e95ac78` | feat(tile_kitsunome): add the front-page link to the tile (each language points at its own copy) |
 | `8b35b39` | feat(home): WP8 boot ring for the first-paint gap; boot failures are now visible |
@@ -647,7 +647,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 ## 2026-09-13
 
-- **Two new operational timers added** (k8s/host/), closing the automation gaps of k8s mode:
+- **Two new operational timers added** (k3s/host/), closing the automation gaps of k3s mode:
   - `g41-cert-reload.timer` (every 15 min): distributes the certificate to each consumer pod after
     cert-manager renewal. Handled per capability — nginx ships a reloader sidecar and hot-loads via
     SIGHUP (**no restart**); hy2/dns have no hot-reload and must be rolled. Idempotent via the
@@ -655,7 +655,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
   - `g41-image-update.timer` (Sundays 04:30): compares upstream digests of floating tags and rolls out updates
   - `g41-notify.py`: SMTP notification with no third-party dependency; silently skipped when `G41_SMTP_*` is unset
 - **Fixed three single-node deployment defects** (all verified in practice; guards and docs added):
-  - `kits/nginx/k8s/deployment.yaml` gained `imagePullPolicy: Always` — `nginx:alpine` is a floating
+  - `kits/nginx/k3s/deployment.yaml` gained `imagePullPolicy: Always` — `nginx:alpine` is a floating
     tag and defaults to `IfNotPresent` when unset, so `rollout restart` only reuses the cached image and
     an upstream release is **never pulled** (two earlier "successful updates" left the digest unchanged)
   - `maxSurge` zeroed for `dns`(53/853) and `download`(51413) — same reason as nginx(80/443): with
@@ -663,17 +663,17 @@ module with a `tile.json` that does not depend on `home` was still collected int
   - `k3s-standalone.service` gained `Conflicts=k3s.service`, and the timers now depend on
     `k3s-standalone` — the legacy `k3s.service` (disabled but still on disk, `Restart=always`) would
     fight standalone for `127.0.0.1:6444` and crash-loop the apiserver (restart counter reached 41)
-- Docs corrected: `k8s/README.md` clarifies that this deployment does **not** install stakater/reloader,
+- Docs corrected: `k3s/README.md` clarifies that this deployment does **not** install stakater/reloader,
   so the `reloader.stakater.com/auto` annotations on hy2/dns are inert; added "Certificate rotation"
   and "Scheduled tasks" sections
 - `install-1gb.sh` now installs both timers; `.env.example` gained `G41_SMTP_*`; `.gitignore` ignores `__pycache__`
-- **Local image builds moved to the native containerd path**: dockerd is disabled in k8s mode, so
+- **Local image builds moved to the native containerd path**: dockerd is disabled in k3s mode, so
   `docker build` + `save | ctr import` could not run. Now uses nerdctl + BuildKit's containerd worker
   (`buildkitd.service`); images are built straight into k3s's k8s.io namespace and overlayfs
   snapshotter, dropping the save/import steps
   - New `g41-image-build.sh`: auto-discovers deployed `compose=file` modules (skipping retired ones
     such as autoheal/dsock/acme) and infers the build context from the COPY path style
-  - `g41.sh k8s build` prefers this path and falls back to docker when nerdctl is unavailable
+  - `g41.sh k3s build` prefers this path and falls back to docker when nerdctl is unavailable
   - The weekly task now decides whether to rebuild from a content hash of the Dockerfile plus every
     COPYed file, skipping unchanged modules and rolling the affected Deployment afterwards
   - Verified: bt/aria2/hexo/redis all rebuilt; a second run skipped everything, so it is idempotent
@@ -681,15 +681,15 @@ module with a `tile.json` that does not depend on `home` was still collected int
   - Deleted `kits/hexo` (including its `.hx` data and `.wr/hexo` static output, backed up to
     `/root/g41-removed-backup/` on the VPS beforehand), `kits/attic`, and the tile
     `kits/tile_attic` that hard-depends on attic; plus 9 module docs
-  - k8s side: deleted the attic Deployment/Service, the hx Service and the hexo-build Job;
+  - k3s side: deleted the attic Deployment/Service, the hx Service and the hexo-build Job;
     cleared the leftover `.gx` site fragments and re-rendered the nginx ConfigMap — otherwise the
     `attic:8080` upstream would make **nginx fail to start** once the Service was gone; cleared
     Redis `data:tiles/tile_attic` and blanked `data:loaded` to trigger a re-import
-  - Kept in sync: compose.yaml, G41_KITS, g41.sh (dropped the `k8s hexo` subcommand), the module
-    lists in both ops scripts, AGENTS.md, the READMEs (3 languages), k8s/README.md, kits-spec.md
+  - Kept in sync: compose.yaml, G41_KITS, g41.sh (dropped the `k3s hexo` subcommand), the module
+    lists in both ops scripts, AGENTS.md, the READMEs (3 languages), k3s/README.md, kits-spec.md
     and 1gb-stability.md
   - Retained the attic persist directory `.attic` (data not deleted, so it can be restored later);
-    `docs/*/k8s-migration.md` stays as a historical record
+    `docs/*/k3s-migration.md` stays as a historical record
   - Verified: all 7 Deployments Running, site 200, `/attic/` → 404, `/data/tiles` returns 11
     entries without tile_attic, both timers exit 0
 - **Added the `tile_friends` friend-links tile** (the 12th tile, completing the homepage grid):
@@ -698,13 +698,13 @@ module with a `tile.json` that does not depend on `home` was still collected int
   - Trilingual i18n, trilingual docs and a README showcase entry
   - 11 → 12 tiles: exactly 3 rows in the 4-column grid and 2 full cycles of the 6 METRO colours
 - **Fixed a silent half-failure defect** (surfaced when the new tile triggered a reload):
-  - `kits/redis/k8s/deployment.yaml`: the `REDIS_PASSWORD` secretKeyRef changed from
+  - `kits/redis/k3s/deployment.yaml`: the `REDIS_PASSWORD` secretKeyRef changed from
     `optional: true` to **required**. With `optional`, a missing key in `g41-env` is injected as
     an **empty string** instead of an error → redis starts with `--requirepass ""` and the api
     cannot authenticate (`NOAUTH HELLO`), showing up as `/data/*` returning **502** while the Pod
     still reads Running. This was the actual cause of the data-endpoint outage; requiring the key
     makes a missing key leave the Pod Pending with a clear error.
-  - `g41.sh k8s_apply_base`: pre-flight check that `.env` contains `REDIS_PASSWORD`, failing early
+  - `g41.sh k3s_apply_base`: pre-flight check that `.env` contains `REDIS_PASSWORD`, failing early
     so a keyless Secret is never generated again. (`RELOAD_SECRET` is excluded — it only affects
     the hot-reload endpoint and already reports its own error.)
   - Also added `REDIS_PASSWORD` to the VPS `.env` (it had been missing, a known pitfall)
@@ -730,7 +730,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
   `ngx_http_acme_module` both state it supports **HTTP-01 only**, while our certificate carries
   the `*.g41.moe` wildcard — and RFC 8555 requires wildcards to be validated via **DNS-01 only**.
   Secondary issues: the extra domains `maidkihara.moe`/`kitsunori.moe` resolve to Cloudflare
-  rather than this host; the module produces no k8s Secret, which would leave hy2/dns without a
+  rather than this host; the module produces no k3s Secret, which would leave hy2/dns without a
   certificate source; and the package is version-locked to the nginx release (needs 1.29.8, this
   box runs 1.31.5). See `docs/zh/nginx-native-acme-assessment.md`
 - **Homepage tiles now sort by their front-facing short name**: the server returned tiles in
@@ -753,14 +753,14 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 | Commit | Description |
 |--------|-------------|
-| `8fdb78c` | feat(k8s): add certificate distribution and weekly image update timers |
-| `031a146` | fix(k8s): fix three single-node rollout defects and update docs |
-| `5a8ff40` | feat(k8s): build local images via the native containerd path (no dockerd) |
+| `8fdb78c` | feat(k3s): add certificate distribution and weekly image update timers |
+| `031a146` | fix(k3s): fix three single-node rollout defects and update docs |
+| `5a8ff40` | feat(k3s): build local images via the native containerd path (no dockerd) |
 | `1e164a3` | feat: remove the hexo blog module and the attic service |
 | `8e87063` | feat: add the tile_friends friend-links tile, completing the 12th tile |
 | `ba4126e` | docs: assess nginx native ACME as a cert-manager replacement (not viable) |
 | `c8aa095` | docs: add the k3s facility assessment — resource headroom and full k3s migration |
-| `f4fdbc3` | feat(k8s): add GC to the weekly image task to reclaim orphaned snapshots |
+| `f4fdbc3` | feat(k3s): add GC to the weekly image task to reclaim orphaned snapshots |
 | `98b6441` | feat(home): sort tiles by their front-facing short name |
 
 ## 2026-08-27
@@ -777,7 +777,7 @@ module with a `tile.json` that does not depend on `home` was still collected int
   (hexo static-ified, tracker merged into api process, api merged into redis pod, aria2+bt merged)
 - Control plane: tmpfs kine (state backup/restore units), k3s-standalone (file-log decoupled from
   journald, MemoryMin 400M, OOM protection); cert-manager issued cert (g41.moe + *.g41.moe)
-- g41.sh: `init k8s`, `k8s stage|conf|hexo` subcommands, generative include rewrite
+- g41.sh: `init k3s`, `k3s stage|conf|hexo` subcommands, generative include rewrite
 - 1GB host tuning scripted: journald volatile / zram / swappiness / snapd disabled / fail2ban allowlist
 - CD pipeline: GitHub Actions (public content) + deploy-local.sh (private content via local SSH)
 - i18n full audit passed; home desc updated to k3s, tile_flake synced to current NixKits
@@ -785,12 +785,12 @@ module with a `tile.json` that does not depend on `home` was still collected int
 
 ## 2026-08-24
 
-- Added the k8s/k3s deployment layer: Deployment/Service manifests for 12 container modules (kits/*/k8s/)
-- g41.sh now supports two backends: `backend compose|k8s` plus the `k8s apply|build|status` subcommands
+- Added the k3s/k3s deployment layer: Deployment/Service manifests for 12 container modules (kits/*/k3s/)
+- g41.sh now supports two backends: `backend compose|k3s` plus the `k3s apply|build|status` subcommands
 - compose include is generated rather than rewritten (compose_include_regenerate), dropping sed line editing
 - Certificate strategy: acme.sh tag hook → cert-manager (Cloudflare DNS01) + Reloader
-- autoheal / dsock / acme retired under k8s (replaced by native probes and cert-manager)
-- Added the docs/zh/k8s-migration.md runbook and k8s/README.md architecture notes
+- autoheal / dsock / acme retired under k3s (replaced by native probes and cert-manager)
+- Added the docs/zh/k3s-migration.md runbook and k3s/README.md architecture notes
 - Found and recorded: G41_KITS had missed attic accounting on the VPS, and 1GB of memory must be upgraded before migrating
 
 ## 2026-07-14
