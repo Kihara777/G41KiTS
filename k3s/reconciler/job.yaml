@@ -1,0 +1,41 @@
+# KITS reconciler Job（离线渲染；--apply 待接）
+#
+# 第一个验收用 Job；稳定后改成 CronJob/Deployment。
+# 镜像 g41k3s/reconciler:local 由部署机构建（见同目录 Dockerfile），仓库里没有 registry。
+#
+# 挂载：/opt/g41 是仓库根（k3s/host 用同一符号链接），kits/ 与 types.json 都在里面。
+# 权限：ServiceAccount kits-reconciler（见 k3s/rbac/reconciler.yaml），只限 g41 命名空间。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kits-reconciler
+  namespace: g41
+  labels:
+    app.kubernetes.io/name: kits-reconciler
+    app.kubernetes.io/part-of: g41kits
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: kits-reconciler
+    spec:
+      serviceAccountName: kits-reconciler
+      restartPolicy: Never
+      containers:
+        - name: reconciler
+          image: g41k3s/reconciler:local
+          imagePullPolicy: IfNotPresent
+          workingDir: /opt/g41
+          command: ["node", "/app/reconcile.mjs", "--render"]
+          env:
+            - { name: G41_PREFIX, value: "999" }
+          volumeMounts:
+            - { name: g41, mountPath: /opt/g41 }
+          resources:
+            requests: { memory: 64Mi, cpu: 100m }
+            limits: { memory: 256Mi, cpu: "1" }
+      volumes:
+        - name: g41
+          hostPath: { path: /opt/g41, type: Directory }
