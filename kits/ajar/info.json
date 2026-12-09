@@ -9,7 +9,8 @@
   },
   "site": {
     "domain": "dsh",
-    "upstream": "ajar:8543"
+    "upstream": "ajar:8543",
+    "stage": "draft"
   },
   "notes": [
     "**和 dsh-relay 不同，这个服务有三个端口，其中两个是 UDP。**",

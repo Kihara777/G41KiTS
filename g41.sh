@@ -642,26 +642,46 @@ k3s_stage() {
 }
 
 k3s_nginx_conf_apply() {
-  # 将 g41.sh 装配进 .gx 的 nginx 配置渲染为 ConfigMap 并应用
-  # （nginx-main: nginx.conf+mime.types；conf.d 下 4 个固定子目录各一个 ConfigMap）
-  # （nginx-main: nginx.conf+mime.types；conf.d 下 4 个固定子目录各一个 ConfigMap）
-  # delete+apply 确保移除的 site 片段不会残留在 ConfigMap 中
+  # nginx-main 仍来自 .gx（基础 nginx.conf 由 init 装配）。
+  # 四个 conf.d 段改为从 kits/<m>/site 与 kits/<m>/.local/site 渲染
+  # （v2 第五条管道），不再读 .gx/conf.d —— 那是 compose 装配产物，
+  # k3s 下没有消费者，新模块的 site 永远进不去。
+  # stage=draft 的模块跳过：它们的 server 会抢入口（ajar/dsh-relay 都写 dsh.*）。
   [ -d .gx ] || { echo "  [k3s] nginx conf: .gx 未装配，跳过"; return 0; }
   [ -f .gx/nginx.conf ] || { echo "  [k3s] nginx conf: .gx/nginx.conf 缺失，跳过"; return 0; }
-  kubectl delete configmap nginx-main --ignore-not-found >/dev/null 2>&1
+  kubectl delete configmap nginx-main -n g41 --ignore-not-found >/dev/null 2>&1
   kubectl create configmap nginx-main --namespace g41 --from-file=nginx.conf=.gx/nginx.conf --from-file=mime.types=.gx/mime.types \
     --dry-run=client -o yaml | kubectl apply --validate=false -f -
-  local sub n
+
+  local tmp; tmp=$(mktemp -d)
+  local m f base sub prefix stage
+  for m in $(ls kits 2>/dev/null); do
+    [ -f "kits/$m/info.json" ] || continue
+    stage=$(jq -r '.site.stage // "live"' "kits/$m/info.json" 2>/dev/null)
+    [ "$stage" = "draft" ] && continue
+    [ -d "kits/$m/site" ] || [ -d "kits/$m/.local/site" ] || continue
+    prefix=$(jq -r '.site.prefix // ( .provides[]? | select(.dir==".gx/conf.d") | .prefix ) // empty' "kits/$m/info.json" 2>/dev/null | head -1)
+    [ -n "$prefix" ] || prefix="${G41_PREFIX:-999}"
+    prefix=$(printf '%03d' "$prefix" 2>/dev/null || printf '%s' "$prefix")
+    for f in "kits/$m/site"/*.conf "kits/$m/.local/site"/*.conf; do
+      [ -f "$f" ] || continue
+      base=$(basename "$f" .conf)
+      case "$base" in
+        zone) sub=zones;; upstream) sub=upstreams;; server) sub=servers;; location) sub=locations;;
+        *) continue;;
+      esac
+      mkdir -p "$tmp/$sub"
+      cp "$f" "$tmp/$sub/${prefix}-${m}.conf"
+    done
+  done
   for sub in zones upstreams servers locations; do
-    local dir=".gx/conf.d/$sub"
-    [ -d "$dir" ] || continue
-    n=$(ls "$dir" 2>/dev/null | wc -l)
-    [ "$n" -gt 0 ] || continue
-    kubectl delete configmap "nginx-conf-$sub" --ignore-not-found >/dev/null 2>&1
-    kubectl create configmap "nginx-conf-$sub" --namespace g41 --from-file="$dir" \
+    [ -d "$tmp/$sub" ] || continue
+    kubectl delete configmap "nginx-conf-$sub" -n g41 --ignore-not-found >/dev/null 2>&1
+    kubectl create configmap "nginx-conf-$sub" -n g41 --from-file="$tmp/$sub" \
       --dry-run=client -o yaml | kubectl apply --validate=false -f -
   done
-  echo "  [k3s] nginx conf ConfigMaps applied"
+  rm -rf "$tmp"
+  echo "  [k3s] nginx conf ConfigMaps applied (from kits/*/site)"
 }
 
 k3s_apply_base_only() {
