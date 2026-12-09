@@ -28,8 +28,11 @@ rules:
       - get
       - list
       - watch
-  # 写 status：唯一由 reconciler 写回的一类数据。没有 update 就没有回写；
-  # 没有 spec 的 write 权限（spec 由 kits 命令写）。
+      - create
+      - update
+      - patch
+  # spec 与 status 都由 reconciler 写：它是「目录 → 集群」的唯一写者；
+  # kits 命令只触发一次 reconcile，不直接 apply。
   - apiGroups:
       - kits.g41.moe
     resources:
