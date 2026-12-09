@@ -188,7 +188,7 @@ function renderWorkload(report) {
 function renderStatus(report) {
   return report.map((mod) => ({
     name: mod.name,
-    phase: mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Unknown")),
+    phase: mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Pending")),
     contentKeys: contentKeys(mod).map((k) => k.key),
     workload: mod.workload?.files ?? [],
   }));
@@ -239,7 +239,7 @@ function applyAll(report, dir) {
       spec: { version: mod.version ?? "0.0.0", kind: mod.kind ?? "both" },
     };
     kubectl(["apply", "-f", "-"], JSON.stringify(manifest));
-    const phase = mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Unknown"));
+    const phase = mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Pending"));
     kubectl(["patch", "module", mod.name, "-n", "g41", "--subresource=status", "--type=merge",
       "-p", JSON.stringify({ status: { phase, observedGeneration: 1 } })]);
   }
