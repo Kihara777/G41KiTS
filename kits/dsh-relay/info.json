@@ -10,7 +10,8 @@
   },
   "site": {
     "domain": "dsh",
-    "upstream": "dsh-relay:8080"
+    "upstream": "dsh-relay:8080",
+    "stage": "draft"
   },
   "notes": [
     "需要先创建 Secret dsh-relay-credentials（键 account / password，password ≥ 12 字符）：",

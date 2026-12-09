@@ -114,6 +114,15 @@ function collectWorkload(moduleDir) {
 // ── 离线渲染（不连集群）────────────────────────────────────────────────────
 const PREFIX = process.env.G41_PREFIX || "999";
 
+/** 站点前缀：v2 site.prefix → 旧 provides 的 .gx/conf.d prefix → 全局 G41_PREFIX。 */
+function sitePrefix(info) {
+  const direct = info?.site?.prefix;
+  if (typeof direct === "number" || typeof direct === "string") return String(direct);
+  const prov = Array.isArray(info?.provides) ? info.provides.find((p) => p?.dir === ".gx/conf.d") : null;
+  if (prov && prov.prefix != null) return String(prov.prefix);
+  return PREFIX;
+}
+
 function contentKeys(mod) {
   const out = [];
   for (const c of mod.content ?? []) {
@@ -143,11 +152,12 @@ function renderContent(report) {
 function renderSite(report) {
   const sections = { zones: [], upstreams: [], servers: [], locations: [] };
   for (const mod of report) {
-    if (mod.disabled) continue;
+    if (mod.disabled || mod.siteStage === "draft") continue;
     for (const [layout, files] of Object.entries(mod.site?.byLayout ?? {})) {
       if (!sections[layout]) continue;
+      const prefix = String(mod.sitePrefix ?? PREFIX).padStart(3, "0");
       for (const f of files) {
-        sections[layout].push({ name: `${PREFIX}-${mod.name}.conf`, content: readFileSync(f.full, "utf8") });
+        sections[layout].push({ name: `${prefix}-${mod.name}.conf`, content: readFileSync(f.full, "utf8") });
       }
     }
   }
@@ -251,6 +261,8 @@ function main() {
       kind: info.kind ?? null,
       version: info.version ?? null,
       disabled: disabled.has(name),
+      siteStage: info.site?.stage ?? "live",
+      sitePrefix: sitePrefix(info),
       content,
       site,
       workload,
