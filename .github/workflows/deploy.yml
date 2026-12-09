@@ -66,4 +66,7 @@ jobs:
             # 靠人手工 cp——而实测两者 inode 不同源，改仓库不等于改运行的那份。
             ./g41.sh kits api-src
             kubectl apply -f dist/g41-api-src.yaml
+            # 2026-12-10：改名 g41k8s → g41k3s 时，CD 在镜像重建前 apply，
+            # download/redis 立刻 ImagePullBackOff。闸门：缺 tag 就停，不 apply。
+            ./g41.sh kits images --verify || { echo "镜像缺失，拒绝 apply"; exit 1; }
             ./g41.sh k3s apply --all
