@@ -177,6 +177,7 @@ kits_help() {
   echo "Usage: $0 kits [check|add|del|reload|--help] [module]"
   echo "  kits              Interactive module browser"
   echo "  kits check <mod>  Verify installed module files"
+  echo "  kits validate [mod]  校验 v2 字段与 .local（缺失即 MissingLocal，失败）"
   echo "  kits verify <mod>  Full pre-install validation (L1-L4)"
   echo "  kits add <mod>    Install module (-y skip, -C core, 'all' for all)"
   echo "  kits del <mod>    Uninstall module (-y skip, -C core, 'all' cascading)"
@@ -192,6 +193,44 @@ kits_help() {
   echo "  backend [get|compose|k3s]  Select deployment backend"
   echo "  k3s [apply|build|status]   k3s backend operations (apply --all = bootstrap all kits)"
   exit 0
+}
+
+# kits validate：模块级 v2 校验（不跑全局 provides 检查——那是 check-types.mjs 的活）。
+# 判据：content 类型在 types.json 里；.local 声明的文件存在（MissingLocal = 失败）；
+#       service/both 有 k3s/；site 有非空 layout。
+kits_validate() {
+  local only="${1:-}" rc=0 d m kind t name
+  [ -f kits/types.json ] || { echo "没能验到：kits/types.json 不存在"; return 2; }
+  if [ -n "$only" ] && [ ! -d "kits/$only" ]; then
+    echo "ERROR: module '$only' not found"; return 1
+  fi
+  for d in kits/*/; do
+    m=$(basename "$d")
+    [ -f "$d/info.json" ] || continue
+    [ -n "$only" ] && [ "$only" != "$m" ] && continue
+    while IFS= read -r t; do
+      [ -n "$t" ] || continue
+      if ! jq -e --arg t "$t" '.types[$t]? // empty' kits/types.json >/dev/null 2>&1; then
+        echo "✘ $m: content 类型 $t 不在 kits/types.json 里"; rc=1
+      fi
+    done < <(jq -r '.content[]?' "$d/info.json" 2>/dev/null)
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      if [ ! -e "$d/.local/$name" ]; then
+        echo "✘ $m: MissingLocal——声明了 .local/$name，但文件不存在"; rc=1
+      fi
+    done < <(jq -r '.local[]? | (.file // .dir // empty)' "$d/info.json" 2>/dev/null)
+    kind=$(jq -r '.kind // ""' "$d/info.json" 2>/dev/null)
+    case "$kind" in
+      service|both) [ -d "$d/k3s" ] || { echo "✘ $m: kind=$kind 但没有 k3s/ 目录"; rc=1; } ;;
+    esac
+    if jq -e '.site' "$d/info.json" >/dev/null 2>&1; then
+      jq -e '.site.layout | type == "array" and length > 0' "$d/info.json" >/dev/null 2>&1 \
+        || { echo "✘ $m: site 存在但 layout 不是非空数组"; rc=1; }
+    fi
+  done
+  [ "$rc" -eq 0 ] && echo "validate 通过" || echo "validate 有失败"
+  return "$rc"
 }
 
 kits_verify() {
@@ -2675,6 +2714,7 @@ main() {
         --help|-h) kits_help;;
         check) kits_check "$3";;
         verify) kits_verify "$3";;
+        validate) kits_validate "$3";;
         add) shift 2; kits_add "$@";;
         del) shift 2; kits_del "$@";;
 
