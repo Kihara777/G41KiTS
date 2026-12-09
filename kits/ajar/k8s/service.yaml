@@ -1,8 +1,8 @@
-# ajar 的两个 Service。
+# ajar 的 Service —— **三个端口都在这里，和 dsh-relay 一样是 ClusterIP**。
 #
-# **为什么要两个**：nginx 只能反代 TCP，而这个服务最重要的两个口是 UDP
-# （WebTransport 与主机端点）。所以 TCP 那个和 dsh-relay 一样只给 nginx 用，
-# UDP 那两个单独一个 LoadBalancer 直接对外。
+# 一开始我给两个 UDP 口单独做了个 LoadBalancer，那是错的：公网入口统一在
+# Nginx 那一层（它已经有东西在处理 UDP 443，并会转发到这里），
+# 所以这个 Service **只需要让 Nginx 够得着**，不直接对外。
 apiVersion: v1
 kind: Service
 metadata:
@@ -15,24 +15,9 @@ spec:
   selector:
     app: ajar
   ports:
+    # 页面与静态资源 —— nginx 的 http 块反代它
     - { name: http, port: 8543, targetPort: http }
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: ajar-udp
-  namespace: g41
-  labels:
-    app.kubernetes.io/part-of: g41
-    app.kubernetes.io/name: ajar
-  annotations:
-    # 两个口都要真的到公网 —— 否则隧道建不起来，而页面却是好的
-    # （那种"一半通"最难查）。
-    k3s.io/external-ip: ""
-spec:
-  type: LoadBalancer
-  selector:
-    app: ajar
-  ports:
+    # WebTransport —— nginx 的 stream 块转发（浏览器那条隧道）
     - { name: wt, port: 8544, targetPort: wt, protocol: UDP }
+    # 主机端点 —— 同上（hatch 连上来的那条）
     - { name: host, port: 8545, targetPort: host, protocol: UDP }
