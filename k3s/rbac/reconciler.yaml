@@ -1,0 +1,108 @@
+# kits-reconciler 的最小权限集（设计见 docs/zh/kits-reconciler-v2.md 第二节）。
+# 命名空间级 Role，只覆盖 g41；不授予 secrets / nodes / namespaces /
+# clusterroles / customresourcedefinitions —— 证书归 cert-manager，.local 只从宿主机读。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kits-reconciler
+  namespace: g41
+  labels:
+    app.kubernetes.io/name: kits-reconciler
+    app.kubernetes.io/part-of: g41kits
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kits-reconciler
+  namespace: g41
+  labels:
+    app.kubernetes.io/name: kits-reconciler
+    app.kubernetes.io/part-of: g41kits
+rules:
+  # 读 spec：安装/禁用/启用只改 CR，reconciler 通过 watch 感知。
+  - apiGroups:
+      - kits.g41.moe
+    resources:
+      - modules
+    verbs:
+      - get
+      - list
+      - watch
+  # 写 status：唯一由 reconciler 写回的一类数据。没有 update 就没有回写；
+  # 没有 spec 的 write 权限（spec 由 kits 命令写）。
+  - apiGroups:
+      - kits.g41.moe
+    resources:
+      - modules/status
+    verbs:
+      - update
+      - patch
+  # content / site / api-src 三类 ConfigMap 的派生与撤回。
+  - apiGroups:
+      - ""
+    resources:
+      - configmaps
+    verbs:
+      - get
+      - list
+      - create
+      - update
+      - patch
+      - delete
+  # workload：Deployment 与 Service 的创建、滚动与回收。
+  - apiGroups:
+      - apps
+    resources:
+      - deployments
+    verbs:
+      - get
+      - list
+      - create
+      - update
+      - patch
+      - delete
+  - apiGroups:
+      - ""
+    resources:
+      - services
+    verbs:
+      - get
+      - list
+      - create
+      - update
+      - patch
+      - delete
+  # 只读 Pod，用于等 ready；不给 delete/logs/exec。
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+      - watch
+  # 报 reconcile 失败；事件由 API server 侧补齐时间与计数，故只需 create/patch。
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kits-reconciler
+  namespace: g41
+  labels:
+    app.kubernetes.io/name: kits-reconciler
+    app.kubernetes.io/part-of: g41kits
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kits-reconciler
+subjects:
+  - kind: ServiceAccount
+    name: kits-reconciler
+    namespace: g41

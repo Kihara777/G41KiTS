@@ -1,0 +1,38 @@
+# test-service — reconciler 验收模块（纯服务）
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-service
+  namespace: g41
+  labels:
+    app.kubernetes.io/part-of: g41
+    app.kubernetes.io/name: test-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: test-service
+  template:
+    metadata:
+      labels:
+        app: test-service
+    spec:
+      containers:
+        - name: web
+          image: nginx:alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { containerPort: 80 }
+          resources:
+            limits: { memory: 128Mi, cpu: 500m }
+            requests: { memory: 32Mi, cpu: 50m }
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+            initialDelaySeconds: 15
+            periodSeconds: 30

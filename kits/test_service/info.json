@@ -1,0 +1,8 @@
+{
+  "name": "Test Service",
+  "desc": "Reconciler acceptance fixture — service only (Deployment + Service + site location)",
+  "version": "0.1.0",
+  "kind": "service",
+  "site": {"layout": ["locations"]},
+  "k3s": {"pod": "test-service", "containers": ["web"], "services": ["test-service"]}
+}
