@@ -15,7 +15,7 @@
  * 这是骨架：content 的 Redis 键名规则还没接（那一步在 `kits content` 里），
  * 现在只清单「哪些文件属于哪个类型」，供下一层渲染。
  */
-import { readFileSync, readdirSync, existsSync, statSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, statSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOT = process.cwd();
@@ -128,13 +128,17 @@ function contentKeys(mod) {
 
 function renderContent(report) {
   const rows = [];
-  for (const mod of report) rows.push(...contentKeys(mod).map((k) => ({ ...k, module: mod.name })));
+  for (const mod of report) {
+    if (mod.disabled) continue;
+    rows.push(...contentKeys(mod).map((k) => ({ ...k, module: mod.name })));
+  }
   return rows;
 }
 
 function renderSite(report) {
   const sections = { zones: [], upstreams: [], servers: [], locations: [] };
   for (const mod of report) {
+    if (mod.disabled) continue;
     for (const [layout, files] of Object.entries(mod.site?.byLayout ?? {})) {
       if (!sections[layout]) continue;
       for (const f of files) {
@@ -159,6 +163,7 @@ function configMapYaml(name, entries) {
 function renderWorkload(report) {
   const out = [];
   for (const mod of report) {
+    if (mod.disabled) continue;
     if ((mod.workload?.files ?? []).length === 0) continue;
     out.push({ name: mod.name, yaml: mod.workload.files.map((f) => readFileSync(join(KITS, mod.name, "k3s", f), "utf8")).join("---\n") });
   }
@@ -168,7 +173,7 @@ function renderWorkload(report) {
 function renderStatus(report) {
   return report.map((mod) => ({
     name: mod.name,
-    phase: mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Unknown"),
+    phase: mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Unknown")),
     contentKeys: contentKeys(mod).map((k) => k.key),
     workload: mod.workload?.files ?? [],
   }));
@@ -176,6 +181,9 @@ function renderStatus(report) {
 
 function renderAll(report) {
   const dir = join(ROOT, "dist", "reconcile");
+  // 整目录重建：Disabled 的模块不能留下上一轮的 workload/site 旧文件，
+  // 否则「它被禁用了」和「它还在」在磁盘上看起来一样。
+  rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const content = renderContent(report);
   writeFileSync(join(dir, "content-keys.json"), JSON.stringify(content, null, 2));
@@ -189,6 +197,11 @@ function renderAll(report) {
 }
 
 function main() {
+  const argv = process.argv.slice(2);
+  const disabled = new Set();
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === "--disable" && argv[i + 1]) { disabled.add(argv[i + 1]); i += 1; }
+  }
   const types = readJSON(TYPES_FILE);
   if (!types?.types) {
     console.error(`没能验到：${relative(ROOT, TYPES_FILE)} 不存在或不可解析`);
@@ -233,6 +246,7 @@ function main() {
       name,
       kind: info.kind ?? null,
       version: info.version ?? null,
+      disabled: disabled.has(name),
       content,
       site,
       workload,
