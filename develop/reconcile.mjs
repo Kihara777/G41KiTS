@@ -232,15 +232,18 @@ function applyAll(report, dir) {
   }
   for (const w of renderWorkload(report)) kubectl(["apply", "-f", "-"], w.yaml);
   for (const mod of report) {
+    // K8s 对象名不允许下划线（blct_tts / tile_apps / test_both 都是）。
+    // CR 名用连字符；目录名仍是下划线。
+    const crName = mod.name.replace(/_/g, "-");
     const manifest = {
       apiVersion: "kits.g41.moe/v1alpha1",
       kind: "Module",
-      metadata: { name: mod.name, namespace: "g41" },
+      metadata: { name: crName, namespace: "g41" },
       spec: { version: mod.version ?? "0.0.0", kind: mod.kind ?? "both" },
     };
     kubectl(["apply", "-f", "-"], JSON.stringify(manifest));
     const phase = mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Pending"));
-    kubectl(["patch", "module", mod.name, "-n", "g41", "--subresource=status", "--type=merge",
+    kubectl(["patch", "module", crName, "-n", "g41", "--subresource=status", "--type=merge",
       "-p", JSON.stringify({ status: { phase, observedGeneration: 1 } })]);
   }
 }
