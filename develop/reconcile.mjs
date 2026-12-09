@@ -54,11 +54,17 @@ function listFiles(dir) {
 /** content 类型 → 模块目录里的文件（按 types.json 的 file/ext/shape）。 */
 function collectContent(moduleDir, typeName, typeDef) {
   const base = join(moduleDir, typeDef.file ?? typeName);
-  if (!existsSync(base)) return { type: typeName, files: [], exists: false };
-  if (typeDef.shape === "dir" || statSync(base).isDirectory()) {
-    return { type: typeName, files: listFiles(base), exists: true };
+  const meta = {
+    file: typeDef.file ?? typeName,
+    ext: typeDef.ext ?? "json",
+    shape: typeDef.shape ?? (String(typeDef.file ?? "").includes(".") ? "file" : "dir"),
+    dir: typeDef.dir ?? "",
+  };
+  if (!existsSync(base)) return { type: typeName, files: [], exists: false, ...meta };
+  if (meta.shape === "dir" || statSync(base).isDirectory()) {
+    return { type: typeName, files: listFiles(base), exists: true, ...meta };
   }
-  return { type: typeName, files: [typeDef.file ?? typeName], exists: true };
+  return { type: typeName, files: [meta.file], exists: true, ...meta };
 }
 
 /** site 文件按 layout 分类；layout 缺省时按文件名后缀猜。 */
@@ -98,6 +104,88 @@ function collectWorkload(moduleDir) {
   const dir = join(moduleDir, "k3s");
   if (!existsSync(dir)) return { dir, files: [] };
   return { dir, files: listFiles(dir).filter((f) => f.endsWith(".yaml") || f.endsWith(".yml")) };
+}
+
+// ── 离线渲染（不连集群）────────────────────────────────────────────────────
+const PREFIX = process.env.G41_PREFIX || "999";
+
+function contentKeys(mod) {
+  const out = [];
+  for (const c of mod.content ?? []) {
+    if (!c.exists) continue;
+    const ext = c.ext ?? "json";
+    if (c.shape === "file") {
+      out.push({ key: `${c.type}.${mod.name}.${ext}`, src: `kits/${mod.name}/${c.file}` });
+    } else {
+      for (const f of c.files ?? []) {
+        const base = f.replace(new RegExp(`\\.${ext}$`), "");
+        out.push({ key: `${c.type}.${mod.name}.${base}.${ext}`, src: `kits/${mod.name}/${c.file}/${f}` });
+      }
+    }
+  }
+  return out;
+}
+
+function renderContent(report) {
+  const rows = [];
+  for (const mod of report) rows.push(...contentKeys(mod).map((k) => ({ ...k, module: mod.name })));
+  return rows;
+}
+
+function renderSite(report) {
+  const sections = { zones: [], upstreams: [], servers: [], locations: [] };
+  for (const mod of report) {
+    for (const [layout, files] of Object.entries(mod.site?.byLayout ?? {})) {
+      if (!sections[layout]) continue;
+      for (const f of files) {
+        const full = join(KITS, mod.name, "site", f);
+        sections[layout].push({ name: `${PREFIX}-${mod.name}.conf`, content: readFileSync(full, "utf8") });
+      }
+    }
+  }
+  return sections;
+}
+
+function configMapYaml(name, entries) {
+  const lines = ["apiVersion: v1", "kind: ConfigMap", "metadata:", `  name: ${name}`, "  namespace: g41", "data:"];
+  if (entries.length === 0) lines.push("  {}");
+  for (const e of entries) {
+    lines.push(`  ${JSON.stringify(e.name)}: |`);
+    for (const line of e.content.replace(/\n$/, "").split("\n")) lines.push(`    ${line}`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+function renderWorkload(report) {
+  const out = [];
+  for (const mod of report) {
+    if ((mod.workload?.files ?? []).length === 0) continue;
+    out.push({ name: mod.name, yaml: mod.workload.files.map((f) => readFileSync(join(KITS, mod.name, "k3s", f), "utf8")).join("---\n") });
+  }
+  return out;
+}
+
+function renderStatus(report) {
+  return report.map((mod) => ({
+    name: mod.name,
+    phase: mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Unknown"),
+    contentKeys: contentKeys(mod).map((k) => k.key),
+    workload: mod.workload?.files ?? [],
+  }));
+}
+
+function renderAll(report) {
+  const dir = join(ROOT, "dist", "reconcile");
+  mkdirSync(dir, { recursive: true });
+  const content = renderContent(report);
+  writeFileSync(join(dir, "content-keys.json"), JSON.stringify(content, null, 2));
+  const site = renderSite(report);
+  for (const [layout, entries] of Object.entries(site)) {
+    writeFileSync(join(dir, `nginx-conf-${layout}.yaml`), configMapYaml(`nginx-conf-${layout}`, entries));
+  }
+  for (const w of renderWorkload(report)) writeFileSync(join(dir, `${w.name}-workload.yaml`), w.yaml);
+  writeFileSync(join(dir, "status.json"), JSON.stringify(renderStatus(report), null, 2));
+  return { dir, content: content.length, site: Object.values(site).reduce((n, e) => n + e.length, 0) };
 }
 
 function main() {
@@ -153,6 +241,12 @@ function main() {
       requires: info.requires ?? [],
       blocked: local.missing.length > 0,
     });
+  }
+
+  if (process.argv.includes("--render")) {
+    const r = renderAll(report);
+    console.log(`rendered: ${r.dir}（content 键 ${r.content}，site 文件 ${r.site}）`);
+    process.exit(blocked > 0 ? 1 : 0);
   }
 
   const out = { generatedAt: new Date().toISOString(), typesVersion: types.version ?? null, modules: report };
