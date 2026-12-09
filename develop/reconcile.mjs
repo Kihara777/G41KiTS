@@ -216,8 +216,16 @@ function renderAll(report) {
  * 只在 `--apply` 下调用；需要 kubectl 在 PATH 里（Job 镜像已装）。
  */
 function applyAll(report, dir) {
+  // Job 里没有 kubeconfig：用 in-cluster 的 token / CA / server。
+  const SA = "/var/run/secrets/kubernetes.io/serviceaccount";
+  const auth = [];
+  if (existsSync(join(SA, "token"))) {
+    auth.push(`--server=https://${process.env.KUBERNETES_SERVICE_HOST}:${process.env.KUBERNETES_SERVICE_PORT}`);
+    auth.push(`--token=${readFileSync(join(SA, "token"), "utf8").trim()}`);
+    auth.push(`--certificate-authority=${join(SA, "ca.crt")}`);
+  }
   const kubectl = (args, input) =>
-    execFileSync("kubectl", args, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+    execFileSync("kubectl", [...auth, ...args], { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
   for (const layout of ["zones", "upstreams", "servers", "locations"]) {
     const file = join(dir, `nginx-conf-${layout}.yaml`);
     if (existsSync(file)) kubectl(["apply", "-f", file]);
