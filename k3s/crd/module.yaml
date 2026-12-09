@@ -1,0 +1,224 @@
+# Module CRD —— KITS reconciler v2 的输入格式（设计见 docs/zh/kits-reconciler-v2.md 第一节）。
+# spec 由 kits install/disable/enable 写；status 只由 reconciler 写（status 子资源保证这一点）。
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: modules.kits.g41.moe
+  labels:
+    app.kubernetes.io/name: modules
+    app.kubernetes.io/part-of: g41kits
+spec:
+  group: kits.g41.moe
+  scope: Namespaced
+  names:
+    kind: Module
+    listKind: ModuleList
+    plural: modules
+    singular: module
+    shortNames:
+      - mod
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          description: reconcile 后的阶段
+          jsonPath: .status.phase
+        - name: Kind
+          type: string
+          description: 模块类型
+          jsonPath: .spec.kind
+        - name: Version
+          type: string
+          description: 模块版本
+          jsonPath: .spec.version
+        - name: Age
+          type: date
+          description: 创建至今
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            一个 KITS 模块的期望状态。声明式输入：内容键、站点片段、
+            workload、宿主机 local 文件与 persist 目录。
+          required:
+            - spec
+          properties:
+            apiVersion:
+              type: string
+              description: 固定为 kits.g41.moe/v1alpha1
+            kind:
+              type: string
+              description: 固定为 Module
+            metadata:
+              type: object
+            spec:
+              type: object
+              description: 期望状态，由 kits install/disable/enable 写入。
+              required:
+                - version
+                - kind
+              properties:
+                version:
+                  type: string
+                  description: 模块版本，例如 v0.1.0。
+                kind:
+                  type: string
+                  description: >-
+                    content=只出内容键；service=只出 workload 与站点片段；
+                    both=两者都有；site-only=只有站点片段；inject=仅注入片段。
+                  enum:
+                    - content
+                    - service
+                    - both
+                    - site-only
+                    - inject
+                content:
+                  type: array
+                  description: 需要装配进 ConfigMap 的内容类型（tile、i18n 等）。
+                  items:
+                    type: string
+                  x-kubernetes-list-type: set
+                site:
+                  type: object
+                  description: 站点片段声明。
+                  properties:
+                    layout:
+                      type: array
+                      description: 片段落到的图层（zone/upstream/server/location）。
+                      items:
+                        type: string
+                      x-kubernetes-list-type: set
+                workload:
+                  type: object
+                  description: 由 reconciler 生成的 workload。
+                  properties:
+                    pod:
+                      type: string
+                      description: Pod 逻辑名（Deployment 名）。
+                    containers:
+                      type: array
+                      description: 容器名列表，与镜像/端口在模块清单中对应。
+                      items:
+                        type: string
+                      x-kubernetes-list-type: set
+                    services:
+                      type: array
+                      description: 需要创建的 Service 名。
+                      items:
+                        type: string
+                      x-kubernetes-list-type: set
+                local:
+                  type: array
+                  description: 从宿主机仓库铺进持久化目录的部署专属文件。
+                  items:
+                    type: object
+                    required:
+                      - target
+                    description: file 与 dir 恰好二选一。
+                    properties:
+                      file:
+                        type: string
+                        description: 单个文件（相对模块目录）。
+                      dir:
+                        type: string
+                        description: 整个目录（相对模块目录）。
+                      target:
+                        type: string
+                        description: 宿主机目标目录，例如 .hq/ 或 .hq/site/。
+                    oneOf:
+                      - required:
+                          - file
+                      - required:
+                          - dir
+                persist:
+                  type: object
+                  description: 卸载/重装之间保留的运行时目录。
+                  required:
+                    - dir
+                  properties:
+                    dir:
+                      type: string
+                      description: 持久化目录名，例如 .ajar。
+                    survive:
+                      type: boolean
+                      description: 为 true 时跨卸载/重装保留数据。
+                requires:
+                  type: array
+                  description: 依赖的模块名（安装顺序按此递归解析）。
+                  items:
+                    type: string
+                  x-kubernetes-list-type: set
+            status:
+              type: object
+              description: 观测状态，只由 reconciler 写入。
+              properties:
+                phase:
+                  type: string
+                  description: >-
+                    Pending=尚未 reconcile；Ready=全部就绪；MissingLocal=缺必需
+                    local 文件；Degraded=派生成功但 workload 未就绪；Disabled=已禁用。
+                  enum:
+                    - Pending
+                    - Ready
+                    - MissingLocal
+                    - Degraded
+                    - Disabled
+                observedGeneration:
+                  type: integer
+                  format: int64
+                  description: 本 status 对应的 spec.metadata.generation。
+                contentKeys:
+                  type: array
+                  description: 已装配进内容 ConfigMap 的键。
+                  items:
+                    type: string
+                  x-kubernetes-list-type: set
+                workloadRefs:
+                  type: array
+                  description: 已生成的 workload 引用，例如 deployment/ajar。
+                  items:
+                    type: string
+                  x-kubernetes-list-type: set
+                conditions:
+                  type: array
+                  description: 标准 condition 列表，按 type 去重。
+                  items:
+                    type: object
+                    required:
+                      - type
+                      - status
+                      - reason
+                      - lastTransitionTime
+                    properties:
+                      type:
+                        type: string
+                        description: 条件类型，例如 Ready、ContentSynced。
+                      status:
+                        type: string
+                        enum:
+                          - "True"
+                          - "False"
+                          - "Unknown"
+                      reason:
+                        type: string
+                        description: 机器可读的原因（CamelCase）。
+                      message:
+                        type: string
+                        description: 人类可读的说明。
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        description: 产生该条件时观测到的 generation。
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: 该条件上次翻转的时间（RFC3339）。
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys:
+                    - type

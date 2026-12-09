@@ -32,7 +32,7 @@ status:
   contentKeys: [tile.ajar, i18n.ajar.zh, ...]
   workloadRefs: [deployment/ajar, service/ajar]
   conditions:
-    - { type: Ready, status: "True", reason: Reconciled, message: "" }
+    - { type: Ready, status: "True", reason: Reconciled, message: "", lastTransitionTime: "2026-12-09T20:00:00Z" }
 ```
 
 Printer columns：`Phase`、`Kind`、`Version`、`Age`。

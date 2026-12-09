@@ -1,0 +1,14 @@
+# test-service Service — 对应 nginx location `/test-service/`
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-service
+  namespace: g41
+  labels:
+    app.kubernetes.io/part-of: g41
+    app.kubernetes.io/name: test-service
+spec:
+  selector:
+    app: test-service
+  ports:
+    - { name: http, port: 80, targetPort: 80 }

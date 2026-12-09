@@ -82,9 +82,9 @@ provider 的 `provides` 退役；类型定义集中到一个声明式文件：
     "link":         { "provider": "tile_links","dir": "tile_links","file": "link.json", "ext": "json", "shape": "file", "content": true },
     "i18n":         { "provider": "home",      "dir": "i18n",      "file": "i18n",      "ext": "json", "shape": "dir",  "content": true },
     "data":         { "provider": "home",      "dir": "",          "file": "data",      "ext": "json", "shape": "dir",  "content": true },
-    "site":         { "provider": "nginx",     "dir": "site",      "layout": ["zones","upstreams","servers","locations"], "content": false },
-    "webroot":      { "provider": "nginx",     "dir": "webroot",   "content": false },
-    "blc_template": { "provider": "blc",       "dir": "templates", "content": false }
+    "site":         { "provider": "nginx",     "file": "site",     "target": "nginx-conf", "layout": ["zones","upstreams","servers","locations"], "content": false },
+    "webroot":      { "provider": "nginx",     "file": "webroot",  "target": "/opt/g41/.wr", "content": false },
+    "blc_template": { "provider": "blc",       "file": "blc_template", "target": "/opt/g41/.lc/custom_public/templates", "content": false }
   }
 }
 ```
@@ -96,3 +96,19 @@ provider 的 `provides` 退役；类型定义集中到一个声明式文件：
 - 模块不再写 `provides`；写了就是错误（`kits validate` 拦下）。
 - `kits validate` 交叉检查：每个 type 的 `provider` 模块存在、目录存在、`dir` 在 Redis 键空间里没有冲突。
 - `dir` 同时是 Redis 键空间（architecture 的已知边界 2）：改它等于改前端契约，必须带版本迁移。
+
+**`dir` 的两种目标（2026-12-09 裁决）**：
+
+- `content: true`（tile/app/link/i18n/data）：`dir` 是 Redis 内容根下的**键空间**；
+- `content: false`（site/webroot/blc_template）：`dir` 是**目标位置**，不是 provider 模块内的目录。
+  v2 里 site 的目标是 `nginx-conf-*` 四个 ConfigMap，webroot 是 `/opt/g41/.wr`，
+  blc_template 是 `/opt/g41/.lc/custom_public/templates`。
+
+**迁移待办（types-check 子代理量到的）**：
+
+- `home` 的 `provides` 里还有 `{dir:"home"}`（静态主页目录）与 `{dir:".gx/conf.d", prefix:0}`
+  （站点前缀）——类型表没有对应字段，需要补 `static` 与 `site.prefix`。
+- `redis` 的 `{dir:".rd/data", accepts:["data"]}` 在 v2 里退役：data 的 provider 是 `home`，
+  `.rd/data` 是运行目录，由 `persist` 声明，不是 type。
+- 六个 provider（blc/home/nginx/redis/tile_apps/tile_links）还写着 `provides`；
+  v2 迁移时删掉，`check-types` 的红是迁移项，不是错误。

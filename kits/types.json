@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "types": {
+    "tile":         { "provider": "home",      "dir": "tiles",     "file": "tile.json", "ext": "json", "shape": "file", "content": true },
+    "app":          { "provider": "tile_apps", "dir": "tile_apps", "file": "app.json",  "ext": "json", "shape": "file", "content": true },
+    "link":         { "provider": "tile_links","dir": "tile_links","file": "link.json", "ext": "json", "shape": "file", "content": true },
+    "i18n":         { "provider": "home",      "dir": "i18n",      "file": "i18n",      "ext": "json", "shape": "dir",  "content": true },
+    "data":         { "provider": "home",      "dir": "",          "file": "data",      "ext": "json", "shape": "dir",  "content": true },
+    "site":         { "provider": "nginx",     "file": "site",     "target": "nginx-conf", "layout": ["zones", "upstreams", "servers", "locations"], "content": false },
+    "webroot":      { "provider": "nginx",     "file": "webroot",  "target": "/opt/g41/.wr", "content": false },
+    "blc_template": { "provider": "blc",       "file": "blc_template", "target": "/opt/g41/.lc/custom_public/templates", "content": false }
+  }
+}
