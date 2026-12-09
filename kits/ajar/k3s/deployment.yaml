@@ -23,7 +23,7 @@ spec:
     spec:
       containers:
         - name: lodge
-          image: ghcr.io/kihara777/dsh-ajar-lodge:v0.1.0
+          image: ghcr.io/kihara777/dsh-ajar-lodge:v0.1.1
           imagePullPolicy: Always
           env:
             - { name: AJAR_HOST, value: "0.0.0.0" }
@@ -33,8 +33,10 @@ spec:
             # 证书复用 cert-manager 那份通配符 —— nginx 和 QUIC 用同一份。
             - { name: AJAR_CERT, value: "/certs/tls.crt" }
             - { name: AJAR_KEY, value: "/certs/tls.key" }
-            # 页面资源（boot.html / sw.js / shim）在镜像里
-            - { name: AJAR_ASSETS, value: "/lib/ajar/clicker-public" }
+            # 页面资源（boot.html / sw.js / shim）在镜像里。
+            # **不要设 AJAR_ASSETS**：默认值 /lib/ajar 才是对的；设成
+            # /lib/ajar/clicker-public 会让静态路由再拼一层 /seam，
+            # 报「静态路由 /ajar-seam/ 指向的目录不存在」。
           ports:
             - { name: http, containerPort: 8543 }
             - { name: wt, containerPort: 8544, protocol: UDP }
