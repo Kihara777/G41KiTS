@@ -1437,6 +1437,23 @@ cm_emit() {
 # 是那次实测推翻了它。所以改成：`kits content` 扫全部模块，生成一张完整的 g41-content。
 # 代价：内容更新是「整体一次」，不按模块粒度。内容很小、loader 也总是全量读，
 # 这个代价换「装 N 个模块得到 N 个模块的内容」是划算的。
+# v2 内容类型：模块在 info.json 里用 content: ["tile","i18n"] 声明，
+# 目录/文件规则来自全局 `kits/types.json`。输出 type\tdir\tfile\text\tshape。
+# 没有 v2 content 字段的模块返回 1，继续走旧的 depends + provides 路径（迁移期）。
+v2_content_rows() {
+  local info="kits/$1/info.json"
+  jq -e '.content | type == "array" and length > 0' "$info" >/dev/null 2>&1 || return 1
+  jq -r --slurpfile types kits/types.json '
+    .content[] as $t
+    | $types[0].types[$t]? // empty
+    | select(.content == true)
+    | [ $t, (.dir // ""), (.file // ""), (.ext // "json"),
+        (if (.shape // "") != "" then .shape
+         elif ((.file // "") | test("\\.")) then "file"
+         else "dir" end) ]
+    | @tsv' "$info" 2>/dev/null
+}
+
 kits_content() {
   local out="dist/g41-content.yaml" exclude=""
   while [ $# -gt 0 ]; do
@@ -1466,6 +1483,25 @@ kits_content() {
     m=$(basename "$d")
     [ -f "$d/info.json" ] || continue
     if [ -n "$exclude" ] && [ "$exclude" = "$m" ]; then continue; fi
+    # v2：模块自己声明 content 类型，规则来自全局 types.json。
+    if rows=$(v2_content_rows "$m"); then
+      while IFS=$'\t' read -r t dir f e shape; do
+        [ -n "$t" ] || continue
+        src="kits/$m/$f"
+        printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$dir" "$f" "$e" "$shape" >> "$mapent"
+        if [ "$shape" = "file" ]; then
+          [ -f "$src" ] || continue
+          printf '%s\t%s\t%s\n' "$t.$m.$e" "$src" "$m" >> "$plan"
+        else
+          [ -d "$src" ] || continue
+          for cf in "$src"/*."$e"; do
+            [ -f "$cf" ] || continue
+            printf '%s\t%s\t%s\n' "$t.$m.$(basename "${cf%.$e}").$e" "$cf" "$m" >> "$plan"
+          done
+        fi
+      done <<< "$rows"
+      continue
+    fi
     # 依赖 + 自己：provider 往往就是内容的**生产者本人的依赖**（home 自己有 tile.json 和
     # i18n/，而它不会依赖自己）。只扫 depends 会把 home 自己的 tile 弄丢——实测 12 个 tile
     # 变成 11 个，少的那一个正是首页自己的。
@@ -1943,9 +1979,14 @@ seed_map_json() {
   if [ -f "$cache" ]; then cat "$cache"; return 0; fi
   local ent; ent=$(mktemp)
   : > "$ent"
-  local d dep t dir f e
+  local d dep t dir f e m rows
   for d in kits/*/; do
     [ -f "$d/info.json" ] || continue
+    m=$(basename "$d")
+    if rows=$(v2_content_rows "$m"); then
+      printf '%s\n' "$rows" >> "$ent"
+      continue
+    fi
     for dep in $(jq -r '.depends[]?' "$d/info.json" 2>/dev/null || true) "$(basename "$d")"; do
       [ -f "kits/$dep/info.json" ] || continue
       jq -r '.provides[]? | select(.accepts != null and .content == true) | "\(.accepts[0])\t\(.dir // "")\t\(.file // "")\t\(.ext // "json")\t\(if (.file // "" | test("\\.")) then "file" else "dir" end)"' \
