@@ -208,7 +208,7 @@ function renderWorkload(report) {
 function renderStatus(report) {
   return report.map((mod) => ({
     name: mod.name,
-    phase: mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Pending")),
+    phase: mod.disabled ? "Disabled" : (mod.conflict ? "Degraded" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Pending"))),
     contentKeys: contentKeys(mod).map((k) => k.key),
     workload: mod.workload?.files ?? [],
   }));
@@ -275,7 +275,7 @@ function applyAll(report, dir) {
       };
       kubectl(["apply", "-f", "-"], JSON.stringify(manifest));
     }
-    const phase = mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : "Ready");
+    const phase = mod.disabled ? "Disabled" : (mod.conflict ? "Degraded" : (mod.blocked ? "MissingLocal" : "Ready"));
     if (phase !== cur?.status?.phase || needApply) {
       const now = new Date().toISOString();
       kubectl(["patch", "module", crName, "-n", "g41", "--subresource=status", "--type=merge",
@@ -365,8 +365,26 @@ function main() {
       local,
       persist: info.persist ?? null,
       requires: info.requires ?? [],
+      k3sPod: info.k3s?.pod ?? null,
+      k3sContainers: Array.isArray(info.k3s?.containers) ? info.k3s.containers : [],
       blocked: local.missing.length > 0,
     });
+  }
+
+  // 多容器 pod：同组容器名不能重复。K8s 要到 apply 时才报，那时 Pod 已经起不来。
+  const podContainers = new Map();
+  for (const m of report) {
+    if (!m.k3sPod) continue;
+    let seen = podContainers.get(m.k3sPod);
+    if (!seen) { seen = new Map(); podContainers.set(m.k3sPod, seen); }
+    for (const c of m.k3sContainers) {
+      if (seen.has(c)) {
+        m.conflict = `pod '${m.k3sPod}' 的容器 '${c}' 与 ${seen.get(c)} 重复`;
+        blocked += 1;
+      } else {
+        seen.set(c, m.name);
+      }
+    }
   }
 
   if (process.argv.includes("--apply")) {
