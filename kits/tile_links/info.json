@@ -8,9 +8,13 @@
   "provides": [
     {
       "dir": "tile_links",
-      "accepts": ["link"], "content": true,
+      "accepts": [
+        "link"
+      ],
+      "content": true,
       "file": "link.json",
       "ext": "json"
     }
-  ]
+  ],
+  "kind": "content"
 }

@@ -10,5 +10,6 @@
     "configmap": "blc-template-blct-tts",
     "from": "blc_template",
     "namespace": "g41"
-  }
+  },
+  "kind": "inject"
 }

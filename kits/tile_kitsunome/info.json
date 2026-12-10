@@ -4,5 +4,6 @@
   "depends": [
     "home"
   ],
-  "compose": "none"
+  "compose": "none",
+  "kind": "content"
 }

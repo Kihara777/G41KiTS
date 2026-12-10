@@ -19,5 +19,6 @@
     "    --from-literal=account='<邮箱>' --from-literal=password='<强密码>'",
     "上游最小版 Server 是**单账号**，且**没有扫码配对端点**——dsh-go 侧要填服务器地址 + 邮箱密码登录。",
     "Host 侧插件用 DSH_REMOTE_SERVER=https://dsh.g41.moe 指向它。"
-  ]
+  ],
+  "kind": "service"
 }

@@ -4,5 +4,6 @@
   "depends": [
     "tile_links"
   ],
-  "compose": "none"
+  "compose": "none",
+  "kind": "content"
 }

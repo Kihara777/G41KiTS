@@ -6,8 +6,17 @@
     "home",
     "nginx"
   ],
-  "docker": {"service": "dns", "container": "ns"},
+  "docker": {
+    "service": "dns",
+    "container": "ns"
+  },
   "compose": "hub",
-  "local": [{"file": "config.yaml", "to": "config.yaml"}],
-  "persist": ".ns"
+  "local": [
+    {
+      "file": "config.yaml",
+      "to": "config.yaml"
+    }
+  ],
+  "persist": ".ns",
+  "kind": "both"
 }

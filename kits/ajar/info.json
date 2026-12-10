@@ -24,5 +24,6 @@
     "镜像：ghcr.io/kihara777/dsh-ajar-lodge（CI 推的，见 lodge 仓的 .github/workflows/image.yml）。",
     "主机侧要拿 hostPublic 填进 boot URL：先 `kubectl exec` 进 pod 看 /data 下的密钥，",
     "  或者起一次 hatch 让它打印。"
-  ]
+  ],
+  "kind": "service"
 }
