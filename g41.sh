@@ -2275,6 +2275,7 @@ main() {
     kits)
       case "${2:-}" in
         --help|-h) kits_help;;
+        core-ready) shift 2; kits_core_ready;;
         check) echo "ERROR: kits check 已退役——v2 用 kubectl get modules 或 kits validate。" >&2; return 2;;
         verify) kits_verify "$3";;
         validate) kits_validate "$3";;
