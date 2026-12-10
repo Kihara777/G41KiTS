@@ -1,7 +1,7 @@
 {
   "name": "Test Both",
   "desc": "Reconciler acceptance fixture — content + workload + persist + .local",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "kind": "both",
   "content": [
     "tile",
