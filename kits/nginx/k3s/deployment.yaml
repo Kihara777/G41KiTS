@@ -22,6 +22,11 @@ spec:
       containers:
         - name: nginx
           image: nginx:alpine
+          # watcher 要 kill -HUP nginx master；k3s 默认 capabilities 里没有 KILL，
+          # 实测 Permission denied。只加这一个。
+          securityContext:
+            capabilities:
+              add: ["KILL"]
           # 浮动 tag 必须 Always：否则 rollout restart 会复用本地缓存镜像，
           # 上游发布了新版本也永远拉不到（实测踩坑）。
           imagePullPolicy: Always
