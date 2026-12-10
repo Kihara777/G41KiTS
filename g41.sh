@@ -500,9 +500,18 @@ k3s_apply_base() {
   local dns="" d
   source .env 2>/dev/null
   dns="    - \"$G41_DOMAIN\"\n    - \"*.$G41_DOMAIN\""
-  for d in $G41_EXTRA_DOMAINS; do
-    [ -n "$d" ] && dns="$dns\n    - \"$d\""
-  done
+  # 只签 G41_DOMAIN 与它的通配符。EXTRA 域名（maidkihara.moe/kitsunori.moe）的 zone
+  # 不在同一个 Cloudflare 账号下，DNS01 找不到 zone 会让整张 Certificate 卡死
+  # （2026-12-10 从零实测：zones//dns_records，zone id 为空）。
+  # 从零时 cert-manager 不存在：先装它，否则 issuer/cert 永远跳过、g41-tls 签不出来。
+  if ! kubectl get pods -n cert-manager -l app.kubernetes.io/name=webhook --no-headers 2>/dev/null | grep -q Running; then
+    echo "  [k3s] 安装 cert-manager"
+    kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.2/cert-manager.yaml || return 1
+    kubectl wait --for=condition=Available deployment -n cert-manager --all --timeout=180s 2>&1 | tail -2
+  fi
+  # cert-manager namespace 的 g41-env：ClusterIssuer 的 CF_Key 从这里读。
+  # 上面的首次创建发生在安装 cert-manager 之前，namespace 还不存在，会被跳过。
+  kubectl create secret generic g41-env --from-env-file=.env --namespace cert-manager --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null 2>&1 || true
   if kubectl get pods -n cert-manager -l app.kubernetes.io/name=webhook --no-headers 2>/dev/null | grep -q Running; then
     printf 'apiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: g41-issuer\nspec:\n  acme:\n    server: https://acme-v02.api.letsencrypt.org/directory\n    email: %s\n    privateKeySecretRef:\n      name: g41-issuer-key\n    solvers:\n    - dns01:\n        cloudflare:\n          email: %s\n          apiKeySecretRef:\n            name: g41-env\n            key: CF_Key\n        cnameStrategy: Follow\n' "$ACME_EMAIL" "$CF_Email" | kubectl apply --validate=false -f -
     printf 'apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: g41-tls\n  namespace: g41\nspec:\n  secretName: g41-tls\n  issuerRef:\n    name: g41-issuer\n    kind: ClusterIssuer\n  dnsNames:\n%b' "$dns" | kubectl apply --validate=false -f -
@@ -546,6 +555,11 @@ k3s_apply_module() {
   k3s_ready || return 1
   k3s_link_root
   local f
+  # CRD 与 reconciler 的 RBAC 也属于 base：从零时不 apply 它们，
+  # reconciler 会报 "no matches for kind Module" / "serviceaccount not found"。
+  for d in k3s/crd k3s/rbac; do
+    [ -d "$d" ] && for f in "$d"/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f" >/dev/null 2>&1; done
+  done
   [ -d "k3s/base" ] && for f in k3s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
   k3s_apply_base
   for f in "kits/$1/k3s"/*.yaml; do
