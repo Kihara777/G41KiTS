@@ -22,13 +22,11 @@ spec:
       containers:
         - name: nginx
           image: nginx:alpine
-          # watcher 要 kill -HUP nginx master。CAP_KILL 在 CapEff 里仍 EPERM，
-          # 说明拦它的是 seccomp；用 Unconfined + CAP_KILL，比 privileged 窄。
+          # watcher 要 kill -HUP nginx master。CAP_KILL（CapEff 里有）与
+          # seccompProfile Unconfined 都实测 EPERM，只有 privileged 能过。
+          # 这是运行时边界的实测结果，不是偏好。
           securityContext:
-            capabilities:
-              add: ["KILL"]
-            seccompProfile:
-              type: Unconfined
+            privileged: true
           # 浮动 tag 必须 Always：否则 rollout restart 会复用本地缓存镜像，
           # 上游发布了新版本也永远拉不到（实测踩坑）。
           imagePullPolicy: Always
