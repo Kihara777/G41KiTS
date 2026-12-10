@@ -140,6 +140,11 @@ do_init_k3s() {
   else
     echo "⚠ 找不到 /opt/g41/k3s/host/g41-image-build.sh —— 镜像未构建（没能验到）"
   fi
+  # 从零时 g41-content/g41-api-src 还不存在，redis 的 server-js 卷会卡在
+  # ContainerCreating（configmap not found）。stage 之前先生成并 apply。
+  echo "=== 内容种子与 api 源码 ==="
+  ./g41.sh kits content >/dev/null && kubectl apply -f dist/g41-content.yaml 2>&1 | tail -1
+  ./g41.sh kits api-src >/dev/null && kubectl apply -f dist/g41-api-src.yaml 2>&1 | tail -1
   ./g41.sh k3s stage
   # v2：stage 只按旧阶段 scale 了 core 与部分模块，其余模块停在 0/0。
   # reconciler 按目录 apply 所有 workload，跑一次把它们拉回 1/1。
