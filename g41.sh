@@ -649,7 +649,8 @@ k3s_nginx_conf_apply() {
   # stage=draft 的模块跳过：它们的 server 会抢入口（ajar/dsh-relay 都写 dsh.*）。
   [ -d .gx ] || { echo "  [k3s] nginx conf: .gx 未装配，跳过"; return 0; }
   [ -f .gx/nginx.conf ] || { echo "  [k3s] nginx conf: .gx/nginx.conf 缺失，跳过"; return 0; }
-  kubectl delete configmap nginx-main -n g41 --ignore-not-found >/dev/null 2>&1
+  # 不 delete：delete+create 会换 ConfigMap UID，kubelet 的挂载仍指向旧对象，
+  # watcher 永远看不到更新。原地 apply 才能让卷同步。
   kubectl create configmap nginx-main --namespace g41 --from-file=nginx.conf=.gx/nginx.conf --from-file=mime.types=.gx/mime.types \
     --dry-run=client -o yaml | kubectl apply --validate=false -f -
 
@@ -676,7 +677,6 @@ k3s_nginx_conf_apply() {
   done
   for sub in zones upstreams servers locations; do
     [ -d "$tmp/$sub" ] || continue
-    kubectl delete configmap "nginx-conf-$sub" -n g41 --ignore-not-found >/dev/null 2>&1
     kubectl create configmap "nginx-conf-$sub" -n g41 --from-file="$tmp/$sub" \
       --dry-run=client -o yaml | kubectl apply --validate=false -f -
   done
