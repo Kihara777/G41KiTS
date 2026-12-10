@@ -24,7 +24,6 @@ INCLUDES=(
   --include='/kits/'
   --include='/kits/*/'
   --include='/kits/*/.local/'
-  --include='/.env'
   --include='/.local.sh'
   --include='/.local/***'
   --include='/kits/*/.local/***'
@@ -40,7 +39,25 @@ if [ -z "$ASSUME_YES" ]; then
 fi
 
 rsync -av "${INCLUDES[@]}" --exclude='*' ./ "$HOST:$REMOTE/"
-# .env 是整文件覆盖；开发机的 backend 选择不该覆盖部署机的。
-# 部署机是 k3s 主路径，没有 G41_BACKEND 时补上（幂等）。
-ssh "$HOST" "grep -q '^G41_BACKEND=' '$REMOTE/.env' || echo 'G41_BACKEND=k3s' >> '$REMOTE/.env'"
+
+# .env 不整文件覆盖：开发机的密钥文件会覆盖部署机的 G41_BACKEND 与本地密钥。
+# 只把**目标机还缺的键**追加过去；已有的键一律以目标机为准。
+if [ -f .env ]; then
+  remote_keys=$(ssh "$HOST" "grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' '$REMOTE/.env' 2>/dev/null | tr -d '=' | tr '\n' ' '")
+  new=""
+  while IFS= read -r line; do
+    case "$line" in ''|\#*) continue;; esac
+    key="${line%%=*}"
+    case " $remote_keys " in *" $key "*) continue;; esac
+    new="$new$line
+"
+  done < .env
+  if [ -n "$new" ]; then
+    printf '%s' "$new" | ssh "$HOST" "cat >> '$REMOTE/.env'"
+    echo "已追加缺失的 .env 键：$(printf '%s' "$new" | grep -oE '^[A-Za-z_][A-Za-z0-9_]*' | tr '\n' ' ')"
+  else
+    echo ".env：目标机没有缺失的键"
+  fi
+fi
+
 echo "私有内容已推送。"
