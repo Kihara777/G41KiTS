@@ -224,6 +224,17 @@ kits_validate() {
     case "$kind" in
       service|both) [ -d "$d/k3s" ] || { echo "✘ $m: kind=$kind 但没有 k3s/ 目录"; rc=1; } ;;
     esac
+    # workload：k3s/*.yaml 必须能被 kubectl 客户端解析。schema 错要到 apply 才炸，
+    # 而那时 Pod 已经起不来——在这里挡掉。没有 kubectl 时静默跳过（本地无集群）。
+    if [ -d "$d/k3s" ] && command -v kubectl >/dev/null 2>&1; then
+      local wf
+      for wf in "$d"/k3s/*.yaml "$d"/k3s/*.yml; do
+        [ -f "$wf" ] || continue
+        if ! kubectl apply --dry-run=client --validate=false -f "$wf" >/dev/null 2>&1; then
+          echo "✘ $m: $wf 不能通过 kubectl 客户端解析"; rc=1
+        fi
+      done
+    fi
     if jq -e '.site' "$d/info.json" >/dev/null 2>&1; then
       jq -e '.site.layout | type == "array" and length > 0' "$d/info.json" >/dev/null 2>&1 \
         || { echo "✘ $m: site 存在但 layout 不是非空数组"; rc=1; }
