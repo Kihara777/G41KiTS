@@ -8,6 +8,8 @@ REMOTE="${2:-/root/G41KiTS}"
 cd "$(dirname "$0")"
 
 INCLUDES=(
+  # 先放行所有目录：否则 rsync 在 `kits/` 就停了，下面的文件 include 永远匹配不到。
+  --include='*/'
   --include='/.env'
   --include='/.local.sh'
   --include='/.local/***'
