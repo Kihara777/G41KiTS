@@ -2056,7 +2056,7 @@ kits_upgrade() {
   local m="" to=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --to) to="${2:-}"; shift 2;;
+      --to) to="${2:-}"; shift 2; continue;;
       -*) echo "ERROR: unknown flag $1"; return 1;;
       *) m="$1";;
     esac
