@@ -5,5 +5,9 @@
     "home"
   ],
   "compose": "none",
-  "kind": "content"
+  "kind": "content",
+  "content": [
+    "tile",
+    "i18n"
+  ]
 }

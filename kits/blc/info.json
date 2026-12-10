@@ -17,5 +17,8 @@
     }
   ],
   "persist": ".lc",
-  "kind": "both"
+  "kind": "both",
+  "content": [
+    "app"
+  ]
 }

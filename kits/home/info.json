@@ -13,5 +13,10 @@
   },
   "site": {
     "prefix": 0
-  }
+  },
+  "content": [
+    "tile",
+    "i18n",
+    "data"
+  ]
 }
