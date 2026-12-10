@@ -1919,7 +1919,8 @@ kits_images() {
   done
 
   # 仓库侧：清单引用了哪些 tag
-  local refs; refs=$(grep -rhoE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' kits/*/k3s/*.yaml 2>/dev/null | sort -u || true)
+  # reconciler 的 Job 不在 kits/ 下；它也是 g41k3s/ 镜像，必须一起校验。
+  local refs; refs=$( { grep -rhoE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' kits/*/k3s/*.yaml 2>/dev/null; grep -rhoE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' k3s/reconciler/*.yaml 2>/dev/null; } | sort -u || true)
   if [ -z "$refs" ]; then
     echo "ERROR: 清单里没有任何 g41k3s/ 镜像引用 —— 没能验到"; return 2
   fi
