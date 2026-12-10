@@ -141,6 +141,11 @@ do_init_k3s() {
     echo "⚠ 找不到 /opt/g41/k3s/host/g41-image-build.sh —— 镜像未构建（没能验到）"
   fi
   ./g41.sh k3s stage
+  # v2：stage 只按旧阶段 scale 了 core 与部分模块，其余模块停在 0/0。
+  # reconciler 按目录 apply 所有 workload，跑一次把它们拉回 1/1。
+  if [ -x /opt/g41/k3s/host/g41-image-build.sh ]; then
+    ./g41.sh kits reconcile || echo "⚠ reconcile 失败（模块 workload 可能停在 0/0）"
+  fi
   show_ascii
 }
 
