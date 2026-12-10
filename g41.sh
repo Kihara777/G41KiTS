@@ -146,7 +146,36 @@ do_init_k3s() {
   if [ -x /opt/g41/k3s/host/g41-image-build.sh ]; then
     ./g41.sh kits reconcile || echo "⚠ reconcile 失败（模块 workload 可能停在 0/0）"
   fi
+  if kits_core_ready; then
+    echo "core 就绪，可以装模块"
+  else
+    echo "⚠ core 未就绪——上面的 ✘ 指名了哪一条"
+  fi
   show_ascii
+}
+
+# core 就绪的六条判据（init 结束时用）。失败指名是哪一条。
+kits_core_ready() {
+  command -v kubectl >/dev/null 2>&1 || { echo "✘ core: 找不到 kubectl（没能验到）"; return 2; }
+  local fail=0 ns=g41
+  kubectl get pods -n cert-manager --no-headers 2>/dev/null | grep -q 'Running' \
+    || { echo "✘ core: cert-manager 没有 Running 的 Pod"; fail=1; }
+  kubectl get secret -n "$ns" g41-tls >/dev/null 2>&1 \
+    || { echo "✘ core: Secret g41-tls 不存在"; fail=1; }
+  local d n
+  for d in redis dns nginx hy2; do
+    n=$(kubectl get deploy -n "$ns" "$d" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)
+    [ "$n" = "1" ] || { echo "✘ core: $d 未就绪（ready=${n:-0}）"; fail=1; }
+  done
+  # home 不是 Deployment：它的判据是主页 200（内容经 nginx 供给）。
+  local code
+  code=$(curl -sk -m 5 -o /dev/null -w '%{http_code}' "https://127.0.0.1/" -H "Host: ${G41_DOMAIN:-dsh.g41.moe}" 2>/dev/null)
+  [ "$code" = "200" ] || { echo "✘ core: 主页 / 返回 $code"; fail=1; }
+  if [ "$fail" -eq 0 ]; then
+    echo "core ready：cert-manager / g41-tls / redis / home(/) / dns / nginx / hy2"
+    return 0
+  fi
+  return 1
 }
 
 show_ascii() {
