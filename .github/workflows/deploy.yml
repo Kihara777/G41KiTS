@@ -70,3 +70,6 @@ jobs:
             # download/redis 立刻 ImagePullBackOff。闸门：缺 tag 就停，不 apply。
             ./g41.sh kits images --verify || { echo "镜像缺失，拒绝 apply"; exit 1; }
             ./g41.sh k3s apply --all
+            # v2：CR 的 spec/status 由 reconciler 写；apply 之后跑一次，
+            # 否则改 info.json（version/kind）不会反映到 CR。
+            ./g41.sh kits reconcile
