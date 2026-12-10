@@ -104,11 +104,14 @@ provider 的 `provides` 退役；类型定义集中到一个声明式文件：
   v2 里 site 的目标是 `nginx-conf-*` 四个 ConfigMap，webroot 是 `/opt/g41/.wr`，
   blc_template 是 `/opt/g41/.lc/custom_public/templates`。
 
-**迁移待办（types-check 子代理量到的）**：
+**迁移状态（2026-12-10 已完成）**：
 
-- `home` 的 `provides` 里还有 `{dir:"home"}`（静态主页目录）与 `{dir:".gx/conf.d", prefix:0}`
-  （站点前缀）——类型表没有对应字段，需要补 `static` 与 `site.prefix`。
-- `redis` 的 `{dir:".rd/data", accepts:["data"]}` 在 v2 里退役：data 的 provider 是 `home`，
-  `.rd/data` 是运行目录，由 `persist` 声明，不是 type。
-- 六个 provider（blc/home/nginx/redis/tile_apps/tile_links）还写着 `provides`；
-  v2 迁移时删掉，`check-types` 的红是迁移项，不是错误。
+- `home` 的 `{dir:"home"}` 是死声明（目录不存在），已删；`{dir:".gx/conf.d", prefix:0}`
+  改为 `site.prefix: 0`——reconciler 的 `sitePrefix()` 优先读它。
+- `redis` 的 `{dir:".rd/data", accepts:["data"]}` 已退役：data 的 provider 是 `home`，
+  `.rd/data` 是运行目录，由 `store`/`persist` 声明，不是 type。
+- 六个 provider（blc/home/nginx/redis/tile_apps/tile_links）的 `provides` 已全部删除；
+  `develop/check-types.mjs` 现在 29 条全绿，0 条「没能验到」。
+
+**遗留**：`persist` 的备份/恢复（禁用时备份到 `kits/<m>/.persist/`）尚未实现；
+`kits upgrade` / `kits rollback` 也尚未实现。见 `docs/zh/kits-spec-v2.md` 的生命周期段。
