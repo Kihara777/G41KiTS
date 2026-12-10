@@ -51,7 +51,7 @@ core 与 module 的接触面只有两处：
 ```
 
 - `kind` 显式声明；`content` / `site` / `k3s` 三块按需出现。
-- **多容器 pod**：同组模块共用 `k3s.pod`；组内一个模块提供 Deployment（含全部容器），其余模块只声明自己的 `containers` 与 `services`。reconcile 按组聚合，校验容器名/端口/volume 冲突。
+- **多容器 pod**：同组模块共用 `k3s.pod`；组内一个模块提供 Deployment（含全部容器），其余模块只声明自己的 `containers` 与 `services`。reconcile 按组聚合；**容器名/端口/volume 冲突校验尚未实现**。
 - **`.local`**：部署者私有输入，不入库、不进 ConfigMap、不进镜像。`target` 是 persist 目录内的相对路径。
 - `depends` **仍用于 install 顺序**（`kits install` 会先装依赖）；`requires` **尚未实现**，不要写。
 
