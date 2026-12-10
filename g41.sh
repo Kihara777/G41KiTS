@@ -1855,7 +1855,13 @@ kits_install() {
   fi
 
   echo "=== 4/4 导出并应用 $m 的包 ==="
-  kits_export "$m" || return 1
+  # content-only 模块没有 K8s 对象可导出（kits export 会报「没有产出任何对象」），
+  # 这不是失败：它的产物是内容键，由 g41-content 管。
+  if [ -d "kits/$m/k3s" ]; then
+    kits_export "$m" || return 1
+  else
+    echo "    跳过导出：没有 k3s/ 目录（content-only）"
+  fi
   local ver; ver=$(kit_version "$m")
   local bundle="dist/$m-$ver.yaml"
 
