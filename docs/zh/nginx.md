@@ -51,6 +51,8 @@ ConfigMap，已于 2026-12-10 移除）。
    `securityContext.privileged: true` 实测能过（2026-12-10）。查过 pod 的
    `securityContext`：只有 `privileged: true`，没有 seccomp/AppArmor 注解——
    更窄的方案要从 containerd 的 userns/AppArmor 侧查，**当前不可行**。
+   2026-12-10 复查：containerd 的 config.toml 无 userns 配置、无容器 AppArmor profile、
+   容器 seccomp 为 null——根因仍未定位。
 3. **`nginx -t` 通过才 reload**：配置坏了就保留旧配置继续服务，日志里打
    `config invalid, NOT reloading`。
 
