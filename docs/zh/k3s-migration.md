@@ -175,6 +175,23 @@ docker compose down                 # 清理 compose 网络/容器（数据目�
 # 可选：卸载 acme/autoheal/dsock 模块（k3s 下无对应物，但保留无碍）
 ```
 
+## 6.1 真·从零（卸载重装）的恢复路径
+
+幂等 init 只补缺；**真卸载重装**会清掉 tmpfs kine 里的全部集群状态，包括
+`g41-env`（.env 的 Secret）与 `g41-tls`。恢复路径已经确认：
+
+1. `cp -a /root/G41KiTS /root/G41KiTS.bak-$(date +%s)`（`.env` 在里面，是恢复的根）；
+2. 停本机 mihomo（它依赖 hy2，重装期间会断）；
+3. 卸载 k3s：`/usr/local/bin/k3s-uninstall.sh`（或 `curl -sfL https://get.k3s.io | sh -s - --uninstall`）；
+4. `./g41.sh init k3s`：`k3s_apply_base` 会从 `.env` **重建** `g41-env`（g41 与 cert-manager
+   两个 namespace）与 ClusterIssuer（`CF_Key`/`CF_Email`）；cert-manager 用 DNS01 重新签发
+   `g41-tls`；
+5. 等 `./g41.sh kits core-ready` 通过——hy2 在证书就绪前会 CrashLoop，**属预期**；
+6. `./g41.sh kits reconcile`；确认页面 200 后再启动 mihomo。
+
+**已知风险**：DNS01 签发的传播时间决定 hy2 恢复的时长；期间页面与 hy2 一起断。
+`.env` 缺 `CF_Key`/`CF_Email` 时证书签不出来——重装前先确认这两键在。
+
 ## 日常操作速查
 
 | 操作 | 命令 |
