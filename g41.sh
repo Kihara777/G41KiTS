@@ -250,8 +250,9 @@ kits_validate() {
       # hostPath 追溯：必须指向 local 的 to（/opt/g41/<persist>/<to>），
       # 或 types.json 里非 content 类型的 target（webroot/blc_template 等 core 固定路径）。
       local pd allowed
-      pd=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "$d/info.json" 2>/dev/null)
-      allowed="$(jq -r --arg pd "$pd" '.local[]? | select(.to) | "/opt/g41/\($pd)/\(.to)"' "$d/info.json" 2>/dev/null) $(jq -r '.types[]? | select(.content != true) | .target // empty' kits/types.json 2>/dev/null)"
+      # $d 带尾斜杠；拼成 kits/<m>//info.json 时 jq 会读出 null——先去掉。
+      pd=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "${d%/}/info.json" 2>/dev/null)
+      allowed="$(jq -r --arg pd "$pd" '.local[]? | select(.to) | "/opt/g41/\($pd)/\(.to)"' "${d%/}/info.json" 2>/dev/null) $(jq -r '.types[]? | select(.content != true) | .target // empty' kits/types.json 2>/dev/null)"
       for wf in "${d%/}"/k3s/*.yaml "${d%/}"/k3s/*.yml; do
         [ -f "$wf" ] || continue
         if ! kubectl apply --dry-run=client --validate=false -f "$wf" >/dev/null 2>&1; then
