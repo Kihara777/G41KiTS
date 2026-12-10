@@ -34,3 +34,12 @@ jobs:
 
       - name: 跑模块自检
         run: bash develop/check-modules.sh
+
+      - name: 类型表（types.json 与 info.json 的 content 类型）
+        run: node develop/check-types.mjs
+
+      - name: 模块校验（content/.local/site/workload）
+        run: ./g41.sh kits validate
+
+      - name: 内容键名映射自检
+        run: ./g41.sh kits health --self-test
