@@ -25,6 +25,9 @@ spec:
         - name: lodge
           image: ghcr.io/kihara777/dsh-ajar-lodge:v0.1.6
           imagePullPolicy: Always
+          # 临时：strace 需要 CAP_SYS_PTRACE；非 privileged 的 seccomp 会拦 ptrace。
+          securityContext:
+            privileged: true
           env:
             - { name: AJAR_HOST, value: "0.0.0.0" }
             - { name: AJAR_HTTP_PORT, value: "8543" }
