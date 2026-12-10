@@ -2772,7 +2772,7 @@ main() {
         check) kits_check "$3";;
         verify) kits_verify "$3";;
         validate) kits_validate "$3";;
-        add) shift 2; kits_add "$@";;
+        add) shift 2; echo "ERROR: kits add 在 v2 下已退役——它铺的是 .rd/.gx 硬链接，而内容已由 g41-content/g41-api-src 供给，铺出去没有消费者。用 kits install <m>。" >&2; return 2;;
         del) shift 2; kits_del "$@";;
 
         pack) shift 2; kits_pack "$@";;
