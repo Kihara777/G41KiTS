@@ -246,8 +246,19 @@ function applyAll(report, dir) {
     };
     kubectl(["apply", "-f", "-"], JSON.stringify(manifest));
     const phase = mod.disabled ? "Disabled" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Pending"));
+    const now = new Date().toISOString();
     kubectl(["patch", "module", crName, "-n", "g41", "--subresource=status", "--type=merge",
-      "-p", JSON.stringify({ status: { phase, observedGeneration: 1 } })]);
+      "-p", JSON.stringify({ status: {
+        phase,
+        observedGeneration: 1,
+        conditions: [{
+          type: "Ready",
+          status: phase === "Ready" ? "True" : "False",
+          reason: phase,
+          message: `${crName}: ${phase}`,
+          lastTransitionTime: now,
+        }],
+      } })]);
   }
 
   // prune：不属于当前 report 的 Module（旧下划线名、已退役模块）删掉。
