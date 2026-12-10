@@ -224,7 +224,8 @@ if (table === null) {
     if (!Object.hasOwn(table, name)) continue;
     const t = table[name];
     if (t?.content !== true) {
-      skip(`${name}: 非 content 类型，dir 不适用（目标见 target）`);
+      // 「不适用」是明确结论，不是「没能验到」——它不该把退出码拉到 2。
+      note(`${name}: 非 content 类型，dir 不适用（目标见 target）`);
       continue;
     }
     const d = t.dir;
