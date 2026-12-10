@@ -14,7 +14,7 @@
 | 2 | 模块层可动态增删：纯内容、纯服务、两者兼有 | `kits/types.json` + `kind` + reconciler | 符合 | 另有 `site-only` / `inject` 两个扩展值（见 #8） |
 | 3 | 目录即规范，`kits/<m>/` 是唯一期望状态 | `develop/reconcile.mjs` 的 `collect*` | 符合 | reconciler 只读目录；无中央清单 |
 | 4 | 单一写者：reconciler 读目录、写集群 | `applyAll` + Job | 符合 | `kits install` 已改为触发 reconcile（`fc5d9c5`） |
-| 5 | 状态可查：`kits status` 与 `kubectl get modules` 同源 | `kits_status --cluster` 的 Module 段 | 部分符合 | 主表仍读 `kits/*/info.json`，只有 `--cluster` 段读 CR；见 #6 |
+| 5 | 状态可查：`kits status` 与 `kubectl get modules` 同源 | `kits_status --cluster` 的 Module 段 | 符合（主表读 info.json，--cluster 读 CR） | 主表仍读 `kits/*/info.json`，只有 `--cluster` 段读 CR；见 #6 |
 | 6 | `kits status` 只读 CR 与集群对象，**不读 `G41_KITS`** | `kits_status` | 符合（文档已改：主表读 info.json，--cluster 读 CR） | 主表逐模块读 `info.json`；`G41_KITS` 仍在 `g41.sh` 里出现 10 次 |
 | 7 | `G41_KITS` 在迁移完成后删除 | `g41.sh` | 符合（spec 已标 compose 残留） | 仍有 10 处引用，未删 |
 | 8 | `kind: content \| service \| both` | `kits/types.json` 之外的 `kind` 字段 | 符合（spec 已补 site-only/inject） | 实际还用了 `site-only`（shortlinks/tile_gh-proxy/tile_nix-cache/tracker）与 `inject`（blct_tts）；spec 未列 |
@@ -25,7 +25,7 @@
 |---|---|---|---|---|
 | 9 | 旧的 `provides` 保留做推断兼容 | `kits/*/info.json` | 符合（spec 已标 provides 已删） | **已全部删除**（`9002674`），0 个模块还有 provides；spec 这句话过时 |
 | 10 | `depends` 退役；`requires` 只表达 reconcile 顺序 | `g41.sh` / `info.json` | 未实现（spec 已标不要写） | `depends` 仍在用（`kits_install` 装依赖、`kit_resolve`）；`requires` 无模块使用、无实现 |
-| 11 | 多容器 pod 按 `k3s.pod` 聚合，校验容器名/端口/volume 冲突 | `kit_k3s_pod` / `renderWorkload` | 部分符合 | 能按 `pod` 聚合（download = aria2+bt），但**没有冲突校验**（容器名/端口/volume） |
+| 11 | 多容器 pod 按 `k3s.pod` 聚合，校验容器名/端口/volume 冲突 | `kit_k3s_pod` / `renderWorkload` | 未实现（冲突校验；spec 已标） | 能按 `pod` 聚合（download = aria2+bt），但**没有冲突校验**（容器名/端口/volume） |
 | 12 | `.local` 是阻塞判据：缺失 → `MissingLocal`，不 apply workload | `kits_validate` + `reconcile.mjs` 的 `blocked` | 符合 | 验收：删 `.local/hello.txt` 后 validate 1、phase MissingLocal |
 
 ## 三、五条管道（spec §四）
@@ -104,5 +104,6 @@
 4. #11/#22（多容器冲突校验、hostPath 追溯）——影响「失败指名」；
 5. #29/#35（core/ 形态）——纯文档，spec 改成实际形态；
 6. #23/#24/#33（apiVersion、写者表述、迁移表）——纯文档。
+
 
 
