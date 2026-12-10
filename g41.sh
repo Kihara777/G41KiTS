@@ -2650,65 +2650,6 @@ kits_update() {
   kubectl apply --validate=false -f "dist/$m-$ver.yaml"
 }
 
-kits_rollback() {
-  local m="" to="" apply=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --to) to="$2"; shift;;
-      --apply) apply="1";;
-      -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) m="$1";;
-    esac
-    shift
-  done
-  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
-
-  # 可回滚的版本 = dist/ 里现存的本模块包。
-  # 注意：dist/ 是生成物、不入库，所以**旧包不存在就回不去**——
-  # 这不是保守，是事实；真正可靠的来源是 git 历史（重新 export 对应提交）。
-  local list; list=$(ls -1 dist/"$m"-*.yaml 2>/dev/null | sed "s|dist/$m-||; s|\.yaml$||" | sort -V || true)
-  if [ -z "$list" ]; then
-    echo "ERROR: dist/ 里没有任何 '$m' 的包——回滚需要旧包还在。"
-    echo "       先导出当前版本，或从 git 历史里找回对应提交再 export。"
-    return 2
-  fi
-
-  local target="$to"
-  if [ -z "$target" ]; then
-    # 默认回退到「当前版本的前一个」；只有当前一个版本时明确拒绝，不猜。
-    local cur; cur=$(kit_version "$m")
-    # 必须 `|| true`：只剩当前版本时 grep 无匹配返回 1，而 set -e 会让
-    # `target=$(…)` 直接把脚本杀掉——连下面那句「没有可回滚的目标」都打不出来。
-    target=$(echo "$list" | grep -vx "$cur" | tail -1 || true)
-    if [ -z "$target" ]; then
-      echo "ERROR: 只有 '$cur' 一个版本可选，没有可回滚的目标"
-      echo "       现存版本: $(echo "$list" | tr '\n' ' ')"
-      return 1
-    fi
-  fi
-  echo "$list" | grep -qx "$target" || {
-    echo "ERROR: 没有 '$target' 这个版本的包"; echo "       现存: $(echo "$list" | tr '\n' ' ')"; return 1; }
-
-  echo "回滚目标: $m @ $target（现存: $(echo "$list" | tr '\n' ' ')）"
-  if [ -z "$apply" ]; then
-    echo "未加 --apply：**没有**发送到集群。"
-    echo "  应用: kubectl apply -f dist/$m-$target.yaml"
-    echo "  注意：包里的镜像 tag 是 g41k3s/$m:$target，该镜像必须仍在 containerd 里，否则会 ImagePullBackOff。"
-    return 0
-  fi
-  command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
-  kubectl apply --validate=false -f "dist/$m-$target.yaml" || return 1
-  # 2026-11-10 实测：回滚只改集群，**不改仓库**。集群退回 1.0.0 而
-  # kits/<m>/info.json 仍是 1.1.0 时，下一次 CD 的 k3s apply --all 会按仓库
-  # 把它改回 1.1.0——回滚看起来生效了，然后自己悄悄失效。
-  local repo_ver; repo_ver=$(kit_version "$m")
-  if [ "$repo_ver" != "$target" ]; then
-    echo
-    echo "⚠ 集群已回到 $target，但仓库里是 $repo_ver。"
-    echo "  下一次 CD 会按仓库把集群改回 $repo_ver。要固化这次回滚："
-    echo "    ./g41.sh kits update $m --to $target --build   （然后在部署机上 build 并提交）"
-  fi
-}
 
 kits_selftest() {
   local m="${1:-}" fails=0 ran=0 mod cmd
@@ -2830,7 +2771,6 @@ main() {
         health) shift 2; kits_health "$@";;
         backup) shift 2; kits_backup "$@";;
         update) shift 2; kits_update "$@";;
-        rollback) shift 2; kits_rollback "$@";;
         selftest) shift 2; kits_selftest "$@";;
         remote) shift 2; kits_remote "$@";;
         reload) kits_reload;;
