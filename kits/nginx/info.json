@@ -4,30 +4,11 @@
   "depends": [
     "core"
   ],
-  "docker": {"service": "nginx", "container": "gx"},
+  "docker": {
+    "service": "nginx",
+    "container": "gx"
+  },
   "compose": "hub",
-  "provides": [
-    {
-      "dir": ".gx/conf.d",
-      "accepts": ["site"],
-      "file": "site",
-      "check": false,
-      "layout": {
-        "files": ["zone","upstream","server","location"],
-        "ext": "conf",
-        "zone": "zones",
-        "upstream": "upstreams",
-        "server": "servers",
-        "location": "locations"
-      }
-    },
-    {
-      "dir": ".wr",
-      "accepts": ["webroot"],
-      "file": "webroot",
-      "check": false
-    }
-  ],
   "store": {
     "dir": ".gx",
     "items": {

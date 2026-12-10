@@ -7,16 +7,5 @@
     "nginx"
   ],
   "compose": "none",
-  "provides": [
-    {
-      "dir": "tile_apps",
-      "accepts": [
-        "app"
-      ],
-      "content": true,
-      "file": "app.json",
-      "ext": "json"
-    }
-  ],
   "kind": "content"
 }

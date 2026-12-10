@@ -6,13 +6,16 @@
     "nginx"
   ],
   "docker": [
-    {"service": "redis", "container": "rd"},
-    {"service": "api", "container": "ra"}
+    {
+      "service": "redis",
+      "container": "rd"
+    },
+    {
+      "service": "api",
+      "container": "ra"
+    }
   ],
   "compose": "file",
-  "provides": [
-    {"dir": ".rd/data", "accepts": ["data"], "content": true, "file": "data", "check": false}
-  ],
   "selftest": "G41_FS_SELFTEST=1 node store/server.js",
   "version": "1.0.0",
   "store": {
