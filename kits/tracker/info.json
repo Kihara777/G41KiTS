@@ -6,6 +6,10 @@
     "home",
     "nginx"
   ],
-  "docker": {"service": "tracker", "container": "wt"},
-  "compose": "file"
+  "docker": {
+    "service": "tracker",
+    "container": "wt"
+  },
+  "compose": "file",
+  "kind": "both"
 }

@@ -1,6 +1,9 @@
 {
   "name": "Kihara777",
   "desc": "My GitHub profile — projects, contributions, and contact",
-  "depends": ["home"],
-  "compose": "none"
+  "depends": [
+    "home"
+  ],
+  "compose": "none",
+  "kind": "content"
 }

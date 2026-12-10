@@ -232,6 +232,9 @@ function applyAll(report, dir) {
   }
   for (const w of renderWorkload(report)) kubectl(["apply", "-f", "-"], w.yaml);
   for (const mod of report) {
+    // core/bypass 模块（home/nginx/redis/acme/hy2…）不归模块系统管：
+    // 没有 kind 就不写 Module CR，但它们的 site 仍会被渲染。
+    if (!mod.kind) continue;
     // K8s 对象名不允许下划线（blct_tts / tile_apps / test_both 都是）。
     // CR 名用连字符；目录名仍是下划线。
     const crName = mod.name.replace(/_/g, "-");

@@ -4,5 +4,6 @@
   "depends": [
     "nginx"
   ],
-  "compose": "none"
+  "compose": "none",
+  "kind": "site-only"
 }

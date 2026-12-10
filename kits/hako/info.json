@@ -5,17 +5,33 @@
     "tile_apps",
     "nginx"
   ],
-  "docker": {"service": "hako", "container": "fb"},
+  "docker": {
+    "service": "hako",
+    "container": "fb"
+  },
   "compose": "hub",
   "webroot": {
     "target": "hako",
     "method": "mkdir",
-    "dirs": ["Public"]
+    "dirs": [
+      "Public"
+    ]
   },
   "local": [
-    {"file": "settings.json", "to": "settings.json"},
-    {"file": "branding", "to": "branding", "dir": "copy"},
-    {"file": "filebrowser.db", "to": "filebrowser.db"}
+    {
+      "file": "settings.json",
+      "to": "settings.json"
+    },
+    {
+      "file": "branding",
+      "to": "branding",
+      "dir": "copy"
+    },
+    {
+      "file": "filebrowser.db",
+      "to": "filebrowser.db"
+    }
   ],
-  "persist": ".fb"
+  "persist": ".fb",
+  "kind": "both"
 }

@@ -6,14 +6,25 @@
     "hako",
     "nginx"
   ],
-  "docker": {"service": "bt", "container": "tr"},
+  "docker": {
+    "service": "bt",
+    "container": "tr"
+  },
   "compose": "file",
   "webroot": {
     "target": "hako/Transmission",
     "method": "mkdir"
   },
-  "local": [{"file": "settings.json", "to": "settings.json"}],
+  "local": [
+    {
+      "file": "settings.json",
+      "to": "settings.json"
+    }
+  ],
   "persist": ".tr",
   "version": "1.0.0",
-  "k3s": {"pod": "download"}
+  "k3s": {
+    "pod": "download"
+  },
+  "kind": "both"
 }
