@@ -1532,7 +1532,7 @@ v2_content_rows() {
     .content[] as $t
     | $types[0].types[$t]? // empty
     | select(.content == true)
-    | [ $t, (.dir // ""), (.file // ""), (.ext // "json"),
+    | [ $t, (if (.dir // "") == "" then "__EMPTY__" else .dir end), (.file // ""), (.ext // "json"),
         (if (.shape // "") != "" then .shape
          elif ((.file // "") | test("\\.")) then "file"
          else "dir" end) ]
@@ -1572,6 +1572,8 @@ kits_content() {
     if rows=$(v2_content_rows "$m"); then
       while IFS=$'\t' read -r t dir f e shape; do
         [ -n "$t" ] || continue
+        # 占位符还原：read 的 IFS 会把连续 tab 合并，空 dir 会让字段错位。
+        [ "$dir" = "__EMPTY__" ] && dir=""
         src="kits/$m/$f"
         printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$dir" "$f" "$e" "$shape" >> "$mapent"
         if [ "$shape" = "file" ]; then
