@@ -131,6 +131,15 @@ do_init_k3s() {
   ./g41.sh backend k3s
   systemctl enable --now k3s-standalone
   for i in $(seq 1 72); do kubectl get nodes 2>/dev/null | grep -q ' Ready ' && break; sleep 5; done
+  # 自建镜像（含 g41k3s/reconciler:local）必须在 stage 之前构建：
+  # stage 会 apply kits/*/k3s 的清单，镜像缺失时 Pod 只会 ImagePullBackOff，
+  # 而 Deployment 看起来是好的。
+  echo '=== 构建自建镜像 ==='
+  if [ -x /opt/g41/k3s/host/g41-image-build.sh ]; then
+    /opt/g41/k3s/host/g41-image-build.sh || echo "⚠ 镜像构建有失败（见 /tmp/g41-build-*.log）"
+  else
+    echo "⚠ 找不到 /opt/g41/k3s/host/g41-image-build.sh —— 镜像未构建（没能验到）"
+  fi
   ./g41.sh k3s stage
   show_ascii
 }
