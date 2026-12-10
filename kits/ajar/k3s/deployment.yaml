@@ -23,7 +23,7 @@ spec:
     spec:
       containers:
         - name: lodge
-          image: ghcr.io/kihara777/dsh-ajar-lodge:v0.1.6
+          image: ghcr.io/kihara777/dsh-ajar-lodge:v0.1.7
           imagePullPolicy: Always
           env:
             - { name: AJAR_HOST, value: "0.0.0.0" }
