@@ -21,7 +21,7 @@ cp .env.example .env
 > **2026-11-12 訂正**：ここは以前 `./g41.sh kits add -y all` と書かれていた。k3s バックエンドでは
 > `kits add` は**ホスト側のコンテンツ組み立て**を行うが、内容は `g41-content` ConfigMap
 > （`kits content`）、api ソースは `g41-api-src` で供給されるようになった——**敷かれたファイルを読むものは無い**。
-> モジュールの導入には `kits install` を使う。`kits add` は現在、案内を表示するが遮断はしない。
+> モジュールの導入には `kits install` を使う。`kits add` は現在、終了コード 2 を返して `kits install` を案内する。
 
 **日常運用**（デプロイ機で実行）：
 
