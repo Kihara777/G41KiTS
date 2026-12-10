@@ -1540,7 +1540,10 @@ v2_content_rows() {
 }
 
 kits_content() {
-  local out="dist/g41-content.yaml" exclude=""
+  local out="dist/g41-content.yaml" exclude="" disabled_list="" f
+  for f in state/disabled/*; do
+    [ -f "$f" ] && disabled_list="$disabled_list $(basename "$f")"
+  done
   while [ $# -gt 0 ]; do
     case "$1" in
       -o|--out) out="$2"; shift;;
@@ -1568,6 +1571,9 @@ kits_content() {
     m=$(basename "$d")
     [ -f "$d/info.json" ] || continue
     if [ -n "$exclude" ] && [ "$exclude" = "$m" ]; then continue; fi
+    # 被 kits disable 的模块不贡献内容键：reconciler 不写 g41-content，
+    # 内容种子由这里生成，所以禁用必须在生成端体现。
+    case " $disabled_list " in *" $m "*) continue;; esac
     # v2：模块自己声明 content 类型，规则来自全局 types.json。
     if rows=$(v2_content_rows "$m"); then
       while IFS=$'\t' read -r t dir f e shape; do
@@ -2040,6 +2046,10 @@ kits_disable() {
   fi
   echo "已标记禁用：$m"
   echo "  site 与 workload 会在 reconcile 时撤回；persist 已备份、.local 原样保留。"
+  # 内容种子：reconciler 不写 g41-content，所以这里重新生成（kits_content 会跳过禁用模块）。
+  if command -v kubectl >/dev/null 2>&1 && kits_content >/dev/null 2>&1; then
+    kubectl apply -f dist/g41-content.yaml >/dev/null 2>&1 && echo "内容种子已更新（已排除 $m）"
+  fi
   kits_reconcile
 }
 
@@ -2065,6 +2075,9 @@ kits_enable() {
     cp -a "kits/$m/.persist/." "$pdir/" 2>/dev/null && echo "persist 已恢复：kits/$m/.persist/ → $pdir"
   fi
   echo "已移除禁用标记：$m"
+  if command -v kubectl >/dev/null 2>&1 && kits_content >/dev/null 2>&1; then
+    kubectl apply -f dist/g41-content.yaml >/dev/null 2>&1 && echo "内容种子已更新（含 $m）"
+  fi
   kits_reconcile
 }
 
