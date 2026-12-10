@@ -1907,6 +1907,11 @@ kits_status() {
     local kc="kubectl"; command -v kubectl >/dev/null 2>&1 || kc="k3s kubectl"
     $kc get deploy -n g41 -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.template.spec.containers[*].image}{"\n"}{end}' 2>/dev/null || {
       echo "  没能验到：读不到 Deployment"; return 2; }
+    echo
+    echo '=== Module（reconciler 的观测状态）==='
+    $kc get modules -n g41 -o json 2>/dev/null \
+      | jq -r '.items[] | "  \(.metadata.name)\t\(.status.phase // "?")"' 2>/dev/null | sort \
+      || echo "  没能验到：读不到 Module"
   fi
 }
 
