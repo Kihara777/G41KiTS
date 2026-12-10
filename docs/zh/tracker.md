@@ -20,7 +20,8 @@
 
 ## 注意
 
-- HTTP/UDP/WebSocket 多协议
+- HTTP/WebSocket 走 k3s 的 Service `tracker:8000`（nginx upstream `wt`）
+- **UDP tracker 未暴露**：k3s 下 Service 是 ClusterIP，UDP 出公网需要 hostPort/LoadBalancer，
+  当前**明确不做**（compose 时代的「UDP 6969 公网开放」已不成立）
 - 嵌入端点: /tracker（状态页）
-- UDP 6969 公网开放（UFW）
-- 健康检查: wget http://127.0.0.1:8000/stats
+- 健康检查: `wget http://127.0.0.1:8000/stats`（readiness 探针同路径）

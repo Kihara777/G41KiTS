@@ -48,8 +48,9 @@ ConfigMap，已于 2026-12-10 移除）。
    `create --dry-run | kubectl apply`。
 2. **watcher 必须能 `kill -HUP` nginx master**：k3s 默认容器里 `CAP_KILL` 即使
    出现在 `CapEff` 里仍 EPERM，`seccompProfile: Unconfined` 也一样；只有
-   `securityContext.privileged: true` 实测能过（2026-12-10）。这是运行时边界，
-   不是偏好——更窄的方案要从 containerd/CRI 侧查。
+   `securityContext.privileged: true` 实测能过（2026-12-10）。查过 pod 的
+   `securityContext`：只有 `privileged: true`，没有 seccomp/AppArmor 注解——
+   更窄的方案要从 containerd 的 userns/AppArmor 侧查，**当前不可行**。
 3. **`nginx -t` 通过才 reload**：配置坏了就保留旧配置继续服务，日志里打
    `config invalid, NOT reloading`。
 
