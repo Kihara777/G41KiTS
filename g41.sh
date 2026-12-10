@@ -2052,6 +2052,45 @@ kits_enable() {
   kits_reconcile
 }
 
+kits_upgrade() {
+  local m="" to=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --to) to="${2:-}"; shift 2;;
+      -*) echo "ERROR: unknown flag $1"; return 1;;
+      *) m="$1";;
+    esac
+    shift
+  done
+  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
+  [ -n "$to" ] || { echo "ERROR: --to <version> required"; return 1; }
+  [ -f "kits/$m/info.json" ] || { echo "ERROR: 模块 '$m' 不存在"; return 1; }
+  local cur; cur=$(kit_version "$m")
+  mkdir -p state/versions
+  printf '%s\n' "$cur" > "state/versions/$m.prev"
+  local tmp; tmp=$(mktemp)
+  jq --arg v "$to" '.version = $v' "kits/$m/info.json" > "$tmp" && mv "$tmp" "kits/$m/info.json"
+  echo "版本：$m $cur → $to（上一版记在 state/versions/$m.prev）"
+  if [ -x k3s/host/g41-image-build.sh ]; then
+    k3s/host/g41-image-build.sh "$m" || { echo "WARN: 镜像构建失败（见 /tmp/g41-build-$m.log）"; }
+  fi
+  kits_reconcile
+}
+
+kits_rollback() {
+  local m="${1:-}"
+  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
+  [ -f "state/versions/$m.prev" ] || { echo "ERROR: 没有 $m 的上一版记录（state/versions/$m.prev）"; return 1; }
+  local prev; prev=$(cat "state/versions/$m.prev")
+  local tmp; tmp=$(mktemp)
+  jq --arg v "$prev" '.version = $v' "kits/$m/info.json" > "$tmp" && mv "$tmp" "kits/$m/info.json"
+  echo "版本：$m 回滚到 $prev"
+  if [ -x k3s/host/g41-image-build.sh ]; then
+    k3s/host/g41-image-build.sh "$m" || { echo "WARN: 镜像构建失败（见 /tmp/g41-build-$m.log）"; }
+  fi
+  kits_reconcile
+}
+
 kits_uninstall() {
   # v2：卸载就是禁用。保留旧参数（--dry-run/--force）以不破坏现有调用。
   kits_disable "$@"
@@ -2783,6 +2822,8 @@ main() {
         install) shift 2; kits_install "$@";;
         images) shift 2; kits_images "$@";;
         disable) shift 2; kits_disable "$@";;
+        upgrade) shift 2; kits_upgrade "$@";;
+        rollback) shift 2; kits_rollback "$@";;
         enable) shift 2; kits_enable "$@";;
         reconcile) shift 2; kits_reconcile "$@";;
         uninstall) shift 2; kits_uninstall "$@";;
