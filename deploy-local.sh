@@ -40,4 +40,7 @@ if [ -z "$ASSUME_YES" ]; then
 fi
 
 rsync -av "${INCLUDES[@]}" --exclude='*' ./ "$HOST:$REMOTE/"
+# .env 是整文件覆盖；开发机的 backend 选择不该覆盖部署机的。
+# 部署机是 k3s 主路径，没有 G41_BACKEND 时补上（幂等）。
+ssh "$HOST" "grep -q '^G41_BACKEND=' '$REMOTE/.env' || echo 'G41_BACKEND=k3s' >> '$REMOTE/.env'"
 echo "私有内容已推送。"
