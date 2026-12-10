@@ -32,12 +32,15 @@ status:
   contentKeys: [tile.ajar, i18n.ajar.zh, ...]
   workloadRefs: [deployment/ajar, service/ajar]
   conditions:
-    - { type: Ready, status: "True", reason: Reconciled, message: "", lastTransitionTime: "2026-12-09T20:00:00Z" }
+    - { type: Ready, status: "True", reason: Ready, message: "ajar: Ready", lastTransitionTime: "2026-12-09T20:00:00Z" }
 ```
 
 Printer columns：`Phase`、`Kind`、`Version`、`Age`。
 
-**写入分工**：`spec` 由 `kits install/disable/enable` 写；`status` 只由 reconciler 写。
+**写入分工**：`spec` 与 `status` 都由 reconciler 写——它是「目录 → 集群」的唯一写者；
+`kits install/disable/enable` 只写 `state/disabled/<m>` 标记并触发一次 reconcile Job。
+`applyAll` 末尾还会 **prune**：不属于当前 report 的 Module（旧下划线名、已退役）直接删除——
+没有这一步，「删了仓库文件」与「集群里还留着」在 kubectl 里看起来一样。
 
 ## 二、RBAC
 
