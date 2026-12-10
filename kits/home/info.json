@@ -7,29 +7,11 @@
     "redis"
   ],
   "compose": "none",
-  "provides": [
-    {
-      "dir": "i18n",
-      "accepts": ["i18n"], "content": true,
-      "file": "i18n",
-      "ext": "json"
-    },
-    {
-      "dir": "tiles",
-      "accepts": ["tile"], "content": true,
-      "file": "tile.json",
-      "ext": "json"
-    },
-    {
-      "dir": "home"
-    },
-    {
-      "dir": ".gx/conf.d",
-      "prefix": 0
-    }
-  ],
   "webroot": {
     "target": "G41",
     "method": "hardlink"
+  },
+  "site": {
+    "prefix": 0
   }
 }
