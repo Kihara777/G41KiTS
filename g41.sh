@@ -2115,10 +2115,11 @@ kits_enable() {
 }
 
 kits_upgrade() {
-  local m="" to=""
+  local m="" to="" noapply=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --to) to="${2:-}"; shift 2; continue;;
+      --no-apply) noapply="1";;
       -*) echo "ERROR: unknown flag $1"; return 1;;
       *) m="$1";;
     esac
@@ -2133,6 +2134,10 @@ kits_upgrade() {
   local tmp; tmp=$(mktemp)
   jq --arg v "$to" '.version = $v' "kits/$m/info.json" > "$tmp" && mv "$tmp" "kits/$m/info.json"
   echo "版本：$m $cur → $to（上一版记在 state/versions/$m.prev）"
+  if [ -n "$noapply" ]; then
+    echo "已改 kits/$m/info.json（未构建/未 reconcile）；提交后 CD 会固化。"
+    return 0
+  fi
   if [ -x k3s/host/g41-image-build.sh ]; then
     k3s/host/g41-image-build.sh "$m" || { echo "WARN: 镜像构建失败（见 /tmp/g41-build-$m.log）"; }
   fi

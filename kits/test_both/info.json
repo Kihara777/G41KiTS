@@ -1,11 +1,34 @@
 {
   "name": "Test Both",
   "desc": "Reconciler acceptance fixture — content + workload + persist + .local",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "kind": "both",
-  "content": ["tile", "i18n"],
-  "site": {"layout": ["locations"]},
-  "k3s": {"pod": "test-both", "containers": ["web"], "services": ["test-both"]},
-  "persist": {"dir": ".test-both", "survive": true},
-  "local": [{"file": "hello.txt", "target": ".test-both/"}]
+  "content": [
+    "tile",
+    "i18n"
+  ],
+  "site": {
+    "layout": [
+      "locations"
+    ]
+  },
+  "k3s": {
+    "pod": "test-both",
+    "containers": [
+      "web"
+    ],
+    "services": [
+      "test-both"
+    ]
+  },
+  "persist": {
+    "dir": ".test-both",
+    "survive": true
+  },
+  "local": [
+    {
+      "file": "hello.txt",
+      "target": ".test-both/"
+    }
+  ]
 }
