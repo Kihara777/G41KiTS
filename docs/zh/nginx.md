@@ -35,19 +35,27 @@ add_header Cache-Control "no-cache" always;   # server 块，与安全头并列
 2026-10-12 就是因此看不到新加的启动环（页面看起来什么都没变）。本站没有文件名指纹，
 所以 `no-cache` + ETag（再验证返回 304，很便宜）是唯一不会发出混合体的做法。
 
-## 配置变更怎么生效（reloader sidecar）
+## 配置变更怎么生效（同容器 watcher）
 
-`kits/nginx/k3s/deployment.yaml` 里的 `reloader` 容器负责在 `/etc/nginx`、`/certs`
-变化后给 nginx 发 SIGHUP。**2026-10-12 实测它不工作**，两个原因都要修：
+`kits/nginx/k3s/deployment.yaml` 的 command 里有一个 `state()` 轮询 + `kill -HUP`
+的 watcher（**不是 sidecar**——2026-10-12 那版 sidecar 没有 volumeMounts，永远看不到
+ConfigMap，已于 2026-12-10 移除）。
 
-1. 该容器**没有任何 volumeMounts** —— 它 `find` 的是自己镜像里的 nginx 目录，永远看不到
-   挂载进来的 ConfigMap/Secret（`/tmp/.last` 停在 2026-09-26，之后从未触发）。
-2. 即使挂上了，`kill -HUP 1` 也打错进程：pod 开了 `shareProcessNamespace`，
-   PID 1 是 **pause** 容器，不是 nginx master（应改为 `kill -HUP $(pgrep -f "nginx: master")`）。
+它成立需要三个条件，缺一个就会「Pod 看起来是好的，配置却没生效」：
 
-后果：`k3s conf` / CD 重新渲染 ConfigMap 之后，**nginx 仍在跑旧配置**，只有 pod 重启才生效。
-`k3s/host/g41-cert-reload.sh` 里「交由 reloader sidecar 热加载」的说明因此是错的
-（证书续期后 nginx 不会自动重载，仍持有旧证书）。
+1. **ConfigMap 必须原地 apply**：`k3s_nginx_conf_apply` 早先用 `delete + create`，
+   ConfigMap 换了 UID，kubelet 的卷仍指向旧对象，`..data` 永远不变。现在改为
+   `create --dry-run | kubectl apply`。
+2. **watcher 必须能 `kill -HUP` nginx master**：k3s 默认容器里 `CAP_KILL` 即使
+   出现在 `CapEff` 里仍 EPERM，`seccompProfile: Unconfined` 也一样；只有
+   `securityContext.privileged: true` 实测能过（2026-12-10）。这是运行时边界，
+   不是偏好——更窄的方案要从 containerd/CRI 侧查。
+3. **`nginx -t` 通过才 reload**：配置坏了就保留旧配置继续服务，日志里打
+   `config invalid, NOT reloading`。
+
+实测：patch `nginx-conf-locations` 里的一个 location 后 **25 秒** curl 反映新内容，
+pod 没重启。`k3s/host/g41-cert-reload.sh` 里「交由 sidecar 热加载」的旧说法已删——
+证书续期后 watcher 同样会检测到 `/certs/..data` 变化并 reload。
 
 ## 压缩（gzip）
 
