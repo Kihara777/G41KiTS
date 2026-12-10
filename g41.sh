@@ -247,11 +247,27 @@ kits_validate() {
     # 而那时 Pod 已经起不来——在这里挡掉。没有 kubectl 时静默跳过（本地无集群）。
     if [ -d "$d/k3s" ] && command -v kubectl >/dev/null 2>&1; then
       local wf
+      # hostPath 追溯：必须指向 local 的 to（/opt/g41/<persist>/<to>），
+      # 或 types.json 里非 content 类型的 target（webroot/blc_template 等 core 固定路径）。
+      local pd allowed
+      pd=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "$d/info.json" 2>/dev/null)
+      allowed="$(jq -r --arg pd "$pd" '.local[]? | select(.to) | "/opt/g41/\($pd)/\(.to)"' "$d/info.json" 2>/dev/null) $(jq -r '.types[]? | select(.content != true) | .target // empty' kits/types.json 2>/dev/null)"
       for wf in "${d%/}"/k3s/*.yaml "${d%/}"/k3s/*.yml; do
         [ -f "$wf" ] || continue
         if ! kubectl apply --dry-run=client --validate=false -f "$wf" >/dev/null 2>&1; then
           echo "✘ $m: $wf 不能通过 kubectl 客户端解析"; rc=1
+          continue
         fi
+        local hp p a ok
+        hp=$(kubectl create --dry-run=client -o json -f "$wf" 2>/dev/null | jq -r '.. | .hostPath?.path? // empty' 2>/dev/null)
+        for p in $hp; do
+          ok=""
+          for a in $allowed; do
+            [ "$p" = "$a" ] && ok=1
+            case "$p" in "$a"/*) ok=1;; esac
+          done
+          [ -n "$ok" ] || { echo "✘ $m: hostPath $p 追溯不到 local 的 to 或类型 target"; rc=1; }
+        done
       done
     fi
     if jq -e '.site' "$d/info.json" >/dev/null 2>&1; then
