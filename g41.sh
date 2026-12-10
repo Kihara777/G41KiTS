@@ -236,8 +236,14 @@ kits_validate() {
       done
     fi
     if jq -e '.site' "$d/info.json" >/dev/null 2>&1; then
-      jq -e '.site.layout | type == "array" and length > 0' "$d/info.json" >/dev/null 2>&1 \
-        || { echo "✘ $m: site 存在但 layout 不是非空数组"; rc=1; }
+      # 有 site/ 目录时，片段由文件名推断（不需要 layout）；
+      # 没有目录时才要求 layout 声明。
+      if [ -d "$d/site" ]; then
+        ls "$d"/site/*.conf >/dev/null 2>&1 || { echo "✘ $m: site/ 下没有 .conf"; rc=1; }
+      else
+        jq -e '.site.layout | type == "array" and length > 0' "$d/info.json" >/dev/null 2>&1 \
+          || { echo "✘ $m: site 存在但既没有 site/ 目录，layout 也不是非空数组"; rc=1; }
+      fi
     fi
   done
   [ "$rc" -eq 0 ] && echo "validate 通过" || echo "validate 有失败"

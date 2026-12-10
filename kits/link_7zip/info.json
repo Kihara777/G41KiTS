@@ -5,5 +5,8 @@
     "tile_links"
   ],
   "compose": "none",
-  "kind": "content"
+  "kind": "content",
+  "content": [
+    "link"
+  ]
 }

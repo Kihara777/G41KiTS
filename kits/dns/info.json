@@ -18,5 +18,9 @@
     }
   ],
   "persist": ".ns",
-  "kind": "both"
+  "kind": "both",
+  "content": [
+    "tile",
+    "i18n"
+  ]
 }

@@ -6,5 +6,9 @@
     "nginx"
   ],
   "compose": "none",
-  "kind": "site-only"
+  "kind": "site-only",
+  "content": [
+    "tile",
+    "i18n"
+  ]
 }
