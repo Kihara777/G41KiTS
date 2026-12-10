@@ -1833,7 +1833,8 @@ kits_install() {
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
   kubectl apply -f dist/g41-content.yaml 2>&1 | tail -1
   kubectl apply -f dist/g41-api-src.yaml 2>&1 | tail -1
-  kubectl apply -f "$bundle" 2>&1
+  # v2：workload 与 site 由 reconciler 统一写；install 不再自己 apply bundle。
+  kits_reconcile || { echo "ERROR: reconcile 失败（bundle 仍在 $bundle）"; return 1; }
   echo
   echo "装完。核对：./g41.sh kits status $m --cluster"
 }
