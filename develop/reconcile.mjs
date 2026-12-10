@@ -254,6 +254,12 @@ function applyAll(report, dir) {
 function main() {
   const argv = process.argv.slice(2);
   const disabled = new Set();
+  // 标记目录：kits disable 写 state/disabled/<m>，enable 删它。
+  // 命令行 --disable 仍保留（临时/一次性用）。
+  const disabledDir = join(ROOT, "state", "disabled");
+  if (existsSync(disabledDir)) {
+    for (const f of readdirSync(disabledDir)) disabled.add(f.replace(/\.disabled$/, ""));
+  }
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--disable" && argv[i + 1]) { disabled.add(argv[i + 1]); i += 1; }
   }

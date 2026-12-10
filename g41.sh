@@ -1960,12 +1960,31 @@ kits_images() {
 #   2. 重生成内容种子并**排除**该模块 —— 配合 server.js 的过期键清理，
 #      重载后 Redis 里那份也会掉
 #   3. **仓库里该模块还在**：下一次 CD 会把它装回来。真要移除，得先删模块目录。
-kits_uninstall() {
-  local m="" dry="" force=""
+# v2：卸载 = 禁用（2026-12-10 裁决）。不删对象、不清持久化。
+#
+# 禁用靠标记目录 state/disabled/<m>：reconciler 读它，把 site 与 workload 撤回、
+# phase 写 Disabled。enable 删标记再 reconcile 一次。**没有「彻底清除」**——
+# persist 目录与 .local 原样留着；删除仓库文件是另一件事（git rm + 提交）。
+kits_reconcile() {
+  [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— reconcile 只实现 k3s 路径（没能验到）"; return 2; }
+  command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
+  if ! k3s ctr images ls 2>/dev/null | grep -q 'g41k3s/reconciler:local'; then
+    echo "ERROR: g41k3s/reconciler:local 不在本机 containerd（没能验到）"
+    echo "       构建：nerdctl --address /run/k3s/containerd/containerd.sock -n k8s.io build -f k3s/reconciler/Dockerfile -t g41k3s/reconciler:local ."
+    return 2
+  fi
+  kubectl delete job kits-reconciler -n g41 --ignore-not-found >/dev/null 2>&1
+  kubectl apply -f k3s/reconciler/job.yaml >/dev/null 2>&1 || { echo "ERROR: Job apply 失败"; return 1; }
+  echo "reconcile 中…"
+  kubectl wait --for=condition=complete job/kits-reconciler -n g41 --timeout=120s 2>&1 | tail -1
+  kubectl logs -n g41 job/kits-reconciler --tail=5 2>&1 | tail -5
+}
+
+kits_disable() {
+  local m="" dry=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) dry="1";;
-      --force) force="1";;
       -*) echo "ERROR: unknown flag $1"; return 1;;
       *) m="$1";;
     esac
@@ -1973,51 +1992,35 @@ kits_uninstall() {
   done
   [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
   [ -f "kits/$m/info.json" ] || { echo "ERROR: 模块 '$m' 不存在"; return 1; }
-  [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— uninstall 只实现 k3s 路径（没能验到）"; return 2; }
+  if [ -n "$dry" ]; then echo "将标记禁用：$m（--dry-run，未写标记）"; return 0; fi
+  mkdir -p state/disabled
+  : > "state/disabled/$m"
+  echo "已标记禁用：$m"
+  echo "  site 与 workload 会在 reconcile 时撤回；persist 与 .local 原样保留。"
+  kits_reconcile
+}
 
-  # 反向依赖检查（2026-11-12）：删掉一个别人依赖的模块，坏的不是这台机器，
-  # 是依赖它的那些服务——而它们的 Pod 会继续 Running，直到下一次启动/重连才发现。
-  local rd="" d
-  for d in kits/*/; do
-    local other; other=$(basename "$d")
-    [ "$other" = "$m" ] && continue
-    [ -f "$d/info.json" ] || continue
-    jq -r '.depends[]?' "$d/info.json" 2>/dev/null | grep -qx "$m" && rd="$rd $other"
+kits_enable() {
+  local m="" dry=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry="1";;
+      -*) echo "ERROR: unknown flag $1"; return 1;;
+      *) m="$1";;
+    esac
+    shift
   done
-  if [ -n "$rd" ] && [ -z "$force" ]; then
-    echo "ERROR: 这些模块依赖 '$m':$rd"
-    echo "       删掉它会破坏它们，而它们的 Pod 现在仍然显示 Running。"
-    echo "       确认要删请加 --force。"
-    return 1
-  fi
-  [ -n "$rd" ] && echo "⚠ 强制卸载：$rd 依赖此模块，它们会受影响"
+  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
+  [ -f "state/disabled/$m" ] || { echo "ERROR: $m 未被禁用"; return 1; }
+  if [ -n "$dry" ]; then echo "将移除禁用标记：$m（--dry-run，未删除）"; return 0; fi
+  rm -f "state/disabled/$m"
+  echo "已移除禁用标记：$m"
+  kits_reconcile
+}
 
-  local ver; ver=$(kit_version "$m")
-  if ! kits_export "$m" >/dev/null 2>&1; then
-    echo "ERROR: 导出包失败，未做任何删除"; return 1
-  fi
-  local bundle="dist/$m-$ver.yaml"
-  [ -f "$bundle" ] || { echo "ERROR: 找不到 $bundle"; return 1; }
-
-  echo "将要删除的对象（$bundle）："
-  grep -E '^kind:|^  name:' "$bundle" | paste - - 2>/dev/null | sed 's/^/  /' || true
-
-  if [ -n "$dry" ]; then
-    echo
-    echo "未执行：这是 --dry-run。真正执行会 kubectl delete 上面这些对象。"
-    return 0
-  fi
-
-  command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
-  kubectl delete -f "$bundle" --ignore-not-found 2>&1 | tail -4
-  echo
-  echo "=== 重生成内容种子（排除 $m）==="
-  kits_content --exclude "$m" || return 1
-  kubectl apply -f dist/g41-content.yaml 2>&1 | tail -1
-  echo
-  echo "⚠ 仓库里 $m 仍在：下一次 CD 的 k3s apply --all 会把它装回来。"
-  echo "  真要移除：删掉 kits/$m/ 并提交。"
-  echo "  要让 Redis 立刻掉键：DEL data:loaded 并重启 redis Pod（装载时会清理过期键）。"
+kits_uninstall() {
+  # v2：卸载就是禁用。保留旧参数（--dry-run/--force）以不破坏现有调用。
+  kits_disable "$@"
 }
 
 # 生产体检（2026-11-11）。
@@ -2745,6 +2748,9 @@ main() {
         status) shift 2; kits_status "$@";;
         install) shift 2; kits_install "$@";;
         images) shift 2; kits_images "$@";;
+        disable) shift 2; kits_disable "$@";;
+        enable) shift 2; kits_enable "$@";;
+        reconcile) shift 2; kits_reconcile "$@";;
         uninstall) shift 2; kits_uninstall "$@";;
         health) shift 2; kits_health "$@";;
         backup) shift 2; kits_backup "$@";;
