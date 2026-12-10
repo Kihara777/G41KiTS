@@ -234,6 +234,11 @@ kits_validate() {
         echo "✘ $m: MissingLocal——声明了 .local/$name，但文件不存在"; rc=1
       fi
     done < <(jq -r '.local[]? | (.file // .dir // empty)' "$d/info.json" 2>/dev/null)
+    # requires 只表达 reconcile 顺序，但指向一个不存在的模块就是坏声明。
+    while IFS= read -r req; do
+      [ -n "$req" ] || continue
+      [ -d "kits/$req" ] || { echo "✘ $m: requires '$req' 不存在"; rc=1; }
+    done < <(jq -r '.requires[]?' "$d/info.json" 2>/dev/null)
     kind=$(jq -r '.kind // ""' "$d/info.json" 2>/dev/null)
     case "$kind" in
       service|both) [ -d "$d/k3s" ] || { echo "✘ $m: kind=$kind 但没有 k3s/ 目录"; rc=1; } ;;

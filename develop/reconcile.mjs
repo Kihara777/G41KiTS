@@ -175,9 +175,29 @@ function configMapYaml(name, entries) {
   return lines.join("\n") + "\n";
 }
 
+/** 按 requires 拓扑排序：被依赖的模块先 apply。环跳过（validate 会报）。 */
+function orderByRequires(report) {
+  const byName = new Map(report.map((m) => [m.name, m]));
+  const out = [];
+  const seen = new Set();
+  const visit = (m, stack) => {
+    if (seen.has(m.name) || stack.has(m.name)) return;
+    stack.add(m.name);
+    for (const dep of Array.isArray(m.requires) ? m.requires : []) {
+      const d = byName.get(dep);
+      if (d) visit(d, stack);
+    }
+    stack.delete(m.name);
+    seen.add(m.name);
+    out.push(m);
+  };
+  for (const m of report) visit(m, new Set());
+  return out;
+}
+
 function renderWorkload(report) {
   const out = [];
-  for (const mod of report) {
+  for (const mod of orderByRequires(report)) {
     if (mod.disabled) continue;
     if ((mod.workload?.files ?? []).length === 0) continue;
     out.push({ name: mod.name, yaml: mod.workload.files.map((f) => readFileSync(join(KITS, mod.name, "k3s", f), "utf8")).join("---\n") });
