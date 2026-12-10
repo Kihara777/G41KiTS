@@ -1968,7 +1968,8 @@ kits_images() {
 kits_reconcile() {
   [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— reconcile 只实现 k3s 路径（没能验到）"; return 2; }
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
-  if ! k3s ctr images ls 2>/dev/null | grep -q 'g41k3s/reconciler:local'; then
+  # grep -c 读完输入：pipefail 下 grep -q 提前退出会让管道带 SIGPIPE(141)。
+  if ! k3s ctr images ls 2>/dev/null | grep -c 'g41k3s/reconciler:local' >/dev/null; then
     echo "ERROR: g41k3s/reconciler:local 不在本机 containerd（没能验到）"
     echo "       构建：nerdctl --address /run/k3s/containerd/containerd.sock -n k8s.io build -f k3s/reconciler/Dockerfile -t g41k3s/reconciler:local ."
     return 2
