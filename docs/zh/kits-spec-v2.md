@@ -34,13 +34,13 @@ core 与 module 的接触面只有两处：
 
 ## 三、模块接口
 
-`kits/<m>/info.json`（v2 字段，旧的 `provides` 保留做推断兼容）：
+`kits/<m>/info.json`（v2 字段；`provides` 已删除，类型表在 `kits/types.json`）：
 
 ```json
 {
   "name": "blc",
   "version": "1.2.3",
-  "kind": "content | service | both",
+  "kind": "content | service | both | site-only | inject",
   "content": ["tile", "app", "link", "i18n", "data"],
   "site": { "layout": ["locations"] },
   "k3s": { "pod": "download", "containers": ["aria2"], "services": ["aria2"] },
@@ -53,7 +53,7 @@ core 与 module 的接触面只有两处：
 - `kind` 显式声明；`content` / `site` / `k3s` 三块按需出现。
 - **多容器 pod**：同组模块共用 `k3s.pod`；组内一个模块提供 Deployment（含全部容器），其余模块只声明自己的 `containers` 与 `services`。reconcile 按组聚合，校验容器名/端口/volume 冲突。
 - **`.local`**：部署者私有输入，不入库、不进 ConfigMap、不进镜像。`target` 是 persist 目录内的相对路径。
-- `depends` 退役；`requires` 只表达 reconcile 顺序，不表达安装依赖。
+- `depends` **仍用于 install 顺序**（`kits install` 会先装依赖）；`requires` **尚未实现**，不要写。
 
 ---
 
@@ -79,7 +79,7 @@ core 与 module 的接触面只有两处：
 ```
 g41.sh init k3s
   ├─ 系统层：k3s 安装、tmpfs-kine、主机调优
-  └─ k3s 层：core/apply.sh（certs → redis → home → dns → nginx）
+  └─ k3s 层：k3s/base + kits/<core> 的 k3s 清单（由 `k3s stage` apply）
        ↓
      core ready（六条判据）
        ↓
@@ -116,14 +116,15 @@ site 与 workload。`kits uninstall` 是 `kits disable` 的别名，不删对象
 ### .local 是阻塞判据
 
 `local` 声明的文件缺失、不可读或为空 → 模块状态 `MissingLocal`，**不 apply workload**，报出「模块 / 文件 / 目标」。
-`kits validate` 机械检查：Deployment 里每个 `hostPath` 引用的文件，必须能追溯到 `local` 声明或 core 固定文件。
+`kits validate` 用 `kubectl apply --dry-run=client` 解析 `k3s/*.yaml`（语法/schema 错挡在 apply 之前）；
+**`hostPath` 追溯到 `local` 声明的检查尚未实现**。
 
 ---
 
 ## 六、状态账本（CRD `Module`）
 
 ```yaml
-apiVersion: g41.kits/v1alpha1
+apiVersion: kits.g41.moe/v1alpha1
 kind: Module
 metadata: { name: ajar, namespace: g41 }
 spec:
@@ -141,27 +142,26 @@ status:
   workloadRefs: [...]
 ```
 
-- `kits status` 只读 CR 与集群对象；不读 `G41_KITS`。
-- `G41_KITS` 在迁移完成后删除。
-- CRD 的 `status` 由 reconciler 写；`spec` 由 `kits install` 写——两个写者，互不越界。
+- `kits status` 的主表读 `kits/*/info.json`（目录事实），`--cluster` 段读 CR 与 Deployment；
+  **不读 `G41_KITS`**。
+- `G41_KITS` 是 **compose 路径**的记账（`kits add` 已退役），v2 不依赖它；
+  compose 后端彻底退役时一并删除。
+- CRD 的 `spec` 与 `status` **都由 reconciler 写**——它是「目录 → 集群」的唯一写者；
+  `kits install/disable/enable` 只写 `state/disabled/<m>` 并触发一次 reconcile Job。
 
 ---
 
 ## 七、core 包
 
-```
-core/
-├── VERSION
-├── apply.sh            # 幂等；按依赖顺序 apply + 等 ready
-├── certs/              # cert-manager + ClusterIssuer + Certificate(g41-tls)
-├── redis/              # Deployment + Service + 基础配置 + API
-├── home/               # Deployment + Service + 最小内容（基础 i18n / data.home.*）
-├── dns/                # Deployment + Service
-└── nginx/              # Deployment + Service + nginx.conf + conf.d 四段骨架
-```
+**实际形态**：没有独立的 `core/` 目录。core 由两部分组成：
 
-默认选择（可改）：**纯 YAML + `apply.sh`**，不引入 kustomize/Helm——依赖顺序与 ready 等待本来就要脚本。
-`home/` 带最小内容，让空 core 也能开主页；磁贴/应用/链接全部由模块追加。
+- `k3s/base/`：cert-manager、reloader、Namespace 等集群级资源；
+- `kits/<core>/k3s/`：nginx、home、redis、dns 的 Deployment/Service，由 `k3s stage`
+  与模块清单一起 apply。
+
+core 的边界：`init k3s` 保证它们就绪；它们**没有 `kind`**（reconciler 不写 Module CR），
+`kits disable` 碰不到。`home` 带最小内容（基础 i18n / data.home.*），空 core 也能开主页；
+磁贴/应用/链接全部由模块追加。
 
 ---
 
@@ -182,23 +182,23 @@ core/
 
 ---
 
-## 九、迁移：`k3s` → `k3s`（代码标识符一起改）
+## 九、迁移：`k8s` → `k3s`（已完成）
 
-| 旧 | 新 | 注意 |
+| 旧 | 新 | 结果 |
 |---|---|---|
-| `kits/*/k3s/` | `kits/*/k3s/` | 33 个模块目录 + `g41.sh` 引用 + CI + 文档 |
-| `k3s.pod` | `k3s.pod` | `kit_k3s_pod()` 改名 |
-| `G41_BACKEND=k3s` | `G41_BACKEND=k3s` | 兼容期读旧值并警告，apply 后写新值 |
-| `docs/*/k3s-migration.md` | `k3s-migration.md` | 保留旧文件为跳转页 |
-| 叙述里的「k3s 集群」 | 「k3s 集群」 | `kubectl` 不动——它是 Kubernetes 的 CLI，不是关键词混用 |
+| `kits/*/k8s/` | `kits/*/k3s/` | 已改 |
+| `k8s.pod` | `k3s.pod` | 已改 |
+| `G41_BACKEND=k8s` | `G41_BACKEND=k3s` | 已改（不再读旧值） |
+| `docs/*/k8s-migration.md` | `k3s-migration.md` | 已改 |
+| 镜像前缀 `g41k8s/` | `g41k3s/` | 已改 |
 
-迁移顺序：先加兼容（两个值都认）→ 机械重命名 → 跑一遍 `kits validate` → 删旧名。
-现有 9 个 Deployment 不动；新 reconciler 并行接管模块层，确认三个验收场景后再切换。
+`kubectl` 不动——它是 Kubernetes 的 CLI，不是关键词混用。
+API group 的 `*.k8s.io` 字面量保留（那是上游的）。
 
 ---
 
 ## 十、未定项（不阻塞实现，先按默认）
 
 1. **site 归一化**：保持四个 ConfigMap（默认），还是一个 `nginx-conf`？四个的 reload 粒度更细。
-2. **core 打包**：YAML + `apply.sh`（默认）。
+2. **core 打包**：`k3s/base` + `kits/<core>/k3s`（实际采用的形态，见第七节）。
 3. **reconciler 形态**：Deployment（常驻）还是 Job（手动/定时）？第一个验收用 Job，稳定后再常驻。

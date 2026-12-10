@@ -48,7 +48,7 @@ ServiceAccount `kits-reconciler`（`g41`），RoleBinding 限定 `g41`：
 
 | 资源 | 动词 | 用途 |
 |---|---|---|
-| `modules.kits.g41.moe` | get/list/watch | 读 spec |
+| `modules.kits.g41.moe` | get/list/watch/create/update/patch/delete | 读 spec、写 spec 与 status、prune 孤儿 |
 | `modules.kits.g41.moe/status` | update/patch | 写 status |
 | `configmaps` | get/list/create/update/patch/delete | content / site / api-src |
 | `deployments` | get/list/create/update/patch/delete | workload |
@@ -65,7 +65,7 @@ reconciler 的 Pod（第一个验收用 Job）挂两个 hostPath：
 
 | 宿主机 | 容器 | 权限 |
 |---|---|---|
-| `/opt/g41/kits` | `/kits` | 只读 |
+| `/opt/g41` | `/opt/g41` | 读写（仓库副本、persist、`.local` 铺设）；`kits/` 是它的子目录 |
 | `/opt/g41` | `/opt/g41` | 读写（persist、`.local` 铺设） |
 
 **输入是谁同步的**：`/opt/g41/kits` 是部署机上的仓库副本，由 `deploy-local.sh` / rsync 推送——
@@ -78,7 +78,7 @@ reconciler **不从 git 拉**。VPS 上的 `/root/G41KiTS` 不是 git 仓（HAND
 |---|---|---|
 | `g41-content` | reconciler | redis loader |
 | `nginx-conf-{zones,upstreams,servers,locations}` | reconciler | nginx |
-| `g41-api-src` | reconciler | redis Pod |
+| `g41-api-src` | `g41.sh kits api-src`（**reconciler 不写它**） | redis Pod |
 | Deployment / Service | reconciler | 集群 |
 | `Module.status` | reconciler | `kits status`、`kubectl get modules` |
 
