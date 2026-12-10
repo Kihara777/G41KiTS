@@ -92,6 +92,26 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml   # 建议写入 /root/.bashrc
 kubectl get nodes                              # Ready 后继续
 ```
 
+## 1.5 同步私有内容（.local）
+
+`.local/` 被 `.gitignore` 排除，clone 出来的仓库里没有它们；而 aria2 / blc / bt / dns / hako
+这些模块在 k3s 下**缺 `.local` 就是 MissingLocal**——reconciler 不会 apply 它们的 workload，
+Pod 会一直不在。
+
+在**你的开发机**上（不是 VPS）跑：
+
+```bash
+./deploy-local.sh --yes          # 非交互；默认 G41 → /root/G41KiTS
+```
+
+验收夹具 `kits/test_both/.local/hello.txt` 也不在版本库里，clone 后先重建：
+
+```bash
+bash develop/setup-fixtures.sh
+```
+
+验收判据：部署机上 `./g41.sh kits validate test_both` 退出 0。
+
 ## 2. 切换后端并引导
 
 ```bash
