@@ -2029,8 +2029,15 @@ kits_disable() {
   if [ -n "$dry" ]; then echo "将标记禁用：$m（--dry-run，未写标记）"; return 0; fi
   mkdir -p state/disabled
   : > "state/disabled/$m"
+  # persist：禁用不是清除。把它备份到 kits/<m>/.persist/（被 .gitignore 的 .*/ 忽略）。
+  local pdir
+  pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json" 2>/dev/null)
+  if [ -n "$pdir" ] && [ -d "$pdir" ]; then
+    mkdir -p "kits/$m/.persist"
+    cp -a "$pdir/." "kits/$m/.persist/" 2>/dev/null && echo "persist 已备份：$pdir → kits/$m/.persist/"
+  fi
   echo "已标记禁用：$m"
-  echo "  site 与 workload 会在 reconcile 时撤回；persist 与 .local 原样保留。"
+  echo "  site 与 workload 会在 reconcile 时撤回；persist 已备份、.local 原样保留。"
   kits_reconcile
 }
 
@@ -2048,6 +2055,13 @@ kits_enable() {
   [ -f "state/disabled/$m" ] || { echo "ERROR: $m 未被禁用"; return 1; }
   if [ -n "$dry" ]; then echo "将移除禁用标记：$m（--dry-run，未删除）"; return 0; fi
   rm -f "state/disabled/$m"
+  # persist：从 kits/<m>/.persist/ 恢复到 persist.dir（disable 时备份的那份）。
+  local pdir
+  pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json" 2>/dev/null)
+  if [ -n "$pdir" ] && [ -d "kits/$m/.persist" ]; then
+    mkdir -p "$pdir"
+    cp -a "kits/$m/.persist/." "$pdir/" 2>/dev/null && echo "persist 已恢复：kits/$m/.persist/ → $pdir"
+  fi
   echo "已移除禁用标记：$m"
   kits_reconcile
 }
