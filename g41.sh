@@ -480,6 +480,8 @@ k3s_apply_base() {
     return 1
   fi
 
+  # 从零初始化时 namespace g41 还不存在：Secret/Deployment 都会 apply 失败。
+  kubectl create namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null 2>&1 || true
   # secret: whole .env as g41-env (declarative, idempotent, self-updating)
   #   - namespace g41: workloads (redis/api/nginx/hy2/…)
   #   - namespace cert-manager: ClusterIssuer 的 apiKeySecretRef 要求 Secret

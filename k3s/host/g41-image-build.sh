@@ -59,6 +59,7 @@ else
 fi
 
 [ -n "${mods# }" ] || { log "没有找到 compose=file 模块，无事可做"; exit 0; }
+failed=""
 
 # reconciler 不在 kits/ 下：Dockerfile 在 k3s/reconciler/，上下文是仓库根。
 # 它也是 g41k3s/ 镜像，kits install 的 4/4 依赖它；漏掉它会让 install 返回 2。
