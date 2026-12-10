@@ -90,29 +90,28 @@ g41.sh init k3s
 - **失败指名**：任何一条 ready 判据不过，返回非零并说清是哪一条。
 - core ready 判据：cert-manager 1/1 + `g41-tls` 有 `tls.crt`/`tls.key`；redis 1/1 + `ping=PONG`；home 1/1 + `/` 200；dns 1/1；nginx 1/1 + `/` 200；hy2 1/1。
 
-### install / disable / enable / upgrade
+### install / disable / enable
 
 ```
-kits install <m>     → 写 Module CR（phase=Enabled）→ reconciler
-reconcile 顺序        → 校验 .local → content → site → workload → 等 ready → 写 status
-kits disable <m>     → 撤回安装产物 + persist 备份到 kits/<m>/.persist/ + phase=Disabled
-kits enable <m>      → 从 .persist 恢复 + 重新渲染 + phase=Enabled
-kits upgrade <m>     → 改 CR 的 version；reconciler 滚动
-kits rollback <m>    → 恢复上一版 CR 与镜像 tag
+kits install <m>   → 校验 .local → 构建镜像 → 刷新 content/api-src → 触发 reconcile
+kits reconcile     → Job 跑 develop/reconcile.mjs --apply：
+                     渲染 content/site/workload → apply → 写 Module CR 与 status
+kits disable <m>   → 写 state/disabled/<m> → reconcile；撤回 site 与 workload，phase=Disabled
+kits enable <m>    → 删 state/disabled/<m> → reconcile；恢复 site/workload，phase=Ready
+kits uninstall <m> → kits disable 的别名（v2：卸载即禁用，不删对象）
 ```
 
-**卸载不是删除，是禁用。** 模块目录与 CR 都保留；撤回的是安装时铺出去的东西：
-workload、site 片段、内容键、以及从 `.local` 铺到运行目录的副本。`kits del` 是
-`kits disable` 的别名，不删模块目录。
+**phase 取值**：`Pending` / `Ready` / `MissingLocal` / `Degraded` / `Disabled`（见 CRD）。
+`Ready` 就是「已启用并观测就绪」；**没有单独的 `Enabled`**。
 
-**persist 永不可删。** 禁用只把它备份到 `kits/<m>/.persist/`，启用时恢复到 `persist.dir`
-指定的位置。模块系统**不提供「彻底清除」这个操作**；真要让数据消失，那是部署者的手工动作。
+**卸载不是删除，是禁用。** 模块目录与 CR 都保留；撤回的是 reconciler 渲染出的
+site 与 workload。`kits uninstall` 是 `kits disable` 的别名，不删对象、不清持久化。
 
-因此 `kits/<m>/.persist/` 有三条硬规矩：
+**persist 不做备份/恢复（尚未实现）。** 设计意图是禁用时备份到 `kits/<m>/.persist/`、
+启用时恢复；当前实现**只是原地保留** `persist.dir` 指向的目录。写在这里是为了
+不让文档比实现更超前——真要做备份，是后续的一项独立工作。
 
-- **不改 `.gitignore`**：它和现有持久化目录一样，由既有的 `.*/` 规则处理；不新增排除行；
-- `kits pack` 默认不含它（它严格遵循 `.gitignore`），只有显式 `-S` 才含；
-- `kits disable` 之后**模块目录不能删**——它就是这份数据的保险库。
+`kits upgrade` / `kits rollback` **尚未实现**（旧版本这段的描述已删）。
 
 ### .local 是阻塞判据
 
