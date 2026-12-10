@@ -1497,7 +1497,11 @@ kits_disable() {
   pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json" 2>/dev/null)
   if [ -n "$pdir" ] && [ -d "$pdir" ]; then
     mkdir -p "kits/$m/.persist"
-    cp -a "$pdir/." "kits/$m/.persist/" 2>/dev/null && echo "persist 已备份：$pdir → kits/$m/.persist/"
+    if command -v rsync >/dev/null 2>&1; then
+      rsync -a --delete "$pdir/" "kits/$m/.persist/" 2>/dev/null && echo "persist 已备份（增量）：$pdir → kits/$m/.persist/"
+    else
+      cp -a "$pdir/." "kits/$m/.persist/" 2>/dev/null && echo "persist 已备份（全量，无 rsync）：$pdir → kits/$m/.persist/"
+    fi
   fi
   echo "已标记禁用：$m"
   echo "  site 与 workload 会在 reconcile 时撤回；persist 已备份、.local 原样保留。"
@@ -1527,7 +1531,11 @@ kits_enable() {
   pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json" 2>/dev/null)
   if [ -n "$pdir" ] && [ -d "kits/$m/.persist" ]; then
     mkdir -p "$pdir"
-    cp -a "kits/$m/.persist/." "$pdir/" 2>/dev/null && echo "persist 已恢复：kits/$m/.persist/ → $pdir"
+    if command -v rsync >/dev/null 2>&1; then
+      rsync -a "kits/$m/.persist/" "$pdir/" 2>/dev/null && echo "persist 已恢复（增量）：kits/$m/.persist/ → $pdir"
+    else
+      cp -a "kits/$m/.persist/." "$pdir/" 2>/dev/null && echo "persist 已恢复（全量，无 rsync）：kits/$m/.persist/ → $pdir"
+    fi
   fi
   echo "已移除禁用标记：$m"
   if command -v kubectl >/dev/null 2>&1 && kits_content >/dev/null 2>&1; then
