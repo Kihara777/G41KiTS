@@ -1,4 +1,8 @@
 # tracker Service — 对应 nginx upstream "wt { server tracker:8000; }"
+#
+# 只留 TCP：K8s 的 Service ports 在 client-side apply 里按 `port` 合并，
+# 同 8000 的 TCP+UDP 会被合成一条（udp 覆盖 http）。UDP tracker 要的是
+# 公网 UDP，那是另一个对象（hostPort/LoadBalancer），不与这条混。
 apiVersion: v1
 kind: Service
 metadata:
@@ -12,4 +16,3 @@ spec:
     app: tracker
   ports:
     - { name: http, port: 8000, targetPort: http }
-    - { name: udp, port: 8000, targetPort: udp, protocol: UDP }
