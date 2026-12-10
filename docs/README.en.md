@@ -21,7 +21,7 @@ cp .env.example .env
 > **Corrected 2026-11-12**: this used to say `./g41.sh kits add -y all`. Under the k3s backend
 > `kits add` performs **host content assembly**, but content is now supplied by the `g41-content`
 > ConfigMap (`kits content`) and the api source by `g41-api-src` — **nothing reads the files it lays
-> down**. Use `kits install` to install a module; `kits add` now prints a notice but does not block.
+> down**. Use `kits install` to install a module; `kits add` now returns 2 and points to `kits install`.
 
 **Day-to-day operations** (run on the deploy host):
 
