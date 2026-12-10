@@ -1,0 +1,41 @@
+# tracker (bittorrent-tracker) — HTTP/WS 与 UDP 共用 8000。
+#
+# nginx 的 upstream 是 `wt { server tracker:8000; }`（见 kits/tracker/site/upstream.conf），
+# 所以 Service 名必须是 tracker、端口 8000。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracker
+  namespace: g41
+  labels:
+    app.kubernetes.io/part-of: g41
+    app.kubernetes.io/name: tracker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tracker
+  template:
+    metadata:
+      labels:
+        app: tracker
+    spec:
+      containers:
+        - name: tracker
+          image: g41k3s/tracker:local
+          # 与 Dockerfile 的 CMD 一致：args 覆盖 CMD，ENTRYPOINT 仍是 bittorrent-tracker。
+          args: ["--trust-proxy", "--http", "--udp", "--ws"]
+          ports:
+            - { name: http, containerPort: 8000 }
+            - { name: udp, containerPort: 8000, protocol: UDP }
+          resources:
+            limits: { memory: 256Mi, cpu: "1" }
+            requests: { memory: 32Mi, cpu: 50m }
+          livenessProbe:
+            httpGet: { path: /stats, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: { path: /stats, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 10

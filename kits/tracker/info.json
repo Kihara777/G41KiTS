@@ -11,7 +11,7 @@
     "container": "wt"
   },
   "compose": "file",
-  "kind": "site-only",
+  "kind": "both",
   "content": [
     "tile",
     "i18n"
