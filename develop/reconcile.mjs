@@ -249,6 +249,17 @@ function applyAll(report, dir) {
     kubectl(["patch", "module", crName, "-n", "g41", "--subresource=status", "--type=merge",
       "-p", JSON.stringify({ status: { phase, observedGeneration: 1 } })]);
   }
+
+  // prune：不属于当前 report 的 Module（旧下划线名、已退役模块）删掉。
+  // 没有这一步，「删了仓库文件」与「集群里还留着」在 kubectl 里看起来一样。
+  const wanted = new Set(report.filter((m) => m.kind).map((m) => m.name.replace(/_/g, "-")));
+  let existing = [];
+  try {
+    existing = JSON.parse(kubectl(["get", "modules.kits.g41.moe", "-n", "g41", "-o", "json"])).items.map((i) => i.metadata.name);
+  } catch { existing = []; }
+  for (const name of existing) {
+    if (!wanted.has(name)) kubectl(["delete", "modules.kits.g41.moe", name, "-n", "g41", "--ignore-not-found"]);
+  }
 }
 
 function main() {
