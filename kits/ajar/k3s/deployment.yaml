@@ -48,6 +48,9 @@ spec:
             - { name: host, containerPort: 8545, protocol: UDP }
           volumeMounts:
             - { name: certs, mountPath: /certs, readOnly: true }
+            # QUIC 的 qs_new 会把证书写到 /tmp/http3_<pid>_qcert.pem；
+            # nix 镜像的 rootfs 里没有 /tmp，这就是 [h3:io|errno=2] 的来源。
+            - { name: tmp, mountPath: /tmp }
           readinessProbe:
             httpGet: { path: /ajar-public/boot.html, port: http, scheme: HTTPS }
             initialDelaySeconds: 3
@@ -63,3 +66,5 @@ spec:
         - name: certs
           secret:
             secretName: g41-tls
+        - name: tmp
+          emptyDir: {}
