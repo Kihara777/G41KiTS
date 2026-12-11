@@ -2,6 +2,92 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-11 (true from-scratch: reinstall passes, 8 empty-cluster bugs fixed)
+
+**Summary**: true from-scratch (uninstall and reinstall) passes — 8 bugs that only surface on an empty cluster
+
+- cert-manager was never installed, its namespace lacked g41-env, CRD/RBAC were not applied
+- k3s_apply_base creates namespace g41 first; stage is preceded by applying content/api-src
+- g41-tls dnsNames drop the EXTRA domains (their zones live in another CF account; the certificate stalled)
+- Criterion: 12/12 Deployments, 29 Modules Ready, page 200, hy2 1/1
+
+| Commit | Description |
+|------|------|
+| `bc3b775` | docs: recovery path and risks for true from-scratch |
+| `75fe668` | from-scratch: failed uninitialized, namespace g41 missing |
+| `74a9dec` | from-scratch: apply g41-content/g41-api-src before stage |
+| `127e642` | true from-scratch passes; 8 empty-cluster bugs fixed |
+
+## 2026-12-11 (multilingual docs: en/ja module guide and pcn)
+
+**Summary**: multilingual docs — en/ja module guide and pcn version
+
+- en/ja/kits-module-guide.md, pcn/kits-module-guide.md (no kana)
+- README multilingual kits add description changed to return 2
+
+| Commit | Description |
+|------|------|
+| `4ca6758` | en/ja module guide; README kits add returns 2 |
+| `677a9bc` | pcn module guide |
+
+## 2026-12-10 (module system v2 wrap-up: audit, performance, design promises, compat fixes)
+
+**Summary**: module system v2 wrap-up — audit, performance, design promises, compat fixes
+
+- audit of 36 rows (zero non-conforming), module guide, 16 doc alignments
+- install 100-150s → 24.7s (incremental CR writes); requires/conflict/hostPath implemented
+- compose leftovers removed (G41_KITS=0), persist uses rsync, core-ready checks
+- Criterion: three-module E2E, install <=60s, bad samples for Degraded and hostPath
+
+| Commit | Description |
+|------|------|
+| `9f252c6` | audit: contract vs implementation (36 rows) |
+| `57bf0fa` | module development guide |
+| `3f9cace` | kits content: fix missing data keys |
+| `5759f9c` | disable/enable regenerate content seeds |
+| `9a28d41` | validate: strip double slash in workload paths |
+| `ab01fa5` | install: skip export for content-only modules |
+| `525f2e5` | docs aligned with implementation (16 rows) |
+| `7bb7eb8` | audit table: 15 rows aligned/marked unimplemented |
+| `6943e12` | audit table: 5/11 status fixed |
+| `4995b55` | init: run reconcile after stage |
+| `1c12007` | CD: exclude state/ from rsync |
+| `a1fe857` | reconciler: write only changed Module CRs |
+| `b1d31c0` | requires: topological order + validate check |
+| `2aa6212` | container conflict (Degraded) + hostPath tracing |
+| `ca0f041` | hostPath: fix pd=null |
+| `11983a3` | upgrade pinning: --no-apply + CD reconcile |
+| `ac1817a` | compose leftovers removed, G41_KITS=0 |
+| `a33d966` | persist uses rsync incremental |
+| `5df8996` | test_both version back to 0.1.0 |
+| `9429011` | init core-ready six checks |
+| `2819ebc` | kits core-ready dispatcher |
+| `4bb7634` | tracker UDP dropped; nginx privileged conclusion |
+| `8fc2484` | ajar v0.1.8 adds /etc/ssl/cert.pem |
+
+## 2026-12-10 (compose-era wrap-up: retirements and interface fixes)
+
+**Summary**: compose-era wrap-up — retirements and interface fixes
+
+- tracker Service keeps TCP 8000 only (same-port TCP+UDP merges)
+- kits add retired (returns 2 under v2); CI adds check-types/validate/health
+- upgrade/rollback write info.json + rebuild image + reconcile; fix shift 2 and duplicate definitions
+- deploy-local .env merges missing keys only; nginx doc uses same-container watcher
+- Criterion: upgrade/rollback run through on the deployment machine
+
+| Commit | Description |
+|------|------|
+| `66e057e` | tracker Service keeps TCP 8000 only |
+| `02d922c` | CI: check-types/validate/health |
+| `f194d5e` | kits add retired |
+| `5af246f` | ajar v0.1.7 removes strace |
+| `cf499ca` | nginx doc: same-container watcher |
+| `97cd5c6` | deploy-local: merge missing .env keys only |
+| `44552c1` | upgrade/rollback: info.json + reconcile |
+| `1fd19b2` | remove old kits_rollback and duplicate dispatch |
+| `ae31766` | upgrade: continue after shift 2 |
+| `0307217` | persist backup to .persist/ and restore |
+
 ## 2026-11-12 (short links: broken since the migration, now fixed and covered)
 
 Chasing why `/vscode` returned 404 turned up three things:
