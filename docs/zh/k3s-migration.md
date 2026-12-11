@@ -192,6 +192,33 @@ docker compose down                 # 清理 compose 网络/容器（数据目�
 **已知风险**：DNS01 签发的传播时间决定 hy2 恢复的时长；期间页面与 hy2 一起断。
 `.env` 缺 `CF_Key`/`CF_Email` 时证书签不出来——重装前先确认这两键在。
 
+## 6.2 空集群清单：8 个只在从零时暴露的问题
+
+真从零（卸载重装）跑通后复盘，以下 8 个问题在「集群已有 namespace / 已有 CRD / 已有
+Secret」时都不会出现，只有空集群才现形。下次从零前对照这份清单：
+
+1. **cert-manager 未安装**（`127e642`）——仓库里没有安装步骤，`k3s_apply_base` 只在它
+   已运行时才签证书。判据：`kubectl get pods -n cert-manager` 有 Running。
+2. **cert-manager namespace 缺 `g41-env`**（`127e642`）——首次创建发生在安装之前，
+   namespace 不存在被跳过；ClusterIssuer 的 `CF_Key` 读不到。
+   判据：challenge 报 `secrets "g41-env" not found`。
+3. **Module CRD 未 apply**（`127e642`）——`k3s apply` 不含 `k3s/crd`；
+   判据：reconciler 报 `no matches for kind "Module"`。
+4. **reconciler 的 RBAC 未 apply**（`127e642`）——不含 `k3s/rbac`；
+   判据：Job 报 `serviceaccount "kits-reconciler" not found`。
+5. **`g41-content`/`g41-api-src` 未生成**（`74a9dec`）——init 原先只在 CD 里做；
+   判据：redis 的 `server-js` 卷卡在 ContainerCreating，events 报 `configmap "g41-api-src" not found`。
+6. **`g41-tls` 的 dnsNames 含 `G41_EXTRA_DOMAINS`**（`127e642`）——这些域名的 zone 不在
+   同一个 Cloudflare 账号（账号只有 `g41.moe`），DNS01 找不到 zone，整张 Certificate
+   永远 False。判据：challenge 报 `zones//dns_records`。
+7. **namespace `g41` 不存在**（`75fe668`）——`k3s_apply_base` 建 Secret 前没有它；
+   判据：`error when creating "STDIN": namespaces "g41" not found`。
+8. **buildkitd 的 content store 与重建后的 containerd 对不上**（`127e642`）——构建报
+   `failed to get reader: content digest ... not found`；清 `/var/lib/buildkit` 后重建。
+
+**完成判据**：12 个 Deployment 1/1（`dsh-relay` 待 `dsh-relay-credentials` Secret）、
+29 个 Module Ready、主页 200、hy2 1/1、`kits core-ready` 全过。
+
 ## 日常操作速查
 
 | 操作 | 命令 |
