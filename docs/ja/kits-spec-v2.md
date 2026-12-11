@@ -51,12 +51,12 @@ g41.sh init k3s
 ## 5. ライフサイクル
 
 ```bash
-./g41.sh kits install <m>      # 検証 → 構築 → 内容 → 出荷 → reconcile
-./g41.sh kits disable <m>      # マーカー state/disabled/<m>；内容再生成；reconcile
-./g41.sh kits enable <m>       # マーカー削除；内容再生成；reconcile
-./g41.sh kits upgrade <m> --to <ver>   # info.json 変更 + 構築 + reconcile
-./g41.sh kits upgrade <m> --to <ver> --no-apply   # ローカル：info.json のみ編集、CD が固定
-./g41.sh kits rollback <m>     # state/versions/<m>.prev
+kits install <m>      # 検証 → 構築 → 内容 → 出荷 → reconcile
+kits disable <m>      # マーカー state/disabled/<m>；内容再生成；reconcile
+kits enable <m>       # マーカー削除；内容再生成；reconcile
+kits upgrade <m> --to <ver>   # info.json 変更 + 構築 + reconcile
+kits upgrade <m> --to <ver> --no-apply   # ローカル：info.json のみ編集、CD が固定
+kits rollback <m>     # state/versions/<m>.prev
 ```
 
 `kits uninstall` は `kits disable` の別名：オブジェクト削除も persist 消去もしない。
