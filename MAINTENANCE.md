@@ -2,6 +2,92 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-11（真从零：卸载重装跑通，修 8 个空集群问题）
+
+**摘要**：真从零（卸载重装）跑通 — 8 个只在空集群现形的问题
+
+- cert-manager 未安装、其 namespace 缺 g41-env、CRD/RBAC 未 apply
+- k3s_apply_base 先建 namespace、stage 前 apply content/api-src
+- g41-tls 的 dnsNames 去掉 EXTRA 域名（zone 不在同一 CF 账号，证书卡死）
+- 判据：12/12 Deployment、29 Module Ready、页面 200、hy2 1/1
+
+| 提交 | 说明 |
+|------|------|
+| `bc3b775` | 文档：真·从零的恢复路径与风险 |
+| `75fe668` | 从零初始化：failed 未初始化、namespace g41 不存在 |
+| `74a9dec` | 从零初始化：stage 前 apply g41-content/g41-api-src |
+| `127e642` | 真从零跑通，修 8 个只在空集群现形的问题 |
+
+## 2026-12-11（文档多语：en/ja 模块指南与 pcn 版）
+
+**摘要**：文档多语 — en/ja 模块指南与 pcn 版
+
+- en/ja/kits-module-guide.md、pcn/kits-module-guide.md（无假名）
+- README 多语的 kits add 描述改成返回 2
+
+| 提交 | 说明 |
+|------|------|
+| `4ca6758` | en/ja 补模块指南；README 多语 kits add 改返回 2 |
+| `677a9bc` | pcn 版模块指南 |
+
+## 2026-12-10（模块系统 v2 收尾：审计、性能、设计承诺与兼容修复）
+
+**摘要**：模块系统 v2 收尾 — 审计、性能、设计承诺与兼容修复
+
+- 审计 36 条（不符合归零）、模块指南、16 条文档对齐
+- install 100-150s → 24.7s（CR 增量写入）；requires/冲突/hostPath 三承诺实现
+- compose 尸体清零（G41_KITS=0）、persist 改 rsync 增量、core-ready 六判据
+- 判据：三模块 E2E、install ≤60s、Degraded 与坏 hostPath 各有坏样本
+
+| 提交 | 说明 |
+|------|------|
+| `9f252c6` | 审计：契约与实现逐条对照（36 条） |
+| `57bf0fa` | 模块开发指南 |
+| `3f9cace` | kits content：修 data 键缺失 |
+| `5759f9c` | disable/enable 重生成内容种子 |
+| `9a28d41` | validate 的 workload 路径去双斜杠 |
+| `ab01fa5` | install：content-only 跳过 export |
+| `525f2e5` | 文档对齐实现（16 条） |
+| `7bb7eb8` | 审计表：15 条改为对齐/未实现 |
+| `6943e12` | 审计表：5/11 状态归位 |
+| `4995b55` | init：stage 之后跑 reconcile |
+| `1c12007` | CD：rsync 排除 state/ |
+| `a1fe857` | reconciler：Module CR 只写变化 |
+| `b1d31c0` | requires：拓扑排序 + validate 检查 |
+| `2aa6212` | 冲突校验（Degraded）+ hostPath 追溯 |
+| `ca0f041` | hostPath：修 pd=null |
+| `11983a3` | upgrade 固化：--no-apply + CD reconcile |
+| `ac1817a` | compose 尸体清理，G41_KITS=0 |
+| `a33d966` | persist 改 rsync 增量 |
+| `5df8996` | test_both 版本回 0.1.0 |
+| `9429011` | init 的 core-ready 六判据 |
+| `2819ebc` | kits core-ready 分发 |
+| `4bb7634` | tracker UDP 不做；nginx privileged 结论 |
+| `8fc2484` | ajar v0.1.8 补 /etc/ssl/cert.pem |
+
+## 2026-12-10（compose 时代收尾：退役与接口修正）
+
+**摘要**：compose 时代收尾 — 退役与接口修正
+
+- tracker Service 只留 TCP 8000（TCP+UDP 同端口会被合并）
+- kits add 退役（v2 返回 2）、CI 加 check-types/validate/health
+- upgrade/rollback 改 info.json + 重建镜像 + reconcile，修 shift 2 与重复定义
+- deploy-local 的 .env 只补缺键；nginx 文档改为同容器 watcher
+- 判据：upgrade/rollback 在部署机跑通
+
+| 提交 | 说明 |
+|------|------|
+| `66e057e` | tracker Service 只留 TCP 8000 |
+| `02d922c` | CI：加 check-types/validate/health |
+| `f194d5e` | kits add 退役 |
+| `5af246f` | ajar v0.1.7 去 strace |
+| `cf499ca` | nginx 文档：同容器 watcher |
+| `97cd5c6` | deploy-local：.env 只补缺键 |
+| `44552c1` | upgrade/rollback 改 info.json + reconcile |
+| `1fd19b2` | 删旧 kits_rollback 与重复分发 |
+| `ae31766` | upgrade：--to 分支补 continue |
+| `0307217` | persist 备份到 .persist/ 并恢复 |
+
 ## 2026-11-12（短链接：迁移后断掉，现已修好并加判据）
 
 查 `/vscode` 为什么 404，挖出三件事：

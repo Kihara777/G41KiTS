@@ -2,6 +2,92 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-11（真の零から：再インストール成功、空クラスタのみで出る 8 件を修正）
+
+**概要**：真の零から（アンインストールと再インストール）成功 — 空クラスタでのみ出る 8 件
+
+- cert-manager 未導入、その namespace に g41-env 欠落、CRD/RBAC 未適用
+- k3s_apply_base が namespace g41 を先に作成、stage 前に content/api-src を適用
+- g41-tls の dnsNames から EXTRA ドメインを除外（zone が別 CF アカウント、証明書が停止）
+- 判定：12/12 Deployment、29 Module Ready、ページ 200、hy2 1/1
+
+| コミット | 説明 |
+|------|------|
+| `bc3b775` | 文書：真の零からの復旧経路とリスク |
+| `75fe668` | 零から：failed 未初期化、namespace g41 不在 |
+| `74a9dec` | 零から：stage 前に g41-content/g41-api-src を適用 |
+| `127e642` | 真の零から成功、空クラスタのみで出る 8 件を修正 |
+
+## 2026-12-11（文書の多言語化：en/ja モジュールガイドと pcn 版）
+
+**概要**：文書の多言語化 — en/ja モジュールガイドと pcn 版
+
+- en/ja/kits-module-guide.md、pcn/kits-module-guide.md（仮名なし）
+- README 多言語の kits add 説明を「終了コード 2」に変更
+
+| コミット | 説明 |
+|------|------|
+| `4ca6758` | en/ja モジュールガイド、README の kits add を終了コード 2 に |
+| `677a9bc` | pcn 版モジュールガイド |
+
+## 2026-12-10（モジュール系統 v2 の締め：監査、性能、設計約束、互換修正）
+
+**概要**：モジュール系統 v2 の締め — 監査、性能、設計約束、互換修正
+
+- 監査 36 行（不適合ゼロ）、モジュールガイド、16 行の文書整合
+- install 100-150s → 24.7s（CR 差分書き込み）；requires/衝突/hostPath を実装
+- compose の残骸を削除（G41_KITS=0）、persist は rsync、core-ready 六判定
+- 判定：三モジュール E2E、install ≤60s、Degraded と不正 hostPath の悪性サンプル
+
+| コミット | 説明 |
+|------|------|
+| `9f252c6` | 監査：契約と実装の逐条対照（36 行） |
+| `57bf0fa` | モジュール開発ガイド |
+| `3f9cace` | kits content：data キー欠落を修正 |
+| `5759f9c` | disable/enable が内容シードを再生成 |
+| `9a28d41` | validate：workload 経路の二重スラッシュを修正 |
+| `ab01fa5` | install：content-only は export を飛ばす |
+| `525f2e5` | 文書を実装に整合（16 行） |
+| `7bb7eb8` | 監査表：15 行を整合/未実装に |
+| `6943e12` | 監査表：5/11 の状態を修正 |
+| `4995b55` | init：stage 後に reconcile |
+| `1c12007` | CD：rsync で state/ を除外 |
+| `a1fe857` | reconciler：変更のあった Module CR のみ書く |
+| `b1d31c0` | requires：トポロジカル順 + validate 検査 |
+| `2aa6212` | コンテナ衝突（Degraded）+ hostPath 追跡 |
+| `ca0f041` | hostPath：pd=null を修正 |
+| `11983a3` | upgrade 固定：--no-apply + CD reconcile |
+| `ac1817a` | compose の残骸削除、G41_KITS=0 |
+| `a33d966` | persist を rsync 差分に |
+| `5df8996` | test_both の版を 0.1.0 に戻す |
+| `9429011` | init の core-ready 六判定 |
+| `2819ebc` | kits core-ready ディスパッチ |
+| `4bb7634` | tracker UDP はやらない；nginx privileged の結論 |
+| `8fc2484` | ajar v0.1.8 に /etc/ssl/cert.pem |
+
+## 2026-12-10（compose 時代の締め：退役とインタフェース修正）
+
+**概要**：compose 時代の締め — 退役とインタフェース修正
+
+- tracker Service は TCP 8000 のみ（同ポートの TCP+UDP は統合される）
+- kits add 退役（v2 で終了コード 2）、CI に check-types/validate/health
+- upgrade/rollback は info.json 変更 + イメージ再構築 + reconcile、shift 2 と重複定義を修正
+- deploy-local の .env は欠けたキーだけ補う；nginx 文書は同コンテナ watcher
+- 判定：upgrade/rollback を配置機で通す
+
+| コミット | 説明 |
+|------|------|
+| `66e057e` | tracker Service は TCP 8000 のみ |
+| `02d922c` | CI：check-types/validate/health |
+| `f194d5e` | kits add 退役 |
+| `5af246f` | ajar v0.1.7 で strace を削除 |
+| `cf499ca` | nginx 文書：同コンテナ watcher |
+| `97cd5c6` | deploy-local：.env は欠けたキーだけ |
+| `44552c1` | upgrade/rollback：info.json + reconcile |
+| `1fd19b2` | 旧 kits_rollback と重複ディスパッチを削除 |
+| `ae31766` | upgrade：shift 2 の後に continue |
+| `0307217` | persist を .persist/ に退避し復元 |
+
 ## 2026-11-12（短縮リンク：移行後から壊れていた。修正と判定の追加）
 
 `/vscode` が 404 になる理由を追ったら三つ判明した：
