@@ -53,12 +53,12 @@ g41.sh init k3s
 ## 5. Lifecycle
 
 ```bash
-./g41.sh kits install <m>      # verify → build → content → export → reconcile
-./g41.sh kits disable <m>      # marker state/disabled/<m>; re-render content; reconcile
-./g41.sh kits enable <m>       # remove marker; re-render content; reconcile
-./g41.sh kits upgrade <m> --to <ver>   # info.json version + build + reconcile
-./g41.sh kits upgrade <m> --to <ver> --no-apply   # local: edit info.json only; CD pins it
-./g41.sh kits rollback <m>     # state/versions/<m>.prev
+kits install <m>      # verify → build → content → export → reconcile
+kits disable <m>      # marker state/disabled/<m>; re-render content; reconcile
+kits enable <m>       # remove marker; re-render content; reconcile
+kits upgrade <m> --to <ver>   # info.json version + build + reconcile
+kits upgrade <m> --to <ver> --no-apply   # local: edit info.json only; CD pins it
+kits rollback <m>     # state/versions/<m>.prev
 ```
 
 `kits uninstall` aliases `kits disable`: no object deletion, no persist wipe.
