@@ -264,7 +264,8 @@ kits_validate() {
     done < <(jq -r '.content[]?' "$d/info.json" 2>/dev/null)
     while IFS= read -r name; do
       [ -n "$name" ] || continue
-      if [ ! -e "$d/.local/$name" ]; then
+      # CI 模式（G41_CI=1）没有 .local（gitignored）；那是预期，不是失败。
+      if [ -z "${G41_CI:-}" ] && [ ! -e "$d/.local/$name" ]; then
         echo "✘ $m: MissingLocal——声明了 .local/$name，但文件不存在"; rc=1
       fi
     done < <(jq -r '.local[]? | (.file // .dir // empty)' "$d/info.json" 2>/dev/null)
@@ -279,7 +280,7 @@ kits_validate() {
     esac
     # workload：k3s/*.yaml 必须能被 kubectl 客户端解析。schema 错要到 apply 才炸，
     # 而那时 Pod 已经起不来——在这里挡掉。没有 kubectl 时静默跳过（本地无集群）。
-    if [ -d "$d/k3s" ] && command -v kubectl >/dev/null 2>&1; then
+    if [ -d "$d/k3s" ] && command -v kubectl >/dev/null 2>&1 && [ -z "${G41_CI:-}" ]; then
       local wf
       # hostPath 追溯：必须指向 local 的 to（/opt/g41/<persist>/<to>），
       # 或 types.json 里非 content 类型的 target（webroot/blc_template 等 core 固定路径）。
