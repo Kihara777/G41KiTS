@@ -1,5 +1,8 @@
 # Module development guide (v2)
 
+**This file is the single source of truth for the module standard** (`docs/zh/kits-module-guide.md`).
+`kits-spec-v2.md` is the system spec, `kits-reconciler-v2.md` the reconciler spec, `kits-contract-audit.md` the audit record.
+
 Write a new module following this. Every rule maps to a check in the implementation.
 
 ## 1. Directory layout
