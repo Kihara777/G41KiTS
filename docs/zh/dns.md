@@ -15,7 +15,7 @@ AdGuard 递归 DNS，支持 DoT/DoH/DoQ
 ## 安装
 
 ```bash
-./g41.sh kits add dns
+./g41.sh kits install dns
 ```
 
 ## 注意

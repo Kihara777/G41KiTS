@@ -15,7 +15,7 @@ BitTorrent 客户端，含 WebUI 与 WebDAV 共享
 ## 安装
 
 ```bash
-./g41.sh kits add bt
+./g41.sh kits install bt
 ```
 
 ## 注意

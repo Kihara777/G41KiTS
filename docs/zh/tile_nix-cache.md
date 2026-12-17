@@ -13,7 +13,7 @@ NixOS 二进制缓存镜像。
 ## 安装
 
 ```bash
-./g41.sh kits add tile_nix-cache
+./g41.sh kits install tile_nix-cache
 ```
 
 ## 注意

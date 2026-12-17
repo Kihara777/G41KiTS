@@ -15,7 +15,7 @@ Nix flake 仓库 — 自定义包、overlay、NixOS 模块
 ## 安装
 
 ```bash
-./g41.sh kits add tile_flake
+./g41.sh kits install tile_flake
 ```
 
 ## 注意

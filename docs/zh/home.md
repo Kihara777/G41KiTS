@@ -22,7 +22,7 @@
 ## 安装
 
 ```bash
-./g41.sh kits add home
+./g41.sh kits install home
 ```
 
 ## 首屏加载（启动环与失败态）

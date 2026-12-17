@@ -16,7 +16,7 @@ raw.githubusercontent.com 反向代理。**首页磁贴已于 2026-10-12 撤下*
 ## 安装
 
 ```bash
-./g41.sh kits add tile_gh-proxy
+./g41.sh kits install tile_gh-proxy
 ```
 
 安装内容只有 nginx 片段（`zones` + `locations` 各一个文件），不含 `tile.json` / `i18n/`。

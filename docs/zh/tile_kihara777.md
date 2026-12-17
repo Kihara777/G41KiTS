@@ -14,7 +14,7 @@ GitHub 个人主页磁贴。
 ## 安装
 
 ```bash
-./g41.sh kits add tile_kihara777
+./g41.sh kits install tile_kihara777
 ```
 
 ## 磁贴内容

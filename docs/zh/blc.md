@@ -15,7 +15,7 @@ Bilibili 直播聊天，含 AI 翻译
 ## 安装
 
 ```bash
-./g41.sh kits add blc
+./g41.sh kits install blc
 ```
 
 ## 提供给依赖模块

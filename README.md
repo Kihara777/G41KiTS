@@ -18,10 +18,10 @@ cp .env.example .env
 ./g41.sh kits install <模块>   # 之后装单个模块
 ```
 
-> **2026-11-12 更正**：这里原来写的是 `./g41.sh kits add -y all`。在 k3s 后端下
+> **2026-11-12 更正**：这里原来写的是 `./g41.sh kits install -y all`。在 k3s 后端下
 > `kits add` 走的是**宿主内容装配**，而内容已改由 `g41-content` ConfigMap 供给
 > （`kits content`）、api 源码由 `g41-api-src` 供给——铺出去的文件**没有消费者**。
-> 装模块请用 `kits install`；`kits add` 现在会打印提示但不阻断。
+> 装模块请用 `kits install`；`kits add` 现在返回 2 并提示用 `kits install`。
 
 **日常运维**（在部署机上跑）：
 

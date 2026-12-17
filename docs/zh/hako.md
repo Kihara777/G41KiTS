@@ -15,7 +15,7 @@ Web 文件管理器，含公开 WebDAV 共享
 ## 安装
 
 ```bash
-./g41.sh kits add hako
+./g41.sh kits install hako
 ```
 
 ## 注意

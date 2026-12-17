@@ -4,7 +4,7 @@
 **モジュールが宣言から本番へどう流れるか、どのパイプラインが運ぶか、各パイプラインの唯一の出所は何か、
 判定がどこにあるか**を一枚で示す。
 
-フィールド単位の詳細は [kits-spec.md](kits-spec.md)、移行の経緯は
+フィールド単位の詳細は [kits-module-guide.md](kits-module-guide.md)、移行の経緯は
 [k3s-migration.md](k3s-migration.md) を参照。
 
 ## 一言で

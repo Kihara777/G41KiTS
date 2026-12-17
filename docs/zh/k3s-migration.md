@@ -120,7 +120,7 @@ cd ~/G41KiTS
 
 # 引导部署：装配内容 + 构建本地镜像(docker build → k3s ctr import)
 # + 应用 base(cert-manager/reloader) + 逐模块 manifest
-./g41.sh kits add -C -y all
+./g41.sh kits install -C -y all
 ```
 
 该步骤会：
@@ -223,7 +223,7 @@ Secret」时都不会出现，只有空集群才现形。下次从零前对照�
 
 | 操作 | 命令 |
 |---|---|
-| 安装模块 | `./g41.sh kits add -y <m>`（装配 + 构建 + apply 一条龙） |
+| 安装模块 | `./g41.sh kits install -y <m>`（装配 + 构建 + apply 一条龙） |
 | 卸载模块 | `./g41.sh kits del -y <m>` |
 | 全量重放 | `./g41.sh k3s apply --all` |
 | 重建本地镜像 | `./g41.sh k3s build` |

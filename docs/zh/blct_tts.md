@@ -25,7 +25,7 @@ blivechat 自定义模板 —— TTS 语音播报 + 默认风格视觉渲染
 ## 安装
 
 ```bash
-./g41.sh kits add blct_tts
+./g41.sh kits install blct_tts
 ```
 
 安装后 `blc_template/` 目录自动部署到 `.lc/custom_public/templates/blct_tts/`。需重启 blc 容器使模板生效。

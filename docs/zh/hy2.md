@@ -15,7 +15,7 @@ Hysteria2 代理，与 nginx 共用 443 端口
 ## 安装
 
 ```bash
-./g41.sh kits add hy2
+./g41.sh kits install hy2
 ```
 
 ## 注意
