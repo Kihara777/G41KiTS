@@ -1,5 +1,8 @@
 # 模块开发指南（v2）
 
+**本文件是模块标准的唯一出处**（`docs/zh/kits-module-guide.md`）；`kits-spec-v2.md` 是系统规格，
+`kits-reconciler-v2.md` 是 reconciler 规格，`kits-contract-audit.md` 是审计记录。
+
 写一个新模块时照这份做。每条都对应实现里的一个判据；没写的字段就是没被实现，
 不要照抄旧文档或凭直觉补。
 
@@ -31,7 +34,7 @@ kits/<m>/
 | `test_*` | 验收夹具 | `test_both` |
 
 **已知例外**：`tile_gh-proxy` 只剩站点片段、不再有磁贴，但目录名不改——改名会一并改掉
-已部署的片段名与 `G41_KITS` 记账。新模块**不要照抄这个形状**：只提供站点片段的模块
+已部署的片段名。新模块**不要照抄这个形状**：只提供站点片段的模块
 用裸名 + `kind: site-only`。
 
 模块名会成为 K8s 对象名的一部分：CR 名把下划线转成连字符（`test_both` → `test-both`）。
