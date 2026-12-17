@@ -1,5 +1,8 @@
 # モジュール開発ガイド（v2）
 
+**本ファイルがモジュール標準の唯一の出処**（`docs/zh/kits-module-guide.md`）。
+`kits-spec-v2.md` は系統仕様、`kits-reconciler-v2.md` は reconciler 仕様、`kits-contract-audit.md` は監査記録。
+
 新しいモジュールを書くときはこれに従う。各項目は実装側のチェックに対応している。
 
 ## 1. ディレクトリ構成
