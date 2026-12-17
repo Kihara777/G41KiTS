@@ -15,7 +15,7 @@ AdGuard 再帰 DNS（DoT/DoH/DoQ 対応）
 ## インストール
 
 ```bash
-./g41.sh kits add dns
+./g41.sh kits install dns
 ```
 
 ## 注意

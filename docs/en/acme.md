@@ -15,7 +15,7 @@ SSL certificate management (acme.sh + ZeroSSL/Cloudflare DNS)
 ## Install
 
 ```bash
-./g41.sh kits add acme
+./g41.sh kits install acme
 ```
 
 ## Notes

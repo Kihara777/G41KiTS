@@ -15,7 +15,7 @@ Bilibili live chat with AI translation
 ## Install
 
 ```bash
-./g41.sh kits add blc
+./g41.sh kits install blc
 ```
 
 ## Provides for dependents

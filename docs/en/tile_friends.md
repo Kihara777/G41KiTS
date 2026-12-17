@@ -16,7 +16,7 @@ Friend-links tile — shows the sites this homepage exchanges mutual links with.
 ## Install
 
 ```bash
-./g41.sh kits add tile_friends
+./g41.sh kits install tile_friends
 ```
 
 ## Tile content

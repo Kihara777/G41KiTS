@@ -15,7 +15,7 @@ AdGuard recursive DNS with DoT/DoH/DoQ
 ## Install
 
 ```bash
-./g41.sh kits add dns
+./g41.sh kits install dns
 ```
 
 ## Notes

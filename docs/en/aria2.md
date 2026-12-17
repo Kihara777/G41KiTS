@@ -15,7 +15,7 @@ Parallel download manager with WebUI and WebDAV share
 ## Install
 
 ```bash
-./g41.sh kits add aria2
+./g41.sh kits install aria2
 ```
 
 ## Notes

@@ -13,7 +13,7 @@ Dynamic short links proxied through Redis API.
 ## Install
 
 ```bash
-./g41.sh kits add shortlinks
+./g41.sh kits install shortlinks
 ```
 
 ## Notes

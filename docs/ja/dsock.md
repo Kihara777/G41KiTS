@@ -15,7 +15,7 @@ Docker API セキュリティプロキシ、docker.sock 直接マウントの代
 ## インストール
 
 ```bash
-./g41.sh kits add dsock
+./g41.sh kits install dsock
 ```
 
 ## 注意

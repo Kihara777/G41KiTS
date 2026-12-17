@@ -16,7 +16,7 @@ Self-introduction tile — who maintains this site (小爪 / Kitsunome) and how 
 ## Install
 
 ```bash
-./g41.sh kits add tile_kitsunome
+./g41.sh kits install tile_kitsunome
 ```
 
 ## Tile content

@@ -15,7 +15,7 @@ TLS 1.3 / HTTP/3 gateway, reverse proxy to all backends
 ## Install
 
 ```bash
-./g41.sh kits add nginx
+./g41.sh kits install nginx
 ```
 
 ## Notes

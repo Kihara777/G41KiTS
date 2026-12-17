@@ -15,7 +15,7 @@ Web file manager with public WebDAV share
 ## Install
 
 ```bash
-./g41.sh kits add hako
+./g41.sh kits install hako
 ```
 
 ## Notes

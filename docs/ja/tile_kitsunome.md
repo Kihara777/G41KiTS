@@ -16,7 +16,7 @@
 ## インストール
 
 ```bash
-./g41.sh kits add tile_kitsunome
+./g41.sh kits install tile_kitsunome
 ```
 
 ## タイルの内容

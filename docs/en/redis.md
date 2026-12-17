@@ -15,7 +15,7 @@ Redis config store + Node.js HTTP API bridge
 ## Install
 
 ```bash
-./g41.sh kits add redis
+./g41.sh kits install redis
 ```
 
 ## Notes

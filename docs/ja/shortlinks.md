@@ -13,7 +13,7 @@ Redis API 経由の動的短縮リンク。
 ## インストール
 
 ```bash
-./g41.sh kits add shortlinks
+./g41.sh kits install shortlinks
 ```
 
 ## 注意

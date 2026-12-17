@@ -15,7 +15,7 @@ Nix flake リポジトリ — カスタムパッケージ、overlay、NixOS モ�
 ## インストール
 
 ```bash
-./g41.sh kits add tile_flake
+./g41.sh kits install tile_flake
 ```
 
 ## 注意

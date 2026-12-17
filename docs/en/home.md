@@ -22,7 +22,7 @@ Site core data — character messages, theme colors, status codes, i18n. Directl
 ## Install
 
 ```bash
-./g41.sh kits add home
+./g41.sh kits install home
 ```
 
 ## First paint (boot ring and failure state)

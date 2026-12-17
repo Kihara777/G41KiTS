@@ -15,7 +15,7 @@
 ## インストール
 
 ```bash
-./g41.sh kits add tracker
+./g41.sh kits install tracker
 ```
 
 ## 注意

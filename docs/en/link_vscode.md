@@ -13,5 +13,5 @@ VS Code editor.
 ## Install
 
 ```bash
-./g41.sh kits add link_vscode
+./g41.sh kits install link_vscode
 ```
