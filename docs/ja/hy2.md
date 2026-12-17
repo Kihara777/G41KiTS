@@ -15,7 +15,7 @@ Hysteria2 プロキシ（nginx と 443 ポート共有）
 ## インストール
 
 ```bash
-./g41.sh kits add hy2
+./g41.sh kits install hy2
 ```
 
 ## 注意

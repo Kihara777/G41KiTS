@@ -25,7 +25,7 @@ blivechat custom template — TTS voice broadcast + default-style visual renderi
 ## Install
 
 ```bash
-./g41.sh kits add blct_tts
+./g41.sh kits install blct_tts
 ```
 
 The `blc_template/` directory is deployed to `.lc/custom_public/templates/blct_tts/`. Restart blc container for the template to appear.

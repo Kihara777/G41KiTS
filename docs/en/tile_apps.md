@@ -15,7 +15,7 @@ Application list tile — homepage entry for all services
 ## Install
 
 ```bash
-./g41.sh kits add tile_apps
+./g41.sh kits install tile_apps
 ```
 
 ## Notes

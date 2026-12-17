@@ -15,7 +15,7 @@ Bilibili ライブチャット（AI 翻訳付き）
 ## インストール
 
 ```bash
-./g41.sh kits add blc
+./g41.sh kits install blc
 ```
 
 ## 依存モジュールへの提供

@@ -13,7 +13,7 @@ NixOS binary cache mirror.
 ## Install
 
 ```bash
-./g41.sh kits add tile_nix-cache
+./g41.sh kits install tile_nix-cache
 ```
 
 ## Notes

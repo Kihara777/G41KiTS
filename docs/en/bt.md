@@ -15,7 +15,7 @@ BitTorrent client with WebUI and WebDAV share
 ## Install
 
 ```bash
-./g41.sh kits add bt
+./g41.sh kits install bt
 ```
 
 ## Notes

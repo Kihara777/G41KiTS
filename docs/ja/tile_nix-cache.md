@@ -13,7 +13,7 @@ NixOS バイナリキャッシュミラー。
 ## インストール
 
 ```bash
-./g41.sh kits add tile_nix-cache
+./g41.sh kits install tile_nix-cache
 ```
 
 ## 注意

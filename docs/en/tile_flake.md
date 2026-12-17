@@ -15,7 +15,7 @@ Nix flake repository — custom packages, overlays, NixOS modules
 ## Install
 
 ```bash
-./g41.sh kits add tile_flake
+./g41.sh kits install tile_flake
 ```
 
 ## Notes

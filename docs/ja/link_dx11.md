@@ -13,5 +13,5 @@ DirectX ランタイム。
 ## インストール
 
 ```bash
-./g41.sh kits add link_dx11
+./g41.sh kits install link_dx11
 ```

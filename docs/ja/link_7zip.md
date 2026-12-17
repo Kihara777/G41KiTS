@@ -13,5 +13,5 @@
 ## インストール
 
 ```bash
-./g41.sh kits add link_7zip
+./g41.sh kits install link_7zip
 ```

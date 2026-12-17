@@ -13,5 +13,5 @@ Bilibili space tile.
 ## Install
 
 ```bash
-./g41.sh kits add tile_bilibili
+./g41.sh kits install tile_bilibili
 ```

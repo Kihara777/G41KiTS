@@ -16,7 +16,7 @@
 ## インストール
 
 ```bash
-./g41.sh kits add tile_friends
+./g41.sh kits install tile_friends
 ```
 
 ## タイルの内容

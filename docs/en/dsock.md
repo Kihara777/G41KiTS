@@ -15,7 +15,7 @@ Restricted Docker API proxy, replaces direct docker.sock mounts
 ## Install
 
 ```bash
-./g41.sh kits add dsock
+./g41.sh kits install dsock
 ```
 
 ## Notes

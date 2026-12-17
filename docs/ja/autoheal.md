@@ -15,7 +15,7 @@
 ## インストール
 
 ```bash
-./g41.sh kits add autoheal
+./g41.sh kits install autoheal
 ```
 
 ## 注意

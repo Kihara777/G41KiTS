@@ -15,7 +15,7 @@ Lightweight HTTPS BitTorrent tracker
 ## Install
 
 ```bash
-./g41.sh kits add tracker
+./g41.sh kits install tracker
 ```
 
 ## Notes

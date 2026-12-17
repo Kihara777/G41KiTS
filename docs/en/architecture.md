@@ -117,8 +117,8 @@ with `/opt/g41/k3s/host/g41-image-build.sh` (no argument = every deployed module
 | `kits images --verify` | are the manifest-referenced tags present in containerd | before applying |
 | `kits remote <url>` | install one manifest from a remote URL | external extensions |
 
-Under the k3s backend, `kits add` / `kits del` **forward** to `install` / `uninstall` — their original
-host-assembly path has no consumers in k3s mode.
+`kits add` / `kits del` are retired (exit 2) — their original host-assembly path has no consumers
+in k3s mode. Use `kits install` / `kits disable` (uninstall = disable).
 
 ## Where the checks live
 

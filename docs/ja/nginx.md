@@ -15,7 +15,7 @@ TLS 1.3 / HTTP/3 ゲートウェイ、全バックエンドへのリバースプ
 ## インストール
 
 ```bash
-./g41.sh kits add nginx
+./g41.sh kits install nginx
 ```
 
 ## 注意

@@ -15,7 +15,7 @@ Reverse proxy for raw.githubusercontent.com. **The homepage tile was retired on
 ## Install
 
 ```bash
-./g41.sh kits add tile_gh-proxy
+./g41.sh kits install tile_gh-proxy
 ```
 
 Only nginx fragments are installed (one file each in `zones` and `locations`);

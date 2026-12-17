@@ -116,8 +116,8 @@ git push
 | `kits images --verify` | マニフェスト参照のタグが containerd にあるか | apply の前に |
 | `kits remote <url>` | 外部 URL からマニフェストを一つ導入 | 外部拡張の導入 |
 
-k3s バックエンドでは `kits add` / `kits del` は `install` / `uninstall` へ**転送**される——
-元のホスト組み立て経路には k3s での消費者が無い。
+`kits add` / `kits del` は退役（終了コード 2）——元のホスト組み立て経路は k3s に消費者が無い。
+`kits install` / `kits disable`（アンインストール = 無効化）を使う。
 
 ## 判定はどこにあるか
 

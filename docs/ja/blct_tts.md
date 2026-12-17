@@ -25,7 +25,7 @@ blivechat カスタムテンプレート — TTS 音声読み上げ + デフォ�
 ## インストール
 
 ```bash
-./g41.sh kits add blct_tts
+./g41.sh kits install blct_tts
 ```
 
 `blc_template/` ディレクトリが `.lc/custom_public/templates/blct_tts/` に展開されます。blc コンテナを再起動するとテンプレートが表示されます。

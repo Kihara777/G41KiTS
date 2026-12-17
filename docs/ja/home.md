@@ -22,7 +22,7 @@
 ## インストール
 
 ```bash
-./g41.sh kits add home
+./g41.sh kits install home
 ```
 
 ## 初回表示（起動リングと失敗状態）

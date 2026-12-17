@@ -15,7 +15,7 @@ raw.githubusercontent.com のリバースプロキシ。**ホームページの�
 ## インストール
 
 ```bash
-./g41.sh kits add tile_gh-proxy
+./g41.sh kits install tile_gh-proxy
 ```
 
 インストールされるのは nginx の断片（`zones` と `locations` に各 1 ファイル）のみで、

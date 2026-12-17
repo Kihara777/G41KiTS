@@ -15,7 +15,7 @@ Hysteria2 proxy sharing port 443 with nginx via port reuse
 ## Install
 
 ```bash
-./g41.sh kits add hy2
+./g41.sh kits install hy2
 ```
 
 ## Notes

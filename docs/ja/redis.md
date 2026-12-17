@@ -15,7 +15,7 @@ Redis 設定ストア + Node.js HTTP API ブリッジ
 ## インストール
 
 ```bash
-./g41.sh kits add redis
+./g41.sh kits install redis
 ```
 
 ## 注意

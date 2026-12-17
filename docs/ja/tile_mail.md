@@ -14,7 +14,7 @@ MailKits メールプロキシシステムタイル。
 ## インストール
 
 ```bash
-./g41.sh kits add tile_mail
+./g41.sh kits install tile_mail
 ```
 
 ## タイル内容

@@ -14,7 +14,7 @@ GitHub プロフィールタイル。
 ## インストール
 
 ```bash
-./g41.sh kits add tile_kihara777
+./g41.sh kits install tile_kihara777
 ```
 
 ## タイル内容
