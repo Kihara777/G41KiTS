@@ -38,6 +38,9 @@ jobs:
       - name: 类型表（types.json 与 info.json 的 content 类型）
         run: node develop/check-types.mjs
 
+      - name: 维护记录三语契约（条目数 / 摘要 ≤400 / 清单项）
+        run: node develop/check-maintenance-log.mjs
+
       - name: 模块校验（content/.local/site/workload）
         run: ./g41.sh kits validate
 
