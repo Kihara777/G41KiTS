@@ -3,7 +3,7 @@
 
 一张图看懂：**一个模块从声明到上线，经过哪几条管道、每条的单一来源是什么、判据落在哪里。**
 
-字段级细节见 [kits-spec.md](kits-spec.md)；迁移过程见 [k3s-migration.md](k3s-migration.md)。
+字段级细节见 [kits-module-guide.md](kits-module-guide.md)；迁移过程见 [k3s-migration.md](k3s-migration.md)。
 
 ## 一句话
 
@@ -112,8 +112,8 @@ git push
 | `kits images --verify` | 清单引用的 tag 在不在 containerd | apply 之前 |
 | `kits remote <url>` | 从远程地址安装一个清单 | 装外部扩展 |
 
-`kits add` / `kits del` 在 k3s 后端下**转发**到 `install` / `uninstall`——
-它们原本的宿主装配路径在 k3s 下没有消费者。
+`kits add` / `kits del` 已退役（返回 2）——它们原本的宿主装配路径在 k3s 下没有消费者；
+现在用 `kits install` / `kits disable`（禁用即卸载）。
 
 ## 判据落在哪里
 

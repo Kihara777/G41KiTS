@@ -15,7 +15,7 @@ TLS 1.3 / HTTP/3 网关，反向代理全部后端
 ## 安装
 
 ```bash
-./g41.sh kits add nginx
+./g41.sh kits install nginx
 ```
 
 ## 注意

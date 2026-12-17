@@ -15,7 +15,7 @@ Docker API 安全代理，替代 docker.sock 直接挂载
 ## 安装
 
 ```bash
-./g41.sh kits add dsock
+./g41.sh kits install dsock
 ```
 
 ## 注意

@@ -13,5 +13,5 @@ Visual Studio IDE。
 ## 安装
 
 ```bash
-./g41.sh kits add link_vs
+./g41.sh kits install link_vs
 ```

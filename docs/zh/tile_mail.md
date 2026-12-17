@@ -14,7 +14,7 @@ MailKits 邮件代理系统磁贴。
 ## 安装
 
 ```bash
-./g41.sh kits add tile_mail
+./g41.sh kits install tile_mail
 ```
 
 ## 磁贴内容

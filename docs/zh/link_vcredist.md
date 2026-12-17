@@ -13,5 +13,5 @@ VC++ Redist。
 ## 安装
 
 ```bash
-./g41.sh kits add link_vcredist
+./g41.sh kits install link_vcredist
 ```

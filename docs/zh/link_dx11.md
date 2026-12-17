@@ -13,5 +13,5 @@ DirectX 运行时。
 ## 安装
 
 ```bash
-./g41.sh kits add link_dx11
+./g41.sh kits install link_dx11
 ```

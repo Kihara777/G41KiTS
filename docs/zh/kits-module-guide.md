@@ -77,9 +77,18 @@ kits/<m>/
   `target` 是 persist 目录内的相对路径。
 - **`persist`**：字符串（`.ad`）或对象（`{ "dir": ".lc", "survive": true }`）。
   `kits disable` 会把它备份到 `kits/<m>/.persist/`，`enable` 恢复。
-- **`depends`**：仍是安装顺序的输入（`kits install` 会先装依赖）。`requires` 还没有实现，
-  不要写。
+- **`depends`**：仍是安装顺序的输入（`kits install` 会先装依赖）。
+- **`requires`**：**已实现**——reconcile 的拓扑顺序（被依赖的先 apply）；`kits validate`
+  要求它指向一个存在的模块。
 - **`provides`**：**已删除**。类型表在 `kits/types.json`，模块不再声明自己能接收什么。
+
+### 其它字段（仍有效）
+
+- `name` / `desc`：显示名与描述（必填）。
+- `compose`：`none` / `hub` / `file`——镜像构建路径；`file` 由 `g41-image-build.sh` 构建到 `g41k3s/<m>:local`。
+- `docker`：`service` / `container`（2 字母缩写，compose 时代遗留；v2 下 `kits build` 仍读）。
+- `webroot` / `inject` / `selftest`：个别模块用（blc_template 的 inject；`selftest` 是模块自带的自检命令）。
+- `store`：从 `store/` 硬链接到持久化目录（compose 时代遗留，v2 的 persist/local 优先）。
 
 ## 5. `.local` 与 persist 的边界
 

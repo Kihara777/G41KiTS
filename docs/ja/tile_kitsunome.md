@@ -44,4 +44,4 @@
 ## 関連
 
 - タイルの描画ロジック：[home](home.md)
-- キー網羅の規則：[kits-spec](kits-spec.md)
+- キー網羅の規則：[kits-module-guide](kits-module-guide.md)

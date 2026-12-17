@@ -15,7 +15,7 @@ Redis 配置存储 + Node.js HTTP API 桥接
 ## 安装
 
 ```bash
-./g41.sh kits add redis
+./g41.sh kits install redis
 ```
 
 ## 注意

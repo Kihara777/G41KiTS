@@ -13,5 +13,5 @@ Bilibili 主页磁贴。
 ## 安装
 
 ```bash
-./g41.sh kits add tile_bilibili
+./g41.sh kits install tile_bilibili
 ```

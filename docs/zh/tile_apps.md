@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-./g41.sh kits add tile_apps
+./g41.sh kits install tile_apps
 ```
 
 ## 注意

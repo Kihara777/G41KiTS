@@ -103,19 +103,17 @@ G41KiTS/
 
 ## 核心原则
 
+> **v2（2026-12 起）**：模块标准以 [docs/zh/kits-module-guide.md](docs/zh/kits-module-guide.md) 为**唯一出处**。
+> 以下「硬链接」「KITS 模块系统」「compose 模式」「provides 系统」「类型驱动安装」「模块生命周期」的
+> compose 路径描述是历史，**已退役**（`kits add`/`kits del`/`kits check` 返回 2；content 由 ConfigMap 供给；
+> 类型表在 `kits/types.json`）。
+
 ### 硬链接，非符号链接
 所有模块安装均使用**硬链接**（`ln -f`）。文件与对应的 kit 源码共享同一 inode。Docker 容器**无需**挂载 `/kits`。
 
-### KITS 模块系统
-每个服务、磁贴、站点组件都是 `kits/` 下的一个模块。每个模块在 `info.json` 中声明其完整的文件集：
-- `depends` — 依赖链（通过完整树递归解析）
-- `compose` — `none` / `hub` / `file`（Docker Hub 镜像 vs 本地构建）
-- `docker` — 服务 → 容器名映射
-- `provides` — 为依赖方提供的目录 + 文件类型（含 `file`、`ext`、`layout`、`check` 子字段）
-- `store` — 持久化配置文件
-- `webroot` — Web 资源（基础路径来自 nginx provides）
-- `persist` — 运行时数据目录（含有 `local` 的模块必需；survive 标志可在周期之间保留）
-- `local` — 部署专属文件的安装（合并自原 `local.json`）
+### KITS 模块系统（v2：见 guide）
+每个服务、磁贴、站点组件都是 `kits/` 下的一个模块。v2 的字段、kind、目录与最小验收见
+[docs/zh/kits-module-guide.md](docs/zh/kits-module-guide.md)。`provides` 已删除，类型表在 `kits/types.json`。
 
 ### 模块命名约定
 

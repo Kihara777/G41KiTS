@@ -16,7 +16,7 @@
 ## 安装
 
 ```bash
-./g41.sh kits add tile_kitsunome
+./g41.sh kits install tile_kitsunome
 ```
 
 ## 磁贴内容
@@ -43,4 +43,4 @@
 ## 相关
 
 - 磁贴渲染逻辑见 [home](home.md)
-- 键覆盖规则见 [kits-spec](kits-spec.md)
+- 键覆盖规则见 [kits-module-guide](kits-module-guide.md)
