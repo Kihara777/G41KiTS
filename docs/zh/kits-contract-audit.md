@@ -97,7 +97,7 @@
 | 6 | 符合（文档已改） | 符合 | `G41_KITS` 在 `g41.sh` 出现 **0** 次（已删） |
 | 7 | 符合（spec 已标残留） | 符合 | 同上：`G41_KITS=0` |
 | 10 | 未实现 | **符合** | `orderByRequires`（reconcile 拓扑）+ validate 检查指向存在 |
-| 11 | 未实现 | **部分符合** | 容器名重复 → `Degraded` 已实现；**端口 / volume 冲突仍未查** |
+| 11 | 未实现 | **符合** | 容器名 + 端口 + volume 冲突都查（端口/volume 用 `kubectl create --dry-run=client -o json` 解析）；坏样本：同 pod 组同端口 → Degraded |
 | 18 | 部分符合 | **符合** | `kits core-ready` 六条判据（init 末尾调用） |
 | 22 | 未实现 | **符合** | hostPath 追溯（validate，8 处 hostPath 引用） |
 
@@ -106,10 +106,11 @@
 
 ## 汇总（2026-12-18）
 
-- **符合 35 条**
-- **部分符合 1 条**：#11（容器名冲突有，端口/volume 没有）
+- **符合 36 条**
+- **部分符合 0 条**
 - **不符合 0 条**
 - **未实现（spec 已标）0 条**
+- #11 的端口/volume 冲突校验于 2026-12-18 补齐（`e88bd8b`）：同 pod 组内容器名、端口、volume 名重复都会把 phase 标为 Degraded
 
 ## 汇总（12-10）
 
