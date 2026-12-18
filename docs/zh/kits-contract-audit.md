@@ -87,7 +87,31 @@
 | 35 | core 打包：YAML + apply.sh | `do_init_k3s` | 符合（spec 已改） | 实际是 `k3s/base` + `kits/*/k3s` 由 `k3s stage` apply；没有 `core/apply.sh` |
 | 36 | reconciler：先 Job，稳定后常驻 | `job.yaml` | 符合 | |
 
-## 汇总
+## 2026-12-18 复审
+
+12-10 之后又改了一轮（compose 尸体清理、requires、冲突校验、hostPath、core-ready、P4 CI、文档统一）。
+逐条复核，变化：
+
+| # | 12-10 状态 | 12-18 状态 | 依据 |
+|---|---|---|---|
+| 6 | 符合（文档已改） | 符合 | `G41_KITS` 在 `g41.sh` 出现 **0** 次（已删） |
+| 7 | 符合（spec 已标残留） | 符合 | 同上：`G41_KITS=0` |
+| 10 | 未实现 | **符合** | `orderByRequires`（reconcile 拓扑）+ validate 检查指向存在 |
+| 11 | 未实现 | **部分符合** | 容器名重复 → `Degraded` 已实现；**端口 / volume 冲突仍未查** |
+| 18 | 部分符合 | **符合** | `kits core-ready` 六条判据（init 末尾调用） |
+| 22 | 未实现 | **符合** | hostPath 追溯（validate，8 处 hostPath 引用） |
+
+复核过的其余各项（8/9 等）与 12-10 一致：`provides` 0 个、kind 枚举含 `site-only`/`inject`、
+`apiVersion` 是 `kits.g41.moe/v1alpha1`、无 `core/` 目录、挂载只 `/opt/g41`。
+
+## 汇总（2026-12-18）
+
+- **符合 35 条**
+- **部分符合 1 条**：#11（容器名冲突有，端口/volume 没有）
+- **不符合 0 条**
+- **未实现（spec 已标）0 条**
+
+## 汇总（12-10）
 
 - **符合 31 条**（含修复后的 15 条）
 - **不符合 0 条**（2026-12-10 修复：15 条文档对齐、3 条标未实现）
