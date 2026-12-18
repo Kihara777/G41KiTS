@@ -371,6 +371,32 @@ function main() {
     });
   }
 
+/** 把 k3s yaml 用 kubectl 客户端 dry-run 转 JSON，取端口与 volume 名（不连集群）。 */
+function k3sPortsVolumes(file) {
+  try {
+    const out = execFileSync("kubectl", ["create", "--dry-run=client", "-o", "json", "-f", file],
+      { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+    const j = JSON.parse(out);
+    const objs = Array.isArray(j.items) ? j.items : [j];
+    const ports = [];
+    const vols = [];
+    for (const o of objs) {
+      const spec = o?.spec?.template?.spec ?? o?.spec;
+      for (const c of spec?.containers ?? []) {
+        for (const p of c.ports ?? []) {
+          const proto = String(p.protocol ?? "TCP").toUpperCase();
+          if (p.containerPort != null) ports.push(`${p.containerPort}/${proto}`);
+          if (p.hostPort) ports.push(`host:${p.hostPort}/${proto}`);
+        }
+      }
+      for (const v of spec?.volumes ?? []) if (v?.name) vols.push(v.name);
+    }
+    return { ports, vols };
+  } catch {
+    return null;
+  }
+}
+
   // 多容器 pod：同组容器名不能重复。K8s 要到 apply 时才报，那时 Pod 已经起不来。
   const podContainers = new Map();
   for (const m of report) {
@@ -383,6 +409,30 @@ function main() {
         blocked += 1;
       } else {
         seen.set(c, m.name);
+      }
+    }
+  }
+
+
+  // 端口 / volume：同 pod 组内不能重复（K8s 在运行时才炸，且 Pod 看起来是 Running）。
+  const podPorts = new Map();
+  const podVolumes = new Map();
+  for (const m of report) {
+    if (!m.k3sPod) continue;
+    for (const f of m.workload?.files ?? []) {
+      const pv = k3sPortsVolumes(join(KITS, m.name, "k3s", f));
+      if (!pv) continue;
+      let ps = podPorts.get(m.k3sPod);
+      if (!ps) { ps = new Map(); podPorts.set(m.k3sPod, ps); }
+      let vs = podVolumes.get(m.k3sPod);
+      if (!vs) { vs = new Map(); podVolumes.set(m.k3sPod, vs); }
+      for (const p of pv.ports) {
+        if (ps.has(p)) { m.conflict = `pod '${m.k3sPod}' 的端口 ${p} 与 ${ps.get(p)} 冲突`; blocked += 1; }
+        else ps.set(p, m.name);
+      }
+      for (const v of pv.vols) {
+        if (vs.has(v)) { m.conflict = `pod '${m.k3sPod}' 的 volume '${v}' 与 ${vs.get(v)} 冲突`; blocked += 1; }
+        else vs.set(v, m.name);
       }
     }
   }
