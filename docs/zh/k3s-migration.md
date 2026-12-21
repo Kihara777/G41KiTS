@@ -224,7 +224,7 @@ Secret」时都不会出现，只有空集群才现形。下次从零前对照�
 | 操作 | 命令 |
 |---|---|
 | 安装模块 | `./g41.sh kits install -y <m>`（装配 + 构建 + apply 一条龙） |
-| 卸载模块 | `./g41.sh kits del -y <m>` |
+| 卸载模块 | `./g41.sh kits disable <m>`（v2：卸载即禁用；`kits del` 已退役） |
 | 全量重放 | `./g41.sh k3s apply --all` |
 | 重建本地镜像 | `./g41.sh k3s build` |
 | 数据热重载 | `./g41.sh kits reload` |
