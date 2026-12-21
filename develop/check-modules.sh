@@ -203,6 +203,9 @@ if [ -f dist/g41-content.yaml ]; then
   for f in kits/*/tile.json kits/*/app.json kits/*/link.json kits/*/i18n/*.json kits/*/data/*.json; do
     [ -f "$f" ] && want=$((want+1))
   done
+  # 生成键（不是仓库文件）：data.home.modules.json 由 develop/modules-data.mjs 生成，
+  # 由 kits_content 追加进 plan——不计入 want 的话键数永远差 1。
+  grep -q '^  data\.home\.modules\.json:' dist/g41-content.yaml 2>/dev/null && want=$((want+1))
   got=$(grep -cE '^  (tile|app|link|i18n|data)\.' dist/g41-content.yaml || true)
   if [ "$want" -eq "$got" ]; then pass "内容键数 $got = 仓库内容文件数 $want"; else fail "内容键数 $got ≠ 仓库文件数 $want"; fi
 
