@@ -25,14 +25,14 @@
 | 9 | 旧 `provides` 残 | info.json | 適合 | 全削除（`9002674`） |
 | 10 | `depends` 退役、`requires` 順序のみ | g41.sh | 未実装 | 監査時 requires 実装無 |
 | 11 | 多容器 pod 衝突検証 | `kit_k3s_pod` / renderWorkload | 未実装 | 監査時衝突検証無 |
-| 12 | `.local` 阻塞判定 | validate + blocked | 適合 | 削除 → MissingLocal |
+| 12 | `.local` 阻塞判定 | `kits validate` + blocked | 適合 | 削除 → MissingLocal |
 
 ## 三・五本管道
 
 | # | 約束 | 実装 | 状態 | 備考 |
 |---|---|---|---|---|
 | 13 | content → g41-content | `kits_content` | 適合 | 71 鍵 |
-| 14 | api → g41-api-src | `kits_api_src` | 適合 | reconciler 不書（#24） |
+| 14 | api → g41-api-src | `kits api-src`（`kits_api_src`） | 適合 | reconciler 不書（#24） |
 | 15 | 影像 → containerd | image-build.sh | 適合 | reconciler 影像含 |
 | 16 | k3s/ → Deployment/Service | renderWorkload | 適合 | |
 | 17 | site/ → 四 ConfigMap | `k3s_nginx_conf_apply` | 適合 | home 前缀 000 |
@@ -41,11 +41,11 @@
 
 | # | 約束 | 実装 | 状態 | 備考 |
 |---|---|---|---|---|
-| 18 | init 冪等、失敗指名、六判定 | `do_init_k3s` | 部分適合 | 六判定集約検査無 |
-| 19 | install/disable/enable CR | `kits_install/disable/enable` | 適合 | disable 404、enable 200 |
+| 18 | init 冪等、失敗指名、六判定 | `do_init_k3s` + `kits health` | 部分適合 | 六判定集約検査無 |
+| 19 | install/disable/enable CR | `kits install` / `kits disable` / `kits enable` | 適合 | disable 404、enable 200 |
 | 20 | persist 退避/復元 | `kits_disable/enable` | 適合 | 実装済（`0307217`） |
-| 21 | upgrade/rollback | `kits_upgrade/rollback` | 適合 | 実装済（`44552c1`） |
-| 22 | hostPath 遡及 | `kits_validate` | 未実装 | 監査時 kubectl dry-run のみ |
+| 21 | upgrade/rollback | `kits upgrade` / `kits rollback` | 適合 | 実装済（`44552c1`） |
+| 22 | hostPath 遡及 | `kits validate` | 未実装 | 監査時 kubectl dry-run のみ |
 
 ## 五・CRD 与 reconciler
 
@@ -104,3 +104,21 @@
 - **不適合 0**
 - **未実装 0**
 - #11 端口/volume 衝突検証 2026-12-18 補完（`e88bd8b`）。
+
+## 集計（12-10）
+
+- **適合 31 条目**（修正後 15 条目含）
+- **不適合 0 条目**（2026-12-10 修正：文書整合 15、未実装明記 3）
+- **部分適合 1 条目**（#18：init 六判定集約検査無）
+
+**下次**：不適合二類——
+- 文書古（9、20、21、23、24、33）：改文書；
+- 実装与文書不一致（6、7、8、10、11、22、25、26、27、29、35）：改実装或仕様削約束（書理由）。
+
+修正順（可用性影響順）：
+1. #6/#7（`G41_KITS` 与 status 読目録）——単一書者原則；
+2. #27/#25/#26（reconciler 書者境界与 RBAC）——最小権限；
+3. #8/#9/#10（kind 列挙、provides、requires）——模組標準；
+4. #11/#22（多容器衝突検証、hostPath 遡及）——失敗指名；
+5. #29/#35（core/ 形）——文書only、spec 改実際形；
+6. #23/#24/#33（apiVersion、書者表記、移行表）——文書only。

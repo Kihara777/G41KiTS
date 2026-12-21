@@ -113,3 +113,21 @@ Everything else re-checked (8, 9, etc.) matches 12-10: `provides` 0, kind enum i
 - **Non-compliant: 0**
 - **Not implemented: 0**
 - #11's port/volume conflict validation was completed on 2026-12-18 (`e88bd8b`): duplicate container name, port, or volume name in one pod group sets phase to Degraded.
+
+## Summary (12-10)
+
+- **Compliant: 31** (including 15 after fixes)
+- **Non-compliant: 0** (2026-12-10 fixes: 15 doc alignments, 3 marked not implemented)
+- **Partially compliant: 1** (#18: no aggregate of init's six ready checks)
+
+**Next**: non-compliant items fall into two classes —
+- stale docs (9, 20, 21, 23, 24, 33): fix the docs;
+- implementation-vs-doc mismatch (6, 7, 8, 10, 11, 22, 25, 26, 27, 29, 35): either fix the implementation or delete the promise from the spec (and say why).
+
+Fix order by availability impact:
+1. #6/#7 (`G41_KITS` and status reading directories) — the single-writer principle;
+2. #27/#25/#26 (reconciler writer boundary and RBAC) — least privilege;
+3. #8/#9/#10 (kind enum, provides, requires) — the module standard;
+4. #11/#22 (multi-container conflict validation, hostPath traceability) — naming failures;
+5. #29/#35 (core/ shape) — docs only, rewrite spec to the actual shape;
+6. #23/#24/#33 (apiVersion, writer wording, migration table) — docs only.

@@ -66,9 +66,16 @@ kits/<m>/
 - **`local`**：配置専用入力。**欠落時 `MissingLocal` 成、workload 適用。**
 - **`persist`**：文字列（`.ad`）又 object。`kits disable` rsync（差分）`kits/<m>/.persist/` 退避、`kits enable` 戻。
 - **`depends`**：導入順使用。`requires` reconcile 順専用、存在模組指先検証。
+- **`docker`**：`service` / `container`（2 文字略称、compose 時代遺物；`kits build` 仍読）。
 - **`provides`**：削除済。型台帳 `kits/types.json`。
 
-## 五・新模組最小受入
+## 五・.local 与 persist 境界
+
+- `.local/` 是**入力**：部署者私有、gitignore、不入 ConfigMap、不入影像。
+- `persist.dir` 是**実行時資料**：disable 退避、enable 復元、**不削**。
+- 両方不提交；`.gitignore` の `.*/` 已覆 `kits/<m>/.local/` 与 `kits/<m>/.persist/`。
+
+## 六・新模組最小受入
 
 ```bash
 node develop/check-types.mjs          # 0 成
@@ -77,7 +84,7 @@ node develop/check-types.mjs          # 0 成
 kubectl get module <m-with-hyphens> -n g41   # phase Ready
 ```
 
-## 六・行禁止事項
+## 七・行禁止事項
 
 - 模組 Deployment/Service 手 `kubectl apply` 行（書手 reconciler 専一）。
 - `provides`  `info.json` 戻。

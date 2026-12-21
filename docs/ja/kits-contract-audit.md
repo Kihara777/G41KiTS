@@ -13,7 +13,7 @@
 
 | # | 約束 | 実装 | 状態 | 備考 |
 |---|---|---|---|---|
-| 1 | 基礎層は `init` で就緒、モジュール生命周期に参加しない | `do_init_k3s` + `k3s/base` + `k3s stage` | 適合 | core モジュール（nginx/home/redis/dns/acme）に install/uninstall 無し |
+| 1 | 基礎層は `init` で就緒、モジュール生命周期に参加しない | `do_init_k3s` + `k3s/base` + `k3s stage` | 適合 | core モジュール（nginx/home/redis/dns/acme）に install/uninstall 無し（`kits disable` は印を書くが reconciler は CR を書かない） |
 | 2 | モジュール層は動的増減可：純内容・純サービス・両方 | `kits/types.json` + `kind` + reconciler | 適合 | ほかに `site-only` / `inject` 拡張値（#8） |
 | 3 | ディレクトリ即規範、`kits/<m>/` が唯一の望ましい状態 | `develop/reconcile.mjs` | 適合 | reconciler はディレクトリだけを読む；中央一覧無し |
 | 4 | 単一書き手：reconciler がディレクトリを読みクラスタに書く | `applyAll` + Job | 適合 | `kits install` は reconcile を起動（`fc5d9c5`） |
@@ -112,3 +112,21 @@
 - **不適合 0**
 - **未実装（spec が明記）0**
 - #11 のポート/volume 衝突検証は 2026-12-18 に補完（`e88bd8b`）：同 pod グループ内のコンテナ名・ポート・volume 名の重複が phase を Degraded にする。
+
+## 集計（12-10）
+
+- **適合 31 件**（修正後の 15 件を含む）
+- **不適合 0 件**（2026-12-10 修正：文書整合 15・未実装明記 3）
+- **部分適合 1 件**（#18：init の六判定の集約検査が無い）
+
+**次**：不適合は二類——
+- 文書が古い（9、20、21、23、24、33）：文書を直す；
+- 実装と文書の不一致（6、7、8、10、11、22、25、26、27、29、35）：実装を直すか、仕様から約束を消す（理由を書く）。
+
+修正順（可用性の影響順）：
+1. #6/#7（`G41_KITS` と status の目録読み）——単一書き手の原則；
+2. #27/#25/#26（reconciler の書き手境界と RBAC）——最小権限；
+3. #8/#9/#10（kind 列挙、provides、requires）——模組標準；
+4. #11/#22（マルチコンテナ衝突検証、hostPath 遡及）——失敗の名指し；
+5. #29/#35（core/ の形）——文書のみ、spec を実際の形に；
+6. #23/#24/#33（apiVersion、書き手表記、移行表）——文書のみ。

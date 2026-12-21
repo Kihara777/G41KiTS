@@ -74,9 +74,16 @@ kits/<m>/
 - **`persist`**：文字列（`.ad`）またはオブジェクト。`kits disable` が rsync（差分）で
   `kits/<m>/.persist/` に退避し、`kits enable` が戻す。
 - **`depends`**：導入順に使う。`requires` は reconcile 順のみで、存在するモジュールを指すか検証される。
+- **`docker`**：`service` / `container`（2 文字略称、compose 時代の遺物；`kits build` が今も読む）。
 - **`provides`**：削除済み。型の台帳は `kits/types.json`。
 
-## 5. 新しいモジュールの最小受け入れ
+## 5. `.local` と persist の境界
+
+- `.local/` は**入力**：デプロイ者私有、gitignore、ConfigMap にもイメージにも入らない。
+- `persist.dir` は**実行時データ**：disable で退避、enable で復元、**消さない**。
+- どちらもコミットしない；`.gitignore` の `.*/` が `kits/<m>/.local/` と `kits/<m>/.persist/` を既に覆う。
+
+## 6. 新しいモジュールの最小受け入れ
 
 ```bash
 node develop/check-types.mjs          # 0 であること
@@ -85,7 +92,7 @@ node develop/check-types.mjs          # 0 であること
 kubectl get module <m-with-hyphens> -n g41   # phase が Ready
 ```
 
-## 6. やってはいけないこと
+## 7. やってはいけないこと
 
 - モジュールの Deployment/Service を手で `kubectl apply` しない（書き手は reconciler のみ）。
 - `provides` を `info.json` に戻さない。

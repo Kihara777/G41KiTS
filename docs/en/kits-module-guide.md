@@ -75,9 +75,16 @@ skips them (`if (!mod.kind) continue`). `kits disable` cannot touch them.
   with rsync (incremental), `kits enable` restores it.
 - **`depends`**: still used for install order. `requires` is implemented for reconcile order
   only and is validated to point at an existing module.
+- **`docker`**: `service` / `container` (2-letter abbreviation, compose-era; `kits build` still reads it).
 - **`provides`**: removed. The type registry lives in `kits/types.json`.
 
-## 5. Minimal acceptance for a new module
+## 5. `.local` vs persist boundary
+
+- `.local/` is **input**: deployer-private, gitignored, not in a ConfigMap, not in an image.
+- `persist.dir` is **runtime data**: backed up on disable, restored on enable, **never deleted**.
+- Commit neither; `.gitignore`'s `.*/` already covers `kits/<m>/.local/` and `kits/<m>/.persist/`.
+
+## 6. Minimal acceptance for a new module
 
 ```bash
 node develop/check-types.mjs          # must be 0
@@ -86,7 +93,7 @@ node develop/check-types.mjs          # must be 0
 kubectl get module <m-with-hyphens> -n g41   # phase should be Ready
 ```
 
-## 6. Do not
+## 7. Do not
 
 - Do not `kubectl apply` a module's Deployment/Service by hand — the reconciler is the only writer.
 - Do not write `provides` back into `info.json`.
