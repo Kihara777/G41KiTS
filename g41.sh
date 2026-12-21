@@ -1684,6 +1684,8 @@ MAP
         [ -n "$key" ] || continue
         # _map.json 是映射本身，不是内容 —— 跳过而不是「无法映射」
         [ "$key" = "_map.json" ] && continue
+        # data.home.modules.json 是生成的（develop/modules-data.mjs）——没有仓库源文件
+        [ "$key" = "data.home.modules.json" ] && continue
         # 键名 → 仓库源文件：单一来源在 seed_key_src（它有自检）
         if ! src=$(seed_key_src "$key"); then
           echo "  ⚠ 无法映射的键: $key"; bad=$((bad+1)); continue
