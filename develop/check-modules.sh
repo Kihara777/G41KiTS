@@ -151,6 +151,8 @@ if [ "$exported" -gt 0 ]; then
         #   其余（blc 模板一类）→ g41.module 指向的 blc_template 目录
         if cm.dig("metadata", "labels", "g41.content") == "seed"
           bad = cm["data"].any? do |k, c|
+            next false if k == "data.home.modules.json"   # 生成键（develop/modules-data.mjs），无仓库源文件
+            next false if k == "_map.json"                 # 映射本身不是内容
             src =
               case k
               when /^tile\.(.+)\.json$/        then "kits/#{$1}/tile.json"
@@ -239,6 +241,7 @@ if [ -f dist/g41-content.yaml ]; then
       bad = false
       data.each do |k, c|
         next if k == "_map.json"     # 映射本身不是内容
+        next if k == "data.home.modules.json"   # 生成键（develop/modules-data.mjs）
         type = k.split(".").first
         spec = map[type]
         if spec.nil?
