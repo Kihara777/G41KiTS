@@ -149,7 +149,18 @@ function refresh() {
 process.stdin.setRawMode(true)
 process.stdin.resume()
 process.stdin.setEncoding('utf8')
-process.stdin.on('data', (key) => {
+process.stdin.on('data', (chunk) => {
+  let buf = String(chunk)
+  while (buf.length) {
+    let key
+    const m = buf.match(/^\x1b\[[0-9A-Za-z]/)
+    if (m) { key = m[0]; buf = buf.slice(key.length) }
+    else { key = buf[0]; buf = buf.slice(1) }
+    handleKey(key)
+  }
+})
+
+function handleKey(key) {
   if (searchMode) {
     if (key === '\r' || key === '\n') { filter = searchBuf; searchMode = false; sel = 0; render(); return }
     if (key === '\x1b') { searchMode = false; searchBuf = ''; render(); return }
@@ -166,6 +177,6 @@ process.stdin.on('data', (key) => {
   else if (key === '/') { searchMode = true; searchBuf = filter; render() }
   else if (key === 'p' || key === 'P') { sortByPhase = !sortByPhase; sel = 0; render() }
   else if (key === '\x1b') { if (filter) { filter = ''; sel = 0; render() } }
-})
+}
 
 render()
