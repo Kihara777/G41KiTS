@@ -221,29 +221,33 @@ cat <<'G41ONLY'
 G41ONLY
 }
 
+kit_core() {
+  local v=$(grep "^G41_CORE=" .env 2>/dev/null | sed 's/^G41_CORE=//;s/"//g' | tr -d '\r\n')
+  [ -n "$v" ] || { echo "FATAL: G41_CORE not set in .env" >&2; exit 1; }
+  echo "$v"
+}
+
 kits_help() {
-  echo "Usage: $0 kits [check|add|del|reload|--help] [module]"
-  echo "  kits              Interactive module browser"
-  echo "  kits check <mod>  Verify installed module files"
-  echo "  kits validate [mod]  校验 v2 字段与 .local（缺失即 MissingLocal，失败）"
-  echo "  kits verify <mod>  Full pre-install validation (L1-L4)"
-  echo "  kits add <mod>    Install module (-y skip, -C core, 'all' for all)"
-  echo "  kits del <mod>    Uninstall module (-y skip, -C core, 'all' cascading)"
-  echo "  kits reload       Hot-reload tile/i18n/link data into Redis (zero downtime)"
-  echo "  kits pack [-L] [-S] [-A] [-D]  Build archive (-L .local, -S store, -A agents, -D docs)"
-  echo "  kits export <mod> [-o <path>]  Bundle a module's k3s manifests into one file (可远程分发)"
-  echo "  kits update <mod> [--to <ver>] [--build] [--apply]   改版本号、重出包、可选构建与落集群"
-  echo "  kits rollback <mod> [--to <ver>] [--apply] 回滚到 dist/ 里现存的一个旧版本"
-  echo "  kits selftest [mod]  跑模块自带的自检（info.json 的 selftest 字段）"
-  echo "  kits remote <url> [--apply] [-n <ns>] [--sha256 <hex>]"
-  echo "                   从远程地址安装模块：先取、算哈希、显示来源，--apply 才落集群"
-  echo "  kits simulate       Trace mode (--dry-run)"
-  echo "  backend [get|compose|k3s]  Select deployment backend"
-  echo "  k3s [apply|build|status]   k3s backend operations (apply --all = bootstrap all kits)"
+  echo "Usage: $0 kits [install|disable|enable|upgrade|rollback|status|validate|verify|health|...] [module]"
+  echo "  kits install <mod> [--dry-run] [--no-build] 装模块（verify → build → content → export → reconcile）"
+  echo "  kits disable <mod> / enable <mod>            禁用/启用（disable = 卸载；persist 备份/恢复）"
+  echo "  kits upgrade <mod> --to <ver> [--no-apply]  版本号 + 重建镜像 + reconcile（--no-apply 只改 info.json）"
+  echo "  kits rollback <mod> [--to <ver>]            回滚到上一版"
+  echo "  kits status [mod] [--cluster]               状态（--cluster 读 Module CR 与集群对象）"
+  echo "  kits validate [mod]                         v2 字段与 .local 校验（MissingLocal 失败）"
+  echo "  kits verify <mod>                           L1 自身 → L2 依赖 → L4 .local"
+  echo "  kits health [--self-test]                   站点与用户路径体检"
+  echo "  kits content | api-src                      生成 dist/g41-content.yaml / g41-api-src.yaml"
+  echo "  kits reconcile                              触发 reconciler Job（目录 → 集群）"
+  echo "  kits core-ready                             core 六条就绪判据"
+  echo "  kits export <mod> | remote <url> | pack     出包、远程安装、归档"
+  echo "  kits selftest [mod] | simulate              模块自检、trace 模式"
+  echo "  backend [get|k3s] | k3s [apply|build|status]"
+  echo "  （kits add / del / check 已退役，返回 2）"
   exit 0
 }
 
-# kits validate：模块级 v2 校验（不跑全局 provides 检查——那是 check-types.mjs 的活）。
+# kits validate：模块级 v2 校验（类型表在 kits/types.json，check-types.mjs 管）。
 # 判据：content 类型在 types.json 里；.local 声明的文件存在（MissingLocal = 失败）；
 #       service/both 有 k3s/；site 有非空 layout。
 kits_validate() {
@@ -367,15 +371,8 @@ kits_verify() {
       done
     done
   fi
-  if [ -d "$md/site" ]; then
-    local has_zone=0 has_upstream=0 has_location=0
-    local ext=$(kit_site_ext "$m")
-    for sf in $(kit_site_files "$m" 2>/dev/null); do
-      [ -f "$md/site/$sf.$ext" ] && case "$sf" in
-        zone) has_zone=1 ;; upstream) has_upstream=1 ;; location) has_location=1 ;;
-      esac
-    done
-    [ $has_zone -eq 1 ] && [ $has_upstream -eq 0 ] && [ $has_location -eq 0 ] && { echo "  WARN: zone without upstream or location"; }
+  if [ -d "$md/site" ] && [ -z "$(ls "$md"/site/*.conf 2>/dev/null)" ]; then
+    echo "  WARN: site/ 目录里没有 *.conf"
   fi
 
   # L2 — Dependency availability
@@ -387,22 +384,6 @@ kits_verify() {
       if [ ! -d "kits/$dep" ]; then
         echo "  ERR: dependency '$dep' not found in kits/ and not installed"; errors=$((errors+1))
       fi
-    done
-  fi
-
-  # L3 — Provides file validation (verify consumer has required files for provider)
-  echo "  L3 provides validation..."
-  if [ -f "$md/info.json" ]; then
-    local deps=$(jq -r '.depends[]?' "$md/info.json" 2>/dev/null)
-    for dep in $deps; do
-      [ "$dep" = "$(kit_core)" ] && continue
-      [ ! -f "kits/$dep/info.json" ] && continue
-      local accepts=$(jq -r '.provides[]? | select(.check != false) | .accepts[]?' "kits/$dep/info.json" 2>/dev/null)
-      for type in $accepts; do
-        local fname=$(kit_provides_file "$type" "$m")
-        local fpath="$md/$fname"
-        [ -f "$fpath" ] || [ -d "$fpath" ] || { echo "  ERR: $dep requires $type but no $fname"; errors=$((errors+1)); }
-      done
     done
   fi
 
@@ -639,7 +620,7 @@ k3s_nginx_conf_apply() {
     stage=$(jq -r '.site.stage // "live"' "kits/$m/info.json" 2>/dev/null)
     [ "$stage" = "draft" ] && continue
     [ -d "kits/$m/site" ] || [ -d "kits/$m/.local/site" ] || continue
-    prefix=$(jq -r '.site.prefix // ( .provides[]? | select(.dir==".gx/conf.d") | .prefix ) // empty' "kits/$m/info.json" 2>/dev/null | head -1)
+    prefix=$(jq -r '.site.prefix // empty' "kits/$m/info.json" 2>/dev/null | head -1)
     [ -n "$prefix" ] || prefix="${G41_PREFIX:-999}"
     prefix=$(printf '%03d' "$prefix" 2>/dev/null || printf '%s' "$prefix")
     for f in "kits/$m/site"/*.conf "kits/$m/.local/site"/*.conf; do
@@ -677,119 +658,6 @@ k3s_status() {
 }
 
 # ==== Resolver Helpers (recursive — walk full dependency tree) ====
-kit_resolve() {
-  local accept="$1" filter="$2" mod="$3" seen="${4:-}" core="$(kit_core)"
-  case " $seen " in *" $mod "*) return 1;; esac
-  seen="$seen $mod"
-  local dep r
-  for dep in $(jq -r '.depends[]?' "kits/$mod/info.json" 2>/dev/null) "$mod"; do
-    [ "$dep" = "$core" ] && continue
-    r=$(jq -r ".provides[] | select(.accepts[]? == \"$accept\") | $filter" "kits/$dep/info.json" 2>/dev/null | head -1)
-    [ -n "$r" ] && [ "$r" != "null" ] && { echo "$r"; return 0; }
-  done
-  for dep in $(jq -r '.depends[]?' "kits/$mod/info.json" 2>/dev/null); do
-    [ "$dep" = "$core" ] && continue
-    kit_resolve "$accept" "$filter" "$dep" "$seen" && return 0
-  done
-  return 1
-}
-
-kit_resolve_multi() {
-  local accept="$1" filter="$2" mod="$3" seen="${4:-}" core="$(kit_core)"
-  case " $seen " in *" $mod "*) return 1;; esac
-  seen="$seen $mod"
-  local dep r
-  for dep in $(jq -r '.depends[]?' "kits/$mod/info.json" 2>/dev/null) "$mod"; do
-    [ "$dep" = "$core" ] && continue
-    r=$(jq -r ".provides[] | select(.accepts[]? == \"$accept\") | $filter" "kits/$dep/info.json" 2>/dev/null)
-    [ -n "$r" ] && [ "$r" != "null" ] && { echo "$r"; return 0; }
-  done
-  for dep in $(jq -r '.depends[]?' "kits/$mod/info.json" 2>/dev/null); do
-    [ "$dep" = "$core" ] && continue
-    kit_resolve_multi "$accept" "$filter" "$dep" "$seen" && return 0
-  done
-  return 1
-}
-
-kit_persist_dir() {
-  jq -r '.persist | if type=="object" then .dir else . end' "kits/$1/info.json" 2>/dev/null | tr -d '\r\n'
-}
-kit_persist_survive() {
-  jq -r '.persist.survive // false' "kits/$1/info.json" 2>/dev/null | tr -d '\r\n'
-}
-kit_provides_dir() {
-  local accept="$1" mod="${2:-$m}" r
-  r=$(kit_resolve "$accept" ".dir" "$mod" 2>/dev/null)
-  [ -n "$r" ] && [ "$r" != "null" ] || { echo "FATAL: provides '$accept' missing dir field" >&2; exit 1; }
-  echo "$r"
-}
-kit_provides_file() {
-  local accept="$1" mod="${2:-$m}" r
-  r=$(kit_resolve "$accept" ".file" "$mod" 2>/dev/null)
-  [ -n "$r" ] && [ "$r" != "null" ] || { echo "FATAL: provides '$accept' missing file field" >&2; exit 1; }
-  echo "$r"
-}
-kit_provides_ext() {
-  local accept="$1" mod="${2:-$m}"
-  kit_resolve "$accept" ".ext // \"json\"" "$mod" 2>/dev/null || echo "json"
-}
-kit_data_root()  { kit_resolve "data" ".dir" "$1"; }
-kit_conf_root()  { kit_resolve "site" ".dir" "$1"; }
-
-kit_site_files() {
-  local mod="$1" r
-  r=$(kit_resolve_multi "site" ".layout.files[]?" "$mod" 2>/dev/null | tr '\n' ' ')
-  [ -n "$r" ] && { echo "$r"; return 0; }
-  return 1
-}
-kit_site_sub() {
-  local s="$1" mod="${2:-$m}" r
-  r=$(kit_resolve "site" ".layout[\"$s\"]" "$mod" 2>/dev/null)
-  [ -n "$r" ] && [ "$r" != "null" ] && { echo "$r"; return 0; }
-  return 1
-}
-kit_site_subs() {
-  local mod="$1"
-  for f in $(kit_site_files "$mod"); do
-    kit_site_sub "$f" "$mod"
-  done
-}
-kit_type_list() {
-  local mod="$1"
-  {
-    jq -r '.depends[]?' "kits/$mod/info.json" 2>/dev/null | while read dep; do
-      [ "$dep" = "$(kit_core)" ] && continue
-      [ ! -f "kits/$dep/info.json" ] && continue
-      jq -r '.provides[]?.accepts[]?' "kits/$dep/info.json" 2>/dev/null
-    done
-    jq -r '.provides[]?.accepts[]?' "kits/$mod/info.json" 2>/dev/null
-  } | sort -u
-}
-kit_core() {
-  local v=$(grep "^G41_CORE=" .env 2>/dev/null | sed 's/^G41_CORE=//;s/"//g' | tr -d '\r\n')
-  [ -n "$v" ] || { echo "FATAL: G41_CORE not set in .env" >&2; exit 1; }
-  echo "$v"
-}
-kit_default_prefix() {
-  local v=$(grep "^G41_PREFIX=" .env 2>/dev/null | sed 's/^G41_PREFIX=//;s/"//g' | tr -d '\r\n')
-  [ -n "$v" ] || { echo "FATAL: G41_PREFIX not set in .env" >&2; exit 1; }
-  echo "$v"
-}
-kit_site_ext() {
-  local mod="$1" r
-  r=$(kit_resolve "site" ".layout.ext" "$mod" 2>/dev/null)
-  [ -n "$r" ] && [ "$r" != "null" ] && { echo "$r"; return 0; }
-  return 1
-}
-kit_provides_ext() {
-  local accept="$1" mod="${2:-$m}" r
-  r=$(kit_resolve "$accept" ".ext" "$mod" 2>/dev/null)
-  [ -n "$r" ] && [ "$r" != "null" ] || { echo "FATAL: provides '$accept' missing ext field" >&2; exit 1; }
-  echo "$r"
-}
-
-
-
 kits_pack() {
   local add_local= add_store= add_agents= add_docs= name="G41KiTS"
   for a in "$@"; do
@@ -1024,7 +892,7 @@ cm_emit() {
 # 这个代价换「装 N 个模块得到 N 个模块的内容」是划算的。
 # v2 内容类型：模块在 info.json 里用 content: ["tile","i18n"] 声明，
 # 目录/文件规则来自全局 `kits/types.json`。输出 type\tdir\tfile\text\tshape。
-# 没有 v2 content 字段的模块返回 1，继续走旧的 depends + provides 路径（迁移期）。
+# 没有 v2 content 字段的模块返回 1（不贡献内容键）。
 v2_content_rows() {
   local info="kits/$1/info.json"
   jq -e '.content | type == "array" and length > 0' "$info" >/dev/null 2>&1 || return 1
@@ -1060,9 +928,7 @@ kits_content() {
   # 类型判定改回**依赖驱动**（2026-11-12）：
   #   旧做法看文件名（有 tile.json 就是 tile），于是「有 tile.json 但没依赖 home」的模块
   #   照样会被收进种子——按文件名装，而不是按声明的依赖装。
-  #   现在遍历 m 的直接依赖 p，取 p 的 provides[].accepts/file/ext/dir：
-  #     kits/<m>/<provides.file> 是目录 → shape=dir（i18n、data 这种）
-  #     kits/<m>/<provides.file> 是文件 → shape=file（tile、app、link）
+  #   v2：类型来自模块的 content[] 与 kits/types.json 的 dir/file/ext/shape。
   #     两者都不是 → 这个模块不是该类型的消费者
   # 这一步完全来自数据，不含推断。
   local plan mapent; plan=$(mktemp); mapent=$(mktemp)
@@ -1095,42 +961,10 @@ kits_content() {
       done <<< "$rows"
       continue
     fi
-    # 依赖 + 自己：provider 往往就是内容的**生产者本人的依赖**（home 自己有 tile.json 和
-    # i18n/，而它不会依赖自己）。只扫 depends 会把 home 自己的 tile 弄丢——实测 12 个 tile
-    # 变成 11 个，少的那一个正是首页自己的。
-    for dep in $(jq -r '.depends[]?' "$d/info.json" 2>/dev/null || true) "$m"; do
-      [ -f "kits/$dep/info.json" ] || continue
-      while IFS=$'\t' read -r t dir f e; do
-        [ -n "$t" ] || continue
-        src="kits/$m/$f"
-        # shape 的判据只有一条：provides.file **含点就是文件名，不含点就是目录名**。
-        # 早先这里按「该模块下有没有这个目录/文件」来推，而 seed_map_json 用含点规则——
-        # 同一个事实两个来源。现在统一成含点规则，存在性只用来判断「这是不是消费者」。
-        case "$f" in
-          *.*) shape="file";;
-          *)   shape="dir";;
-        esac
-        printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$dir" "$f" "$e" "$shape" >> "$mapent"
-        if [ "$shape" = "file" ]; then
-          [ -f "$src" ] || continue
-          printf '%s\t%s\t%s\n' "$t.$m.$e" "$src" "$m" >> "$plan"
-        else
-          [ -d "$src" ] || continue
-          for cf in "$src"/*."$e"; do
-            [ -f "$cf" ] || continue
-            printf '%s\t%s\t%s\n' "$t.$m.$(basename "${cf%.$e}").$e" "$cf" "$m" >> "$plan"
-          done
-        fi
-      # 只有标了 content:true 的类型走内容种子。别的类型各有各的供给路径：
-      #   site（nginx conf）走自己的 ConfigMap、webroot 走 hostPath、
-      #   blc_template 走 inject —— 它们也曾被这条通用扫描误纳（实测 blc_template 混进来过）。
-      # 标记写在 provider 的 info.json 上，所以「哪些类型进种子」也是数据，不是代码。
-      done < <(jq -r '.provides[]? | select(.accepts != null and .content == true) | "\(.accepts[0])\t\(.dir // "")\t\(.file // "")\t\(.ext // "json")"' "kits/$dep/info.json" 2>/dev/null)
-    done
   done
 
   if [ ! -s "$plan" ]; then
-    echo "ERROR: 没有解析出任何内容键 —— 检查 provides 与 depends 是否对得上"; rm -f "$plan" "$mapent"; return 1
+    echo "ERROR: 没有解析出任何内容键 —— 检查 content 字段与 kits/types.json"/; rm -f "$plan" "$mapent"; return 1
   fi
 
   # 同一个类型可能被多个 provider 以**不同目录**声明，那才是真冲突；取第一个并提示。
@@ -1178,7 +1012,7 @@ kits_content() {
     echo "    app.kubernetes.io/part-of: g41"
     echo "    g41.content: \"seed\""
     echo "data:"
-    # 映射本身也作为数据发下去：容器里的 loader 看不到仓库的 provides，
+    # 映射本身也作为数据发下去：容器里的 loader 看不到仓库的类型表，
     # 没有它就只能把「类型 → 目录」硬编码在 loader 里（那正是之前丢掉动态性的一步）。
     cm_emit "_map.json" "$mapfile"; n=$((n+1))
     # 内容键按 plan（依赖驱动解析出来的）逐条发
@@ -1655,7 +1489,7 @@ kits_uninstall() {
 # 第一版没先剥 `.json` 就切，把 `i18n.tile_mail.zh.json` 的模块名取成了
 # `tile_mail.zh`，于是所有 i18n 键都报「没有对应的源文件」——判据当场错了，
 # 而它错的表现是「满屏警告」，看起来反而像系统坏了）。
-# 从各 provider 的 provides 生成映射 JSON（与 kits content 发给容器的 `_map.json` 同源）。
+# 从各模块的 content 类型生成映射 JSON（与 kits content 发给容器的 `_map.json` 同源）。
 # 缓存到文件，因为体检要按 60 多个键逐条查，每条跑一次 jq 太浪费。
 seed_map_json() {
   local cache="${TMPDIR:-/tmp}/g41-seedmap.$$"
@@ -1670,11 +1504,6 @@ seed_map_json() {
       printf '%s\n' "$rows" >> "$ent"
       continue
     fi
-    for dep in $(jq -r '.depends[]?' "$d/info.json" 2>/dev/null || true) "$(basename "$d")"; do
-      [ -f "kits/$dep/info.json" ] || continue
-      jq -r '.provides[]? | select(.accepts != null and .content == true) | "\(.accepts[0])\t\(.dir // "")\t\(.file // "")\t\(.ext // "json")\t\(if (.file // "" | test("\\.")) then "file" else "dir" end)"' \
-        "kits/$dep/info.json" 2>/dev/null >> "$ent"
-    done
   done
   sort -u "$ent" | awk -F'\t' '!seen[$1]++' | jq -R -s '
     split("\n") | map(select(length > 0)) | map(split("\t"))
