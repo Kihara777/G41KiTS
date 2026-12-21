@@ -41,6 +41,9 @@ jobs:
       - name: 维护记录三语契约（条目数 / 摘要 ≤400 / 清单项）
         run: node develop/check-maintenance-log.mjs
 
+      - name: 文档同步检查（zh ↔ en/ja/pcn 章节/命令对齐）
+        run: node develop/check-doc-sync.mjs
+
       - name: 模块校验（content/.local/site/workload）
         run: ./g41.sh kits validate
         env:
