@@ -438,8 +438,13 @@ function k3sPortsVolumes(file) {
   }
 
   if (process.argv.includes("--apply")) {
-    const r = renderAll(report);
-    applyAll(report, r.dir);
+    // --only <mod>：只应用指定模块（kits deploy <mod> 用）——其余模块不写 CR/status
+    const oi = process.argv.indexOf("--only");
+    const only = oi >= 0 ? process.argv[oi + 1] : null;
+    const scoped = only ? report.filter((m) => m.name === only) : report;
+    if (only && scoped.length === 0) { console.error(`ERROR: --only 的模块 '${only}' 不存在`); process.exit(2); }
+    const r = renderAll(scoped);
+    applyAll(scoped, r.dir);
     console.log(`applied: ${r.dir}（content 键 ${r.content}，site 文件 ${r.site}）`);
     process.exit(blocked > 0 ? 1 : 0);
   }

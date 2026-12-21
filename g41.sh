@@ -1402,7 +1402,11 @@ kits_deploy() {
   if ! kits_images --verify >/dev/null 2>&1; then
     if [ -n "$nobuild" ]; then echo "镜像缺失且 --no-build，停"; return 1; fi
     echo "镜像缺失 → 构建"
-    ./k3s/host/g41-image-build.sh >/dev/null 2>&1 || { echo "构建失败"; return 1; }
+    if [ -n "$mod" ]; then
+      ./k3s/host/g41-image-build.sh "$mod" >/dev/null 2>&1 || { echo "构建失败"; return 1; }
+    else
+      ./k3s/host/g41-image-build.sh >/dev/null 2>&1 || { echo "构建失败"; return 1; }
+    fi
   fi
   if [ -n "$dry" ]; then echo "dry-run：不 apply（validate/images 已过）"; return 0; fi
   echo "== 3/5 content =="
@@ -1412,9 +1416,15 @@ kits_deploy() {
   echo "== 5/5 apply + reconcile =="
   kubectl apply -f dist/g41-content.yaml >/dev/null || return 1
   kubectl apply -f dist/g41-api-src.yaml >/dev/null || return 1
-  ./g41.sh k3s apply --all >/dev/null || return 1
-  ./g41.sh kits reconcile || return 1
-  echo "deploy 完成（content → api-src → apply → reconcile）"
+  if [ -n "$mod" ]; then
+    kubectl apply -f "kits/$mod/k3s/" >/dev/null 2>&1 || { echo "ERROR: 模块 $mod 的清单 apply 失败"; return 1; }
+    ./g41.sh kits reconcile "$mod" || return 1
+    echo "deploy 完成（单模块 $mod：content → api-src → apply → reconcile --only $mod）"
+  else
+    ./g41.sh k3s apply --all >/dev/null || return 1
+    ./g41.sh kits reconcile || return 1
+    echo "deploy 完成（content → api-src → apply → reconcile）"
+  fi
 }
 
 # kits fixture [list|create|remove] [name]：验收夹具按需生成（不常驻生产）。
@@ -1449,6 +1459,7 @@ kits_fixture() {
 }
 
 kits_reconcile() {
+  local mod="${1:-}"
   [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— reconcile 只实现 k3s 路径（没能验到）"; return 2; }
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
   # grep -c 读完输入：pipefail 下 grep -q 提前退出会让管道带 SIGPIPE(141)。
@@ -1458,7 +1469,13 @@ kits_reconcile() {
     return 2
   fi
   kubectl delete job kits-reconciler -n g41 --ignore-not-found >/dev/null 2>&1
-  kubectl apply -f k3s/reconciler/job.yaml >/dev/null 2>&1 || { echo "ERROR: Job apply 失败"; return 1; }
+  if [ -n "$mod" ]; then
+    # --only <mod>：Job 的 command 不可改，生成临时 yaml 注入参数
+    sed "s|\"--apply\"|\"--apply\", \"--only\", \"$mod\"|" k3s/reconciler/job.yaml > /tmp/kits-reconciler-job.yaml
+    kubectl apply -f /tmp/kits-reconciler-job.yaml >/dev/null 2>&1 || { echo "ERROR: Job apply 失败"; return 1; }
+  else
+    kubectl apply -f k3s/reconciler/job.yaml >/dev/null 2>&1 || { echo "ERROR: Job apply 失败"; return 1; }
+  fi
   echo "reconcile 中…"
   kubectl wait --for=condition=complete job/kits-reconciler -n g41 --timeout=120s 2>&1 | tail -1
   kubectl logs -n g41 job/kits-reconciler --tail=5 2>&1 | tail -5
