@@ -289,7 +289,15 @@ kits_validate() {
       local wf
       # hostPath 追溯：必须指向 local 的 to（/opt/g41/<persist>/<to>），
       # 或 types.json 里非 content 类型的 target（webroot/blc_template 等 core 固定路径）。
-      local pd kind allowed
+      local pd kind allowed pod peers dd dpd dhp
+      pod=$(jq -r '.k3s.pod // empty' "${d%/}/info.json" 2>/dev/null)
+      peers=""
+      if [ -n "$pod" ]; then
+        for dd in kits/*/; do
+          [ -f "${dd%/}/info.json" ] || continue
+          [ "$(jq -r '.k3s.pod // empty' "${dd%/}/info.json" 2>/dev/null)" = "$pod" ] && peers="$peers ${dd%/}"
+        done
+      fi
       # $d 带尾斜杠；拼成 kits/<m>//info.json 时 jq 会读出 null——先去掉。
       pd=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "${d%/}/info.json" 2>/dev/null)
       kind=$(jq -r '.kind // empty' "${d%/}/info.json" 2>/dev/null)
