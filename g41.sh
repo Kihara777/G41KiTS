@@ -240,6 +240,7 @@ kits_help() {
   echo "  kits content | api-src                      生成 dist/g41-content.yaml / g41-api-src.yaml"
   echo "  kits reconcile                              触发 reconciler Job（目录 → 集群）"
   echo "  kits deploy [--dry-run] [--no-build] [mod]  一条命令：validate → (缺镜像则 build) → content → api-src → apply → reconcile"
+  echo "  kits ui [--once] [--no-cluster]            终端模块面板（↑↓ 选择 / 回车详情 / r 刷新 / q 退出）"
   echo "  kits core-ready                             core 六条就绪判据"
   echo "  kits export <mod> | remote <url> | pack     出包、远程安装、归档"
   echo "  kits selftest [mod] | simulate              模块自检、trace 模式"
@@ -2205,6 +2206,7 @@ main() {
         rollback) shift 2; kits_rollback "$@";;
         enable) shift 2; kits_enable "$@";;
         reconcile) shift 2; kits_reconcile "$@";;
+        ui) shift 2; node develop/kits-ui.mjs "$@";;
         deploy) shift 2; kits_deploy "$@";;
         uninstall) shift 2; kits_uninstall "$@";;
         health) shift 2; kits_health "$@";;
