@@ -512,6 +512,20 @@ function startServer(){
     res.setHeader('Access-Control-Allow-Origin','*');
     var u=req.url.split('?')[0];
 
+    // GET /data/metrics — 只读系统指标（容器 /proc 即宿主 /proc）
+    if(u === '/data/metrics'){
+      try{
+        var lav=fs.readFileSync('/proc/loadavg','utf8').trim().split(/\s+/);
+        var mi=fs.readFileSync('/proc/meminfo','utf8');
+        var mt=Number((mi.match(/^MemTotal:\s+(\d+)/m)||[])[1]||0)*1024;
+        var ma=Number((mi.match(/^MemAvailable:\s+(\d+)/m)||[])[1]||0)*1024;
+        var st=(typeof fs.statfsSync==='function')?fs.statfsSync('/'):null;
+        var body=JSON.stringify({generatedAt:new Date().toISOString(),load1:Number(lav[0]),load5:Number(lav[1]),load15:Number(lav[2]),memTotal:mt,memAvailable:ma,memUsed:mt-ma,diskTotal:st?st.blocks*st.bsize:null,diskFree:st?st.bavail*st.bsize:null,uptimeSec:Math.round(os.uptime())});
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(body);
+      }catch(e){res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:String(e&&e.message||e)}));}
+      return;
+    }
+
     // GET /data/* — read from Redis
     if(u.startsWith('/data/')){
       redisGet('data:'+u.slice(6),function(v){

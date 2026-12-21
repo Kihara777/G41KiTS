@@ -201,6 +201,17 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
   #g41-character{padding:0 1rem}
   .tile-label{font-size:1.4rem}.tile-desc{font-size:.9rem}.tile-icon{font-size:2.4rem}
 }
+#g41-metrics{font-size:.7rem;color:#9ab;cursor:pointer;margin-top:.15rem;margin-left:.1rem;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#g41-metrics:hover{color:#cde}
+#g41-metrics-modal{position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center}
+#g41-metrics-modal[hidden]{display:none}
+#g41-metrics-modal .g41-modal-bg{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+#g41-metrics-modal .g41-modal-box{position:relative;background:#0f1820;color:#e6f0f6;border-radius:10px;padding:1rem 1.2rem;min-width:420px;max-width:92vw;max-height:85vh;overflow:auto;box-shadow:0 8px 40px rgba(0,0,0,.5)}
+#g41-metrics-modal .g41-modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;font-weight:600}
+#g41-metrics-modal table{width:100%;border-collapse:collapse;font-size:.85rem}
+#g41-metrics-modal td{padding:.25rem .4rem;border-bottom:1px solid #233}
+#g41-metrics-modal td:first-child{color:#89a;width:120px}
+#g41-metrics-modal .g41-modline{margin-top:.6rem;color:#89a;font-size:.85rem}
 </style>
 <style>#g41-app{opacity:0;transition:opacity .35s ease}</style>
 </head>
@@ -223,6 +234,7 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
   <div id="g41-view-main" class="g41-view g41-view--active">
     <header id="g41-header">
       <div class="h-title" id="g41-title">G41</div>
+      <div id="g41-metrics" title="点击看 metrics dashboard" hidden></div>
       <div class="h-controls">
         <a class="h-btn" href="/modules.html" title="模块状态" aria-label="模块状态">&#9635;</a>
         <div class="lang-drop">
@@ -260,6 +272,13 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
      → init() 抛 ReferenceError → 整页停在 opacity:0（旧版就是白屏，只在 console 里留一行）。
      实测（2026-10-12 无缓存冷启动）：修复前 5/5 失败，本地把 tiles.js 延迟 3 秒可确定性复现。
      tiles.js 顶层只有函数声明，不依赖 G41.js，所以放前面是安全的。 -->
+<div id="g41-metrics-modal" hidden>
+  <div class="g41-modal-bg" id="g41-metrics-bg"></div>
+  <div class="g41-modal-box">
+    <div class="g41-modal-head"><span>Metrics dashboard</span><button id="g41-metrics-close" class="h-btn" aria-label="close">&#215;</button></div>
+    <div id="g41-metrics-body">加载中…</div>
+  </div>
+</div>
 <script src="/js/tiles.js"></script>
 <script src="/js/G41.js"></script>
 </body>
