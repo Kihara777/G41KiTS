@@ -986,7 +986,16 @@ kits_content() {
   done
 
   if [ ! -s "$plan" ]; then
-    echo "ERROR: 没有解析出任何内容键 —— 检查 content 字段与 kits/types.json"/; rm -f "$plan" "$mapent"; return 1
+    echo "ERROR: 没有解析出任何内容键 —— 检查 content 字段与 kits/types.json"; rm -f "$plan" "$mapent"; return 1
+  fi
+
+  # 模块状态数据（data.home.modules）：homete 的模块面板（目录事实 + CR phase）。
+  # 读不到集群时 clusterReadable:false——不冒充 Ready。
+  if [ -f develop/modules-data.mjs ] && command -v node >/dev/null 2>&1; then
+    local mddata; mddata=$(mktemp)
+    if node develop/modules-data.mjs > "$mddata" 2>/dev/null && [ -s "$mddata" ]; then
+      printf 'data.home.modules.json\t%s\thome\n' "$mddata" >> "$plan"
+    fi
   fi
 
   # 同一个类型可能被多个 provider 以**不同目录**声明，那才是真冲突；取第一个并提示。
