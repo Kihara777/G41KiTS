@@ -293,6 +293,7 @@ kits_validate() {
       # $d 带尾斜杠；拼成 kits/<m>//info.json 时 jq 会读出 null——先去掉。
       pd=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "${d%/}/info.json" 2>/dev/null)
       allowed="$(jq -r --arg pd "$pd" '.local[]? | select(.to) | "/opt/g41/\($pd)/\(.to)"' "${d%/}/info.json" 2>/dev/null) $(jq -r '.types[]? | select(.content != true) | .target // empty' kits/types.json 2>/dev/null)"
+      [ -n "$pd" ] && allowed="$allowed /opt/g41/$pd"
       for wf in "${d%/}"/k3s/*.yaml "${d%/}"/k3s/*.yml; do
         [ -f "$wf" ] || continue
         if ! kubectl apply --dry-run=client --validate=false -f "$wf" >/dev/null 2>&1; then
