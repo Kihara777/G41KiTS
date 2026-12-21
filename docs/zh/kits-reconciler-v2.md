@@ -1,6 +1,6 @@
 # KITS reconciler v2（k3s）
 
-**状态：实现前设计。** 不向前兼容：字段与目录直接用 `k3s` 命名。
+**状态：已实现（2026-12-21 复审）。** 字段与目录直接用 `k3s` 命名。
 
 ## 一、CRD `Module`
 
@@ -118,8 +118,7 @@ reconcile 顺序固定：**校验 `.local` → content → site → workload →
 | 启用 | persist 恢复；phase=Ready |
 | 坏样本 | 删掉 `.local` 必需文件 → phase=MissingLocal，**不 apply workload** |
 
-`.local/hello.txt` 不在版本库里（`.gitignore` 的 `.*/` 命中）。clone 后先跑
-`bash develop/setup-fixtures.sh` 重建基线，否则 `test_both` 一开始就是 `MissingLocal`。
+（验收夹具 test_* 已于 2026-12-21 从生产移除；本节保留为历史记录。原夹具的 `.local/hello.txt` 由 `develop/setup-fixtures.sh` 重建，该脚本已随夹具删除。）
 
 ## 六、实现语言
 

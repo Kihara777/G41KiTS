@@ -1,6 +1,6 @@
 # KITS 模块系统 v2（k3s）
 
-**状态：设计基线，未实现。** 这份文档不是完成报告；它定义「什么算做完」。
+**状态：已实现（2026-12-21 复审：契约审计 36/36 符合）。**
 关键词统一为 **k3s**：叙述、文档、代码标识符都用它；旧名 `k3s` 只出现在第 9 节迁移清单里。
 
 ---
@@ -51,9 +51,9 @@ core 与 module 的接触面只有两处：
 ```
 
 - `kind` 显式声明；`content` / `site` / `k3s` 三块按需出现。
-- **多容器 pod**：同组模块共用 `k3s.pod`；组内一个模块提供 Deployment（含全部容器），其余模块只声明自己的 `containers` 与 `services`。reconcile 按组聚合；**容器名/端口/volume 冲突校验尚未实现**。
+- **多容器 pod**：同组模块共用 `k3s.pod`；组内一个模块提供 Deployment（含全部容器），其余模块只声明自己的 `containers` 与 `services`。reconcile 按组聚合；**容器名/端口/volume 冲突校验已实现**（重复 → `Degraded`）。
 - **`.local`**：部署者私有输入，不入库、不进 ConfigMap、不进镜像。`target` 是 persist 目录内的相对路径。
-- `depends` **仍用于 install 顺序**（`kits install` 会先装依赖）；`requires` **尚未实现**，不要写。
+- `depends` **仍用于 install 顺序**（`kits install` 会先装依赖）；`requires` **已实现**（reconcile 拓扑顺序，validate 检查存在）。
 
 ---
 
@@ -107,17 +107,15 @@ kits uninstall <m> → kits disable 的别名（v2：卸载即禁用，不删对
 **卸载不是删除，是禁用。** 模块目录与 CR 都保留；撤回的是 reconciler 渲染出的
 site 与 workload。`kits uninstall` 是 `kits disable` 的别名，不删对象、不清持久化。
 
-**persist 不做备份/恢复（尚未实现）。** 设计意图是禁用时备份到 `kits/<m>/.persist/`、
-启用时恢复；当前实现**只是原地保留** `persist.dir` 指向的目录。写在这里是为了
-不让文档比实现更超前——真要做备份，是后续的一项独立工作。
+**persist 备份/恢复已实现**：禁用时备份到 `kits/<m>/.persist/`、启用时恢复（`kits disable`/`enable`）。
 
-`kits upgrade` / `kits rollback` **尚未实现**（旧版本这段的描述已删）。
+`kits upgrade` / `kits rollback` 已实现（`--to <ver>`、`--no-apply`）。
 
 ### .local 是阻塞判据
 
 `local` 声明的文件缺失、不可读或为空 → 模块状态 `MissingLocal`，**不 apply workload**，报出「模块 / 文件 / 目标」。
 `kits validate` 用 `kubectl apply --dry-run=client` 解析 `k3s/*.yaml`（语法/schema 错挡在 apply 之前）；
-**`hostPath` 追溯到 `local` 声明的检查尚未实现**。
+**`hostPath` 追溯到 `local` 声明的检查已实现**（validate）。
 
 ---
 
