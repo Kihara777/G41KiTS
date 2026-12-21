@@ -1,7 +1,0 @@
-{
-  "name": "Test Content",
-  "desc": "Reconciler acceptance fixture — content only (tile + i18n)",
-  "version": "0.1.0",
-  "kind": "content",
-  "content": ["tile", "i18n"]
-}
