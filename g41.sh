@@ -1577,7 +1577,7 @@ seed_map_json() {
   done
   sort -u "$ent" | awk -F'\t' '!seen[$1]++' | jq -R -s '
     split("\n") | map(select(length > 0)) | map(split("\t"))
-    | map({type:.[0], dir:(if .[1] == ".rd/data" then "" else .[1] end), file:.[2], ext:.[3], shape:.[4]})
+    | map({type:.[0], dir:(if .[1] == ".rd/data" or .[1] == "__EMPTY__" then "" else .[1] end), file:.[2], ext:.[3], shape:.[4]})
     | map({key:.type, value:{dir:.dir, file:.file, ext:.ext, shape:.shape}}) | from_entries
   ' > "$cache" 2>/dev/null
   rm -f "$ent"
