@@ -289,17 +289,22 @@ kits_validate() {
       local wf
       # hostPath 追溯：必须指向 local 的 to（/opt/g41/<persist>/<to>），
       # 或 types.json 里非 content 类型的 target（webroot/blc_template 等 core 固定路径）。
-      local pd allowed
+      local pd kind allowed
       # $d 带尾斜杠；拼成 kits/<m>//info.json 时 jq 会读出 null——先去掉。
       pd=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "${d%/}/info.json" 2>/dev/null)
+      kind=$(jq -r '.kind // empty' "${d%/}/info.json" 2>/dev/null)
       allowed="$(jq -r --arg pd "$pd" '.local[]? | select(.to) | "/opt/g41/\($pd)/\(.to)"' "${d%/}/info.json" 2>/dev/null) $(jq -r '.types[]? | select(.content != true) | .target // empty' kits/types.json 2>/dev/null)"
       [ -n "$pd" ] && allowed="$allowed /opt/g41/$pd"
+      local khp; khp=$(jq -r '.k3s.hostPath // empty' "${d%/}/info.json" 2>/dev/null)
+      [ -n "$khp" ] && allowed="$allowed $khp"
       for wf in "${d%/}"/k3s/*.yaml "${d%/}"/k3s/*.yml; do
         [ -f "$wf" ] || continue
         if ! kubectl apply --dry-run=client --validate=false -f "$wf" >/dev/null 2>&1; then
           echo "✘ $m: $wf 不能通过 kubectl 客户端解析"; rc=1
           continue
         fi
+        # core（kind 空）：hostPath 是 init 管的固定路径（如 /opt/g41/.rd），不属模块标准——不追。
+        [ -n "$kind" ] || continue
         local hp p a ok
         hp=$(kubectl create --dry-run=client -o json -f "$wf" 2>/dev/null | jq -r '.. | .hostPath?.path? // empty' 2>/dev/null)
         for p in $hp; do
