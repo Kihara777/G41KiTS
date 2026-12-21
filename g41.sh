@@ -239,6 +239,7 @@ kits_help() {
   echo "  kits health [--self-test]                   站点与用户路径体检"
   echo "  kits content | api-src                      生成 dist/g41-content.yaml / g41-api-src.yaml"
   echo "  kits reconcile                              触发 reconciler Job（目录 → 集群）"
+  echo "  kits deploy [--dry-run] [--no-build] [mod]  一条命令：validate → (缺镜像则 build) → content → api-src → apply → reconcile"
   echo "  kits core-ready                             core 六条就绪判据"
   echo "  kits export <mod> | remote <url> | pack     出包、远程安装、归档"
   echo "  kits selftest [mod] | simulate              模块自检、trace 模式"
@@ -1346,6 +1347,45 @@ kits_images() {
 # 禁用靠标记目录 state/disabled/<m>：reconciler 读它，把 site 与 workload 撤回、
 # phase 写 Disabled。enable 删标记再 reconcile 一次。**没有「彻底清除」**——
 # persist 目录与 .local 原样留着；删除仓库文件是另一件事（git rm + 提交）。
+# kits deploy [--dry-run] [--no-build] [mod]：一条命令把「改完的模块」推到生效。
+# 顺序同 deploy.yml 的 Apply 段：validate → 镜像（缺则构建）→ content → api-src → apply → reconcile。
+# 每步报结果，任一步失败就停（不静默通过）。
+kits_deploy() {
+  local dry="" nobuild="" mod=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry="1";;
+      --no-build) nobuild="1";;
+      -*) echo "ERROR: unknown flag $1"; return 1;;
+      *) mod="$1";;
+    esac
+    shift
+  done
+  local be; be=$(backend_get)
+  if [ "$be" != "k3s" ]; then
+    echo "ERROR: backend=$be —— kits deploy 只实现 k3s 路径"; return 2
+  fi
+  echo "== 1/5 validate =="
+  if ! kits_validate "$mod"; then echo "validate 失败，停"; return 1; fi
+  echo "== 2/5 images =="
+  if ! kits_images --verify >/dev/null 2>&1; then
+    if [ -n "$nobuild" ]; then echo "镜像缺失且 --no-build，停"; return 1; fi
+    echo "镜像缺失 → 构建"
+    ./k3s/host/g41-image-build.sh >/dev/null 2>&1 || { echo "构建失败"; return 1; }
+  fi
+  if [ -n "$dry" ]; then echo "dry-run：不 apply（validate/images 已过）"; return 0; fi
+  echo "== 3/5 content =="
+  kits_content || return 1
+  echo "== 4/5 api-src =="
+  kits_api_src || return 1
+  echo "== 5/5 apply + reconcile =="
+  kubectl apply -f dist/g41-content.yaml >/dev/null || return 1
+  kubectl apply -f dist/g41-api-src.yaml >/dev/null || return 1
+  ./g41.sh k3s apply --all >/dev/null || return 1
+  ./g41.sh kits reconcile || return 1
+  echo "deploy 完成（content → api-src → apply → reconcile）"
+}
+
 kits_reconcile() {
   [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— reconcile 只实现 k3s 路径（没能验到）"; return 2; }
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
@@ -2145,6 +2185,7 @@ main() {
         rollback) shift 2; kits_rollback "$@";;
         enable) shift 2; kits_enable "$@";;
         reconcile) shift 2; kits_reconcile "$@";;
+        deploy) shift 2; kits_deploy "$@";;
         uninstall) shift 2; kits_uninstall "$@";;
         health) shift 2; kits_health "$@";;
         backup) shift 2; kits_backup "$@";;
