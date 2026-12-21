@@ -305,6 +305,12 @@ kits_validate() {
       [ -n "$pd" ] && allowed="$allowed /opt/g41/$pd"
       local khp; khp=$(jq -r '.k3s.hostPath // empty' "${d%/}/info.json" 2>/dev/null)
       [ -n "$khp" ] && allowed="$allowed $khp"
+      for dd in $peers; do
+        dpd=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "$dd/info.json" 2>/dev/null)
+        [ -n "$dpd" ] && allowed="$allowed /opt/g41/$dpd $(jq -r --arg pd "$dpd" '.local[]? | select(.to) | "/opt/g41/\($pd)/\(.to)"' "$dd/info.json" 2>/dev/null)"
+        dhp=$(jq -r '.k3s.hostPath // empty' "$dd/info.json" 2>/dev/null)
+        [ -n "$dhp" ] && allowed="$allowed $dhp"
+      done
       for wf in "${d%/}"/k3s/*.yaml "${d%/}"/k3s/*.yml; do
         [ -f "$wf" ] || continue
         if ! kubectl apply --dry-run=client --validate=false -f "$wf" >/dev/null 2>&1; then
