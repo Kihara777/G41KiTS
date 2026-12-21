@@ -74,3 +74,7 @@ jobs:
             # v2：CR 的 spec/status 由 reconciler 写；apply 之后跑一次，
             # 否则改 info.json（version/kind）不会反映到 CR。
             ./g41.sh kits reconcile
+            # content 的 ConfigMap 改了，redis 不会自己重载——这里补一次 /admin/reload
+            # （没有 RELOAD_SECRET 时不需要凭据；reload 失败只提示，不挡部署）
+            kubectl -n g41 exec deploy/redis -c api -- wget -q -O - --post-data='{}' http://127.0.0.1:5800/admin/reload \
+              || echo "reload 失败（content 已 apply 但 redis 未重载）"
