@@ -239,6 +239,7 @@ kits_help() {
   echo "  kits health [--self-test]                   站点与用户路径体检"
   echo "  kits content | api-src                      生成 dist/g41-content.yaml / g41-api-src.yaml"
   echo "  kits reconcile                              触发 reconciler Job（目录 → 集群）"
+  echo "  kits fixture [list|create|remove] [name]    验收夹具按需生成/移除（不常驻生产）"
   echo "  kits deploy [--dry-run] [--no-build] [mod]  一条命令：validate → (缺镜像则 build) → content → api-src → apply → reconcile"
   echo "  kits ui [--once] [--no-cluster]            终端模块面板（↑↓ 选择 / 回车详情 / r 刷新 / q 退出）"
   echo "  kits core-ready                             core 六条就绪判据"
@@ -1416,6 +1417,37 @@ kits_deploy() {
   echo "deploy 完成（content → api-src → apply → reconcile）"
 }
 
+# kits fixture [list|create|remove] [name]：验收夹具按需生成（不常驻生产）。
+# 模板在 develop/fixtures/<name>/；create 复制到 kits/<name>/（local/ → .local/）；
+# remove 只删 kits/ 里那份，且要求模板存在（不是夹具的目录拒绝删）。
+kits_fixture() {
+  local cmd="${1:-list}" name="${2:-test_both}"
+  case "$cmd" in
+    list)
+      echo "可用夹具（develop/fixtures/）："
+      for d in develop/fixtures/*/; do [ -d "$d" ] && echo "  $(basename "$d")"; done
+      ;;
+    create)
+      [ -d "develop/fixtures/$name" ] || { echo "ERROR: 没有夹具 '$name'（看 kits fixture list）"; return 1; }
+      [ -e "kits/$name" ] && { echo "ERROR: kits/$name 已存在——先 kits fixture remove $name"; return 1; }
+      cp -a "develop/fixtures/$name" "kits/$name"
+      if [ -d "kits/$name/local" ]; then
+        mkdir -p "kits/$name/.local"
+        cp -a "kits/$name/local/." "kits/$name/.local/"
+        rm -rf "kits/$name/local"
+      fi
+      echo "夹具已生成：kits/$name（用完记得 kits fixture remove $name）"
+      ;;
+    remove)
+      [ -d "kits/$name" ] || { echo "ERROR: kits/$name 不存在"; return 1; }
+      [ -d "develop/fixtures/$name" ] || { echo "ERROR: $name 不是夹具（develop/fixtures/ 没有它），拒绝删除"; return 1; }
+      rm -rf "kits/$name"
+      echo "夹具已移除：kits/$name"
+      ;;
+    *) echo "Usage: $0 kits fixture [list|create|remove] [name]"; return 1;;
+  esac
+}
+
 kits_reconcile() {
   [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— reconcile 只实现 k3s 路径（没能验到）"; return 2; }
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
@@ -2217,6 +2249,7 @@ main() {
         reconcile) shift 2; kits_reconcile "$@";;
         ui) shift 2; node develop/kits-ui.mjs "$@";;
         deploy) shift 2; kits_deploy "$@";;
+        fixture) shift 2; kits_fixture "$@";;
         uninstall) shift 2; kits_uninstall "$@";;
         health) shift 2; kits_health "$@";;
         backup) shift 2; kits_backup "$@";;
