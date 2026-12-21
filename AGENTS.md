@@ -78,7 +78,7 @@ G41KiTS/
 │
 ├── kits/                     # 模块化服务（每个模块一个目录）
 │   └── <模块名>/
-│       ├── info.json         # 元数据、依赖、provides、compose、docker、local
+│       ├── info.json         # v2 字段：kind、content、site、k3s、local、persist
 │       ├── compose.yaml      # Docker Compose 片段
 │       ├── Dockerfile        # 容器构建（仅 compose=file）
 │       ├── tile.json         # 首页磁贴
@@ -108,17 +108,14 @@ G41KiTS/
 > compose 路径描述是历史，**已退役**（`kits add`/`kits del`/`kits check` 返回 2；content 由 ConfigMap 供给；
 > 类型表在 `kits/types.json`）。
 
-### 硬链接，非符号链接
-所有模块安装均使用**硬链接**（`ln -f`）。文件与对应的 kit 源码共享同一 inode。Docker 容器**无需**挂载 `/kits`。
-
 ### KITS 模块系统（v2：见 guide）
 每个服务、磁贴、站点组件都是 `kits/` 下的一个模块。v2 的字段、kind、目录与最小验收见
 [docs/zh/kits-module-guide.md](docs/zh/kits-module-guide.md)。`provides` 已删除，类型表在 `kits/types.json`。
 
 ### 模块命名约定
 
-- **`tile_*`** — `compose: "none"` 纯磁贴模块（例如 `tile_apps`、`tile_friends`）
-- **`link_*`** — `compose: "none"` 纯短链接模块（例如 `link_7zip`、`link_vscode`）
+- **`tile_*`** — 纯磁贴模块（例如 `tile_apps`、`tile_friends`）
+- **`link_*`** — 纯短链接模块（例如 `link_7zip`、`link_vscode`）
 - **裸名** — Docker 服务模块（例如 `nginx`、`redis`、`aria2`、`hy2`）
 
 前缀是模块目录名的一部分，必须与 `tile.json` / `link.json` 的 `id` 字段匹配。
@@ -127,16 +124,6 @@ G41KiTS/
 nginx 片段（`depends` 收窄为 `nginx`）。目录名不再改了 —— 改名会一并改掉已部署的
 片段名与 `G41_KITS` 记账。**新模块不要照抄这个形状**：只提供站点/服务片段的模块不该用
 `tile_` 前缀。
-
-### compose 模式
-
-| 模式 | 说明 | 示例 |
-|------|------|------|
-| `none` | 无 Docker 服务；仅 tile/link/data | tile_*、link_*、home |
-| `hub` | 从 Docker Hub 拉取镜像 | blc、dns、hako、hy2、dsock |
-| `file` | 本地 Dockerfile 构建 | redis、bt、aria2、acme、autoheal、tracker |
-
-`compose: "file"` 模块需要 `Dockerfile` + `compose.yaml`（含 `build: .` 而非 `image:`）。
 
 ### `.local/` 部署模式
 
@@ -148,7 +135,7 @@ nginx 片段（`depends` 收窄为 `nginx`）。目录名不再改了 —— 改
 | `.local/webroot/*` | `.wr/`（Web 资源） | hy2 订阅文件 |
 | `.local/<config>` | 持久化目录 | `hysteria.yaml`、`settings.json` |
 
-`g41.sh` 将 `.local/` 文件视同其公开副本——相同硬链接 + provides 解析。唯一区别是 `.gitignore` 排除。
+`g41.sh` 将 `.local/` 文件视同其公开副本（相同处理水平）；唯一区别是 `.gitignore` 排除。
 
 ### 健康检查标准
 
@@ -171,19 +158,6 @@ nginx 片段（`depends` 收窄为 `nginx`）。目录名不再改了 —— 改
 - `npm install <pkg>` 不锁定版本；有兼容性需求时按需锁定（如 `bittorrent-tracker@10.0.1`）
 - 远程 URL 下载仍使用 `ADD --checksum=sha256:...`（内容完整性校验，与版本策略无关）
 
-### `provides` 系统
-模块声明它们提供的目录以及接受的文件类型。安装器通过完整依赖树递归解析所有 `provides`。路径不硬编码——每个目标目录在安装时通过 `kit_resolve` 从 `info.json` 中发现。
-
-基础设施提供者：nginx（站点配置 + webroot）、redis（数据根目录）、home（磁贴 + i18n）、apps（应用条目）、links（短链接）。每个提供者声明 `accepts`、`file`、`ext` 以及可选的 `layout`。
-
-### 类型驱动安装
-安装器从依赖链中收集所有 `accepts` 类型并分类处理：
-- `tile`/`app`/`link` → 单个 JSON 文件硬链接
-- `i18n` → 按文件硬链接到子目录
-- `site` → 基于布局的安装，含前缀命名
-
-Store、data、webroot、persist 和 local 文件分别处理。
-
 ### 前缀系统
 站点配置使用数字前缀控制 nginx 加载顺序。提供者模块声明自己的前缀；消费者模块使用 `.env` 中的 `G41_PREFIX`（默认 `999`）。
 
@@ -201,6 +175,8 @@ Store、data、webroot、persist 和 local 文件分别处理。
 
 ## 模块生命周期
 
+> v2 的命令：`kits install/disable/enable/upgrade/rollback/status/validate/verify/health/reconcile/content/api-src/core-ready`；`kits add/del/check` 已退役（返回 2）。详见 `docs/zh/kits-module-guide.md`。
+
 ### 安装（k3s 后端，2026-11-10 起的主路径）
 ```bash
 ./g41.sh kits install <module>            # verify → 构建镜像 → 刷新内容种子/api 源码 → 出包 → apply
@@ -209,31 +185,6 @@ Store、data、webroot、persist 和 local 文件分别处理。
 ```
 - backend 必须是 `k3s`；否则退出 2（**没能验到**，不是失败）
 - 装完用 `./g41.sh kits status <module> --cluster` 核对实际运行的东西
-
-### 安装（compose 后端，旧的宿主装配路径）
-```bash
-./g41.sh kits add <module> [-y] [-C]     # 自动安装依赖，执行验证
-./g41.sh kits add -y all                  # 安装全部
-```
-- **在 k3s 后端下这是死路**：它往 `.rd/data`、`.gx` 铺硬链接，而内容已改由
-  `g41-content` ConfigMap 供给（`kits content`）、api 源码由 `g41-api-src` 供给。
-  铺出去的文件**没有消费者**——装完页面正常，是因为生效的是另一条路。
-- `-C` 绕过"已安装"检查；`all` 安装 `kits/` 下的每个模块
-
-### 卸载
-```bash
-./g41.sh kits del <module> [-y] [-C]     # -C 用于核心模块
-./g41.sh kits del -C -y all              # 级联卸载（叶子优先）
-```
-- 核心依赖模块不带 `-C` 时阻止卸载
-- `all` 按反向依赖顺序卸载
-- 持久化目录：保留（移动到 kits/）或清除（删除）
-
-### 验证
-```bash
-./g41.sh kits verify <module>    # L1 自身（含磁贴 i18n 键覆盖）→ L2 依赖 → L3 provides → L4 .local
-./g41.sh kits check <module>     # 发现已安装的构件
-```
 
 ## 开发工作流
 
