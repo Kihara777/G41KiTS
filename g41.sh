@@ -1413,6 +1413,11 @@ kits_deploy() {
   kits_content || return 1
   echo "== 4/5 api-src =="
   kits_api_src || return 1
+  # webroot 走 hostPath（不是 ConfigMap）——v2 下没人铺它；从仓库铺到 .wr/<target>
+  local wtarget; wtarget=$(jq -r '.webroot.target // empty' kits/home/info.json 2>/dev/null)
+  if [ -n "$wtarget" ] && [ -d kits/home/webroot ]; then
+    mkdir -p ".wr/$wtarget" 2>/dev/null && cp -a kits/home/webroot/. ".wr/$wtarget/" 2>/dev/null || echo "  （webroot 同步失败：.wr/$wtarget）"
+  fi
   echo "== 5/5 apply + reconcile =="
   kubectl apply -f dist/g41-content.yaml >/dev/null || return 1
   kubectl apply -f dist/g41-api-src.yaml >/dev/null || return 1
