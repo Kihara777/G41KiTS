@@ -104,13 +104,13 @@ Pod 会一直不在。
 ./deploy-local.sh --yes          # 非交互；默认 G41 → /root/G41KiTS
 ```
 
-验收夹具 `kits/test_both/.local/hello.txt` 也不在版本库里，clone 后先重建：
+验收夹具不参与生产。只在隔离测试副本中按需生成、校验后清理：
 
 ```bash
-bash develop/setup-fixtures.sh
+./g41.sh kits fixture create test_both
+./g41.sh kits validate test_both
+./g41.sh kits fixture remove test_both
 ```
-
-验收判据：部署机上 `./g41.sh kits validate test_both` 退出 0。
 
 ## 2. 切换后端并引导
 
@@ -118,18 +118,16 @@ bash develop/setup-fixtures.sh
 cd ~/G41KiTS
 ./g41.sh backend k3s                          # .env 写入 G41_BACKEND=k3s
 
-# 引导部署：装配内容 + 构建本地镜像(docker build → k3s ctr import)
-# + 应用 base(cert-manager/reloader) + 逐模块 manifest
-./g41.sh kits install -C -y all
+# 首次引导前先准备 /opt/g41 与私有输入，确认宿主允许调优和服务切换
+# 仅在从 Compose 迁移且已备份、已获停机许可时执行下一行；全新主机跳过
+# docker compose stop
+./g41.sh init k3s
+./g41.sh kits core-ready
 ```
 
-该步骤会：
-- 把全部模块（含此前遗漏记账的 attic）写入 G41_KITS；
-- 生成 Secret `g41-env`（.env 全量）与 ClusterIssuer/Certificate（Let's Encrypt + Cloudflare DNS01）；
-- 通过 k3s helm-controller 安装 cert-manager 与 Reloader；
-- 内容装配仍硬链接进 `.rd/.wr/.gx` 等宿主目录（与 compose 共用）。
+v2 按目录管理，内容和 API 源码由 ConfigMap 供给，不靠 `G41_KITS` 和内容硬链接。后续更新见[部署手册](deploy-playbook.md)。
 
-**注意**：此时 compose 容器仍在运行，k3s 侧绑定 80/443/53/853/51413 的 Pod 会因端口冲突失败——属预期。
+端口须在引导前释放。需要 Node.js、jq、flock、nerdctl、BuildKit 与可用的私有挂载。初始化只补缺失的 nginx 基础文件并发布公开 webroot；不会替你恢复持久化数据。`kits core-ready` 用主域名和 SNI 在本机验证 TLS，不能用 IP 加 Host 代替。
 
 ## 3. 证书就绪（替代 acme 模块）
 
@@ -141,16 +139,9 @@ kubectl get secret -n g41 g41-tls            # 存在即就绪
 ## 4. 切换（cutover）
 
 ```bash
-# 1. 停掉全部 compose 容器（保留容器与数据，用于回滚；docker 守护进程继续用于构建）
-docker compose stop
-
-# 2. 重新应用，让端口冲突的 Pod 正常起来
-./g41.sh k3s apply --all
-
-# 3. 观察
+./g41.sh kits health
 ./g41.sh k3s status
 kubectl get pods -n g41 -w                     # 全部 Running/Ready
-curl -sk https://g41.moe/ | head               # 验证站点
 ./g41.sh kits reload                           # Redis 热重载验证
 ```
 
@@ -223,10 +214,10 @@ Secret」时都不会出现，只有空集群才现形。下次从零前对照�
 
 | 操作 | 命令 |
 |---|---|
-| 安装模块 | `./g41.sh kits install -y <m>`（装配 + 构建 + apply 一条龙） |
+| 安装模块 | `./g41.sh kits install <m>`（含依赖和共享配置） |
 | 卸载模块 | `./g41.sh kits disable <m>`（v2：卸载即禁用；`kits del` 已退役） |
-| 全量重放 | `./g41.sh k3s apply --all` |
-| 重建本地镜像 | `./g41.sh k3s build` |
+| 全量重放 | `./g41.sh kits deploy` |
+| 重建本地镜像 | `./k3s/host/g41-image-build.sh` |
 | 数据热重载 | `./g41.sh kits reload` |
 | 日志 | `kubectl logs -n g41 deploy/<name> -f` |
 | 证书轮换 | 全自动（cert-manager 续期 → Reloader 滚动重启 nginx/dns/hy2） |

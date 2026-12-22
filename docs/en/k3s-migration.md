@@ -106,13 +106,13 @@ Run on **your dev machine** (not the VPS):
 ./deploy-local.sh --yes          # non-interactive; defaults G41 → /root/G41KiTS
 ```
 
-The acceptance fixture `kits/test_both/.local/hello.txt` is not in the repo either; rebuild it after clone:
+Fixtures do not belong in production. Only in an isolated test checkout, create, validate and remove one:
 
 ```bash
-bash develop/setup-fixtures.sh
+./g41.sh kits fixture create test_both
+./g41.sh kits validate test_both
+./g41.sh kits fixture remove test_both
 ```
-
-Acceptance: on the deployment host `./g41.sh kits validate test_both` exits 0.
 
 ## 2. Switch backend and bootstrap
 
@@ -120,18 +120,16 @@ Acceptance: on the deployment host `./g41.sh kits validate test_both` exits 0.
 cd ~/G41KiTS
 ./g41.sh backend k3s                          # writes G41_BACKEND=k3s to .env
 
-# bootstrap: assemble content + build local images (docker build → k3s ctr import)
-# + apply base (cert-manager/reloader) + per-module manifests
-./g41.sh kits install -C -y all
+# Prepare /opt/g41 and private inputs; allow for host tuning and service cutover
+# Run the next line only for an approved Compose cutover after backup; skip on a fresh host
+# docker compose stop
+./g41.sh init k3s
+./g41.sh kits core-ready
 ```
 
-This step:
-- writes all modules (including attic previously missed in accounting) into G41_KITS;
-- creates the `g41-env` Secret (full .env) and the ClusterIssuer/Certificate (Let's Encrypt + Cloudflare DNS01);
-- installs cert-manager and Reloader via the k3s helm-controller;
-- content assembly still hardlinks into `.rd/.wr/.gx` host directories (shared with compose).
+v2 uses directories and ConfigMaps for content and API source, not `G41_KITS` or hardlinked content. See the [deployment playbook](deploy-playbook.md) for updates.
 
-**Note**: compose containers are still running at this point; k3s Pods binding 80/443/53/853/51413 fail on port conflicts — expected.
+Free the ports before bootstrapping. Provide Node.js, jq, flock, nerdctl, BuildKit and the private mounts. Initialization fills missing nginx base files and publishes the public webroot; it does not restore persistent data. `kits core-ready` verifies local TLS with the main domain and SNI, not an IP with a Host header.
 
 ## 3. Certificates ready (replaces the acme module)
 
@@ -143,16 +141,9 @@ kubectl get secret -n g41 g41-tls            # exists = ready
 ## 4. Cutover
 
 ```bash
-# 1. stop all compose containers (keep containers and data for rollback; the docker daemon stays for builds)
-docker compose stop
-
-# 2. re-apply so Pods with port conflicts come up
-./g41.sh k3s apply --all
-
-# 3. observe
+./g41.sh kits health
 ./g41.sh k3s status
 kubectl get pods -n g41 -w                     # all Running/Ready
-curl -sk https://g41.moe/ | head               # verify the site
 ./g41.sh kits reload                           # Redis hot-reload check
 ```
 
@@ -223,10 +214,10 @@ cluster has the namespace / CRD / Secret already, and only show up on an empty c
 
 | Operation | Command |
 |---|---|
-| install a module | `./g41.sh kits install -y <m>` (assemble + build + apply in one go) |
+| install a module | `./g41.sh kits install <m>` (includes dependencies and shared config) |
 | uninstall a module | `./g41.sh kits disable <m>` (v2: uninstall is disable; `kits del` is retired) |
-| full replay | `./g41.sh k3s apply --all` |
-| rebuild local images | `./g41.sh k3s build` |
+| full replay | `./g41.sh kits deploy` |
+| rebuild local images | `./k3s/host/g41-image-build.sh` |
 | data hot-reload | `./g41.sh kits reload` |
 | logs | `kubectl logs -n g41 deploy/<name> -f` |
 | certificate rotation | automatic (cert-manager renewal → Reloader rolls nginx/dns/hy2) |

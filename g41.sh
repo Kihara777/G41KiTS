@@ -107,6 +107,25 @@ do_init() {
   show_ascii
 }
 
+kits_webroot() {
+  local wtarget
+  wtarget=$(jq -er '.webroot.target' kits/home/info.json) || return 1
+  [[ "$wtarget" =~ ^[a-zA-Z0-9_-]+$ && ! -L ".wr/$wtarget" ]] || return 1
+  mkdir -p ".wr/$wtarget" && cp -a kits/home/webroot/. ".wr/$wtarget/"
+}
+
+kits_prepare_core() {
+  local name
+  mkdir -p .gx || return 1
+  for name in nginx.conf mime.types; do
+    if [ ! -e ".gx/$name" ] && [ ! -L ".gx/$name" ]; then
+      cp -p "kits/nginx/store/$name" ".gx/$name" || return 1
+    fi
+    [ -s ".gx/$name" ] || { echo "缺少有效的 .gx/$name"; return 1; }
+  done
+  kits_webroot
+}
+
 do_init_k3s() {
   validate_dirs
 
@@ -120,6 +139,8 @@ do_init_k3s() {
     do_init_local
   fi
 
+  k3s_link_root || return 1
+  node develop/module-plan.mjs validate || return 1
   setup_dns_stub
 
   echo '=== k3s ==='
@@ -130,7 +151,14 @@ do_init_k3s() {
   bash k3s/host/host-tune.sh       # journald/zram/swappiness/snapd/fail2ban
   ./g41.sh backend k3s
   systemctl enable --now k3s-standalone
-  for i in $(seq 1 72); do kubectl get nodes 2>/dev/null | grep -q ' Ready ' && break; sleep 5; done
+  local ready=''
+  for i in $(seq 1 72); do
+    if kubectl get nodes 2>/dev/null | grep -q ' Ready '; then ready=1; break; fi
+    sleep 5
+  done
+  [ -n "$ready" ] || { echo '节点未就绪，停止初始化'; return 1; }
+  G41_CI=0 kits_validate || return 1
+  kits_prepare_core || return 1
   # 自建镜像（含 g41k3s/reconciler:local）必须在 stage 之前构建：
   # stage 会 apply kits/*/k3s 的清单，镜像缺失时 Pod 只会 ImagePullBackOff，
   # 而 Deployment 看起来是好的。
@@ -468,10 +496,10 @@ k3s_ready() {
 
 k3s_link_root() {
   # stable absolute path for hostPath volumes, independent of the checkout location
-  if [ "$(readlink -f "$G41K3S_ROOT" 2>/dev/null)" != "$(pwd)" ]; then
-    ln -sfn "$(pwd)" "$G41K3S_ROOT"
-    echo "  [k3s] $G41K3S_ROOT -> $(pwd)"
+  if [ ! -e "$G41K3S_ROOT" ] && [ ! -L "$G41K3S_ROOT" ]; then
+    ln -sT "$(pwd -P)" "$G41K3S_ROOT" || return 1
   fi
+  [ "$(readlink -f "$G41K3S_ROOT")" = "$(pwd -P)" ] || { echo "$G41K3S_ROOT 不指向当前仓库，拒绝重绑"; return 1; }
 }
 
 k3s_apply_base() {
@@ -517,7 +545,7 @@ k3s_apply_base() {
     printf 'apiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: g41-issuer\nspec:\n  acme:\n    server: https://acme-v02.api.letsencrypt.org/directory\n    email: %s\n    privateKeySecretRef:\n      name: g41-issuer-key\n    solvers:\n    - dns01:\n        cloudflare:\n          email: %s\n          apiKeySecretRef:\n            name: g41-env\n            key: CF_Key\n        cnameStrategy: Follow\n' "$ACME_EMAIL" "$CF_Email" | kubectl apply --validate=false -f -
     printf 'apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: g41-tls\n  namespace: g41\nspec:\n  secretName: g41-tls\n  issuerRef:\n    name: g41-issuer\n    kind: ClusterIssuer\n  dnsNames:\n%b' "$dns" | kubectl apply --validate=false -f -
   else
-    echo "  [k3s] cert-manager 未运行（续期窗口模式），跳过 issuer/certificate 应用"
+    echo "  [k3s] cert-manager webhook 不可用，未应用 issuer/certificate"; return 1
   fi
 }
 
@@ -601,12 +629,14 @@ k3s_stage() {
   [ -d "k3s/base" ] && for f in k3s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
   k3s_apply_base
   local -a deployments=()
+  local -A visited=()
   local kind
   for dir in kits/redis kits/nginx kits/*; do
     [ -d "$dir/k3s" ] && [ ! -f "state/disabled/${dir##*/}" ] || continue
     for f in "$dir"/k3s/*.yaml "$dir"/k3s/*.yml; do
       [ -f "$f" ] || continue
-      [[ " ${deployments[*]} " != *" $f "* ]] || continue
+      [ -z "${visited[$f]:-}" ] || continue
+      visited[$f]=1
       kind=$(kubectl create --dry-run=client --validate=false -f "$f" -o jsonpath='{.kind}') || return 1
       case "$kind" in
         Deployment) deployments+=("$f");;
@@ -1295,10 +1325,7 @@ kits_deploy() {
   kits_content || return 1
   echo "== 4/5 api-src =="
   kits_api_src || return 1
-  # webroot 走 hostPath（不是 ConfigMap）——v2 下没人铺它；从仓库铺到 .wr/<target>
-  local wtarget; wtarget=$(jq -er '.webroot.target' kits/home/info.json) || return 1
-  [[ "$wtarget" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
-  mkdir -p ".wr/$wtarget" && cp -a kits/home/webroot/. ".wr/$wtarget/" || return 1
+  kits_webroot || return 1
   echo "== 5/5 apply + reconcile =="
   kubectl apply -f dist/g41-content.yaml >/dev/null || return 1
   kubectl apply -f dist/g41-api-src.yaml >/dev/null || return 1

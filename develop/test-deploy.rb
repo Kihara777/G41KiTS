@@ -119,6 +119,24 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('node develop/reconcile.mjs --apply --only ajar',env:{'KITS_RECONCILER_SHA256'=>'old'})
     run('node develop/reconcile.mjs --apply',match:/阻塞/)
     abort '单模块污染共享目录' if File.exist?('dist') || File.exist?('.wr')
+    # 不执行 init 的宿主调优；只在临时目录运行它的公开文件准备和根路径保护。
+    helpers=File.read('g41.sh').scan(/^(?:kits_prepare_core|kits_webroot|k3s_link_root)\(\) \{.*?^\}/m).join("\n")
+    abort unless system('bash','-eo','pipefail','-c',helpers+"\n"+<<~'SH')
+      G41K3S_ROOT="$PWD/mount"
+      k3s_link_root
+      cd mount
+      k3s_link_root
+      kits_prepare_core
+      cmp .gx/mime.types kits/nginx/store/mime.types
+      cmp .wr/G41/js/panels.js kits/home/webroot/js/panels.js
+      echo custom >.gx/nginx.conf
+      kits_prepare_core
+      grep -qx custom .gx/nginx.conf
+      cd kits
+      if k3s_link_root; then exit 1; fi
+      test "$(readlink -f "$G41K3S_ROOT")" = "$(dirname "$(pwd -P)")"
+    SH
+    puts '✔ 初始化公开文件、保留现有配置、拒绝错目录重绑'
     File.write('kits/ajar/k3s/foreign.yaml',File.read('kits/tracker/k3s/service.yaml'))
     run('node develop/reconcile.mjs --apply --only ajar',match:/清单不属于/)
     File.delete('kits/ajar/k3s/foreign.yaml')

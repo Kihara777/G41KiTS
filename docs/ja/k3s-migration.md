@@ -106,13 +106,13 @@ k3s 下で **`.local` 欠落 ＝ MissingLocal**——reconciler は workload を
 ./deploy-local.sh --yes          # 非対話；既定 G41 → /root/G41KiTS
 ```
 
-検収夹具 `kits/test_both/.local/hello.txt` もリポジトリに無い；clone 後に再構築：
+検収用のモジュールは本番に置かない。隔離したテスト用コピーでのみ生成・検査・削除する：
 
 ```bash
-bash develop/setup-fixtures.sh
+./g41.sh kits fixture create test_both
+./g41.sh kits validate test_both
+./g41.sh kits fixture remove test_both
 ```
-
-検収：デプロイ機で `./g41.sh kits validate test_both` が exit 0。
 
 ## 2. バックエンド切替とブートストラップ
 
@@ -120,18 +120,16 @@ bash develop/setup-fixtures.sh
 cd ~/G41KiTS
 ./g41.sh backend k3s                          # .env に G41_BACKEND=k3s を書く
 
-# ブートストラップ：内容組立 + ローカルイメージ構築（docker build → k3s ctr import）
-# + base（cert-manager/reloader）適用 + モジュールごとのマニフェスト
-./g41.sh kits install -C -y all
+# /opt/g41 と非公開入力を準備し、ホスト調整とサービス切替の可否を確認
+# 次の行は退避済みで停止許可のある Compose 移行時のみ実行。新規ホストでは省略
+# docker compose stop
+./g41.sh init k3s
+./g41.sh kits core-ready
 ```
 
-この手順が行うこと：
-- 全モジュール（従来記帳漏れの attic 含む）を G41_KITS に書く；
-- Secret `g41-env`（.env 全文）と ClusterIssuer/Certificate（Let's Encrypt + Cloudflare DNS01）を生成；
-- k3s helm-controller 経由で cert-manager と Reloader を導入；
-- 内容組立は従来どおり `.rd/.wr/.gx` など宿主ディレクトリへハードリンク（compose と共有）。
+v2 はディレクトリ単位で管理し、内容と API ソースは ConfigMap で供給する。`G41_KITS` や内容のハードリンクには依存しない。更新は[配備手順](deploy-playbook.md)参照。
 
-**注意**：この時点で compose コンテナはまだ動いている；80/443/53/853/51413 を bind する k3s Pod はポート競合で失敗する——想定内。
+起動前にポートを解放する。Node.js、jq、flock、nerdctl、BuildKit と非公開マウントが必要。初期化は不足した nginx 基本ファイルと公開 webroot を供給し、永続データは復元しない。`kits core-ready` は主ドメインと SNI を使ってローカル TLS を検証する。IP と Host ヘッダーだけでは代用できない。
 
 ## 3. 証明書準備（acme モジュールの置換）
 
@@ -143,16 +141,9 @@ kubectl get secret -n g41 g41-tls            # 存在すれば準備完了
 ## 4. 切替（cutover）
 
 ```bash
-# 1. compose コンテナを全部停止（コンテナとデータはロールバック用に保持；docker デーモンは構築用に残す）
-docker compose stop
-
-# 2. 再適用してポート競合の Pod を正常化
-./g41.sh k3s apply --all
-
-# 3. 観察
+./g41.sh kits health
 ./g41.sh k3s status
 kubectl get pods -n g41 -w                     # 全部 Running/Ready
-curl -sk https://g41.moe/ | head               # サイト確認
 ./g41.sh kits reload                           # Redis ホットリロード確認
 ```
 
@@ -224,10 +215,10 @@ Secret が既にある」ときは現れず、空クラスタでのみ露呈す�
 
 | 操作 | コマンド |
 |---|---|
-| モジュール導入 | `./g41.sh kits install -y <m>`（組立 + 構築 + apply 一括） |
+| モジュール導入 | `./g41.sh kits install <m>`（依存と共有設定も含む） |
 | モジュール削除 | `./g41.sh kits disable <m>`（v2：アンインストール＝無効化；`kits del` は退役） |
-| 全量再適用 | `./g41.sh k3s apply --all` |
-| ローカルイメージ再構築 | `./g41.sh k3s build` |
+| 全量再適用 | `./g41.sh kits deploy` |
+| ローカルイメージ再構築 | `./k3s/host/g41-image-build.sh` |
 | データホットリロード | `./g41.sh kits reload` |
 | ログ | `kubectl logs -n g41 deploy/<name> -f` |
 | 証明書ローテーション | 全自動（cert-manager 更新 → Reloader が nginx/dns/hy2 をローリング再起動） |
