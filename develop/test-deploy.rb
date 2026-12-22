@@ -11,7 +11,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
   Dir.chdir(root) do
     files = `git ls-files kits k3s develop/fixtures`.lines.map(&:chomp)
     abort '未列到模块' unless $?.success? && files.include?('kits/ajar/info.json')
-    (files + %w[g41.sh develop/reconcile.mjs develop/module-plan.mjs develop/modules-data.mjs]).each do |file|
+    (files + %w[g41.sh develop/reconcile.mjs develop/module-plan.mjs develop/modules-data.mjs develop/module-state.mjs develop/seed-check.mjs]).each do |file|
       next unless File.file?(file)
       dest = File.join(tmp, file)
       FileUtils.mkdir_p(File.dirname(dest))
@@ -41,8 +41,15 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         else
           docs.each{|o| puts JSON.generate(o)}
         end
+      elsif ARGV[0]=='exec' && ARGV[-2]=='-e'
+        abort if ARGV.last.include?('mock-secret')
+        exec({'RELOAD_SECRET'=>'mock-secret'},'node','-r','./fake-api.cjs','-e',ARGV.last)
       elsif ARGV[0]=='rollout'
         exit 1 if ENV['NOT_READY']
+      elsif ARGV[0]=='cluster-info'
+        exit 0
+      elsif ARGV[0]=='delete' && ARGV[2]=='neighbor'
+        log 'delete neighbor'
       elsif ARGV[0] == 'create'
         job = JSON.parse(STDIN.read).dig('spec','template','spec','containers',0)
         node, file, *args = job.fetch('command')
@@ -58,9 +65,12 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         puts '{"status":{"active":1}}' if ENV['ACTIVE']
       elsif ARGV[0] == 'get' && ARGV[1]=='deployments'
         n = ENV['NOT_READY'] ? 0 : 1
-        puts JSON.generate(items:[{metadata:{name:'ajar',generation:2},spec:{replicas:1},status:{observedGeneration:2,updatedReplicas:1,readyReplicas:n,availableReplicas:n}}])
+        names = Dir['kits/*/k3s/deployment.yaml'].map{|f| YAML.load_file(f).dig('metadata','name')}
+        puts JSON.generate(items:names.map{|m| {metadata:{name:m,generation:2},spec:{replicas:1},status:{observedGeneration:2,updatedReplicas:1,readyReplicas:n,availableReplicas:n}}})
       elsif ARGV[0]=='get'
         puts JSON.generate(items:[{metadata:{name:'neighbor',labels:{'app.kubernetes.io/managed-by'=>'kits-reconciler'}}}])
+      elsif ARGV[0]=='patch' && ARGV[1]=='deployment'
+        log "scale #{ARGV[2]} #{JSON.parse(ARGV.last).dig('spec','replicas')}"
       elsif ARGV[0]=='patch'
         s = JSON.parse(ARGV.last).fetch('status')
         log "patch #{ARGV[2]} #{s['phase']} #{s['observedGeneration']}"
@@ -97,5 +107,91 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     abort '单模块污染共享目录' if File.exist?('dist') || File.exist?('.wr')
     File.write('kits/ajar/k3s/foreign.yaml',File.read('kits/tracker/k3s/service.yaml'))
     run('node develop/reconcile.mjs --apply --only ajar',match:/清单不属于/)
+    File.delete('kits/ajar/k3s/foreign.yaml')
+    run('./g41.sh kits nonexistent')
+    run('./g41.sh kits fixture remove ../ajar')
+    run('./g41.sh kits fixture create test_both',ok:true)
+    run('./g41.sh kits fixture create test_both')
+    run('./g41.sh kits disable test_both --dry-run',ok:true)
+    run('./g41.sh kits deploy test_both --dry-run',ok:true)
+    run('./g41.sh kits install test_both --dry-run',ok:true)
+    run('./g41.sh kits install tile_mail --dry-run',ok:true)
+    File.rename('kits/test_both/.local','kits/test_both/hidden')
+    run('./g41.sh kits validate test_both',env:{'G41_CI'=>'0'},match:/MissingLocal/)
+    run('./g41.sh kits validate test_both',env:{'G41_CI'=>'1'},ok:true)
+    run('./g41.sh kits install test_both --dry-run',env:{'G41_CI'=>'1'},match:/MissingLocal/)
+    run('./g41.sh kits fixture remove test_both',ok:true)
+    abort unless Dir['state/fixtures/test_both-*/hidden/hello.txt'].size == 1
+    Dir.mkdir('kits/test_service')
+    run('./g41.sh kits validate')
+    run('./g41.sh kits fixture remove test_service')
+    Dir.rmdir('kits/test_service')
+    run('./g41.sh kits disable home --dry-run')
+    run('./g41.sh kits disable tile_apps --dry-run',match:/仍依赖/)
+    run('./g41.sh kits disable bt --dry-run',match:/共享/)
+    run('./g41.sh kits upgrade tracker --to')
+    run('./g41.sh kits rollback tracker --to 1.2.3')
+    original = File.read('kits/tracker/info.json')
+    run('./g41.sh kits upgrade tracker --to 1.2.3',writes:['build'])
+    abort unless File.read('kits/tracker/info.json') == original && !File.exist?('state/versions/tracker.prev')
+    run('./g41.sh kits upgrade tracker --to 1.2.3 --no-apply',ok:true)
+    abort unless File.read('kits/tracker/k3s/deployment.yaml').include?('g41k3s/tracker:1.2.3') && !File.exist?('state/versions/tracker.prev')
+    File.write('.env',"G41_BACKEND=compose\n")
+    run('./g41.sh kits disable tile_mail')
+    abort if File.exist?('state/disabled/tile_mail')
+    FileUtils.mkdir_p('state/disabled'); FileUtils.touch('state/disabled/tile_mail')
+    run('./g41.sh kits enable tile_mail')
+    abort unless File.exist?('state/disabled/tile_mail')
+    run('./g41.sh kits content',ok:true)
+    cm = YAML.load_file('dist/g41-content.yaml')
+    abort if cm['data'].key?('tile.tile_mail.json')
+    def seed(cm,ok)
+      output, status = Open3.capture2e('node','develop/seed-check.mjs',stdin_data:cm.to_json)
+      abort output unless status.success? == ok
+      puts "✔ 种子：#{output}"
+    end
+    seed(cm,true)
+    File.write('fake-api.cjs', <<~'JS')
+      const fs = require('node:fs'), seed = require('./cm.json').data;
+      fs.readdirSync = p => { if(p !== '/seed') throw Error(p); return ['..data', ...Object.keys(seed)] };
+      fs.readFileSync = p => seed[p.slice('/seed/'.length)];
+      global.fetch = async (url, options) => {
+        if(url.endsWith('/admin/reload')) {
+          if(options.method !== 'POST' || JSON.parse(options.body).secret !== 'mock-secret') throw Error('认证参数错误');
+          return {ok:!process.env.DENY,status:403,json:async()=>({status:'ok'})};
+        }
+        return {ok:true,json:async()=>process.env.STALE ? {} : JSON.parse(seed['data.home.modules.json'])};
+      };
+    JS
+    File.write('cm.json',cm.to_json)
+    [{}, {'DENY'=>'1'}, {'STALE'=>'1'}].each do |env|
+      out, status = Open3.capture2e(env,'node','develop/seed-check.mjs','reload',stdin_data:cm.to_json)
+      abort out unless status.success? == env.empty? && !out.include?('mock-secret')
+      puts "✔ 容器内重载 #{env.keys.join} → #{status.exitstatus}"
+    end
+    %w[_map.json data.home.modules.json tile.home.json].each{|k| seed({'data'=>cm['data'].except(k)},false)}
+    Dir['kits/*/info.json'].each do |path|
+      (JSON.parse(File.read(path))['local'] || []).each do |item|
+        src = File.join(File.dirname(path),'.local',item.fetch('file'))
+        FileUtils.mkdir_p(File.dirname(src))
+        item.key?('dir') ? FileUtils.mkdir_p(src) : FileUtils.touch(src)
+      end
+    end
+    FileUtils.touch('state/disabled/ajar')
+    File.write('writes','')
+    output, status = Open3.capture2e('node','develop/reconcile.mjs','--apply')
+    actual = File.readlines('writes',chomp:true)
+    abort "#{output}\n#{actual}" unless status.success? && actual.include?('scale ajar 0') && !actual.include?('Deployment ajar') &&
+      actual.include?('patch ajar Disabled 7') && actual.include?('delete neighbor') && actual.count('Service tracker') == 1
+    puts '✔ 全量协调：停用目标只缩容、CR Disabled，tracker Service 唯一，回收受管旧 CR'
+    output, status = Open3.capture2e({'NOT_READY'=>'1'},'node','develop/reconcile.mjs','--apply')
+    abort output if status.success? || !output.include?('Degraded')
+    puts '✔ 全量有未就绪工作负载：拒绝成功'
+    f = 'kits/tile_flake/info.json'
+    File.write(f,JSON.parse(File.read(f)).merge('requires'=>['tile_flake']).to_json)
+    run('./g41.sh kits validate tile_flake',match:/依赖环/)
+    File.write(f,'{')
+    run('./g41.sh kits upgrade tile_flake --to 1 --no-apply')
+    abort unless File.read(f)=='{'
   end
 end

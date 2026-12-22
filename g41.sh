@@ -136,25 +136,28 @@ do_init_k3s() {
   # 而 Deployment 看起来是好的。
   echo '=== 构建自建镜像 ==='
   if [ -x /opt/g41/k3s/host/g41-image-build.sh ]; then
-    /opt/g41/k3s/host/g41-image-build.sh || echo "⚠ 镜像构建有失败（见 /tmp/g41-build-*.log）"
+    /opt/g41/k3s/host/g41-image-build.sh || return 1
   else
-    echo "⚠ 找不到 /opt/g41/k3s/host/g41-image-build.sh —— 镜像未构建（没能验到）"
+    echo "缺少构建脚本"; return 2
   fi
   # 从零时 g41-content/g41-api-src 还不存在，redis 的 server-js 卷会卡在
   # ContainerCreating（configmap not found）。stage 之前先生成并 apply。
   echo "=== 内容种子与 api 源码 ==="
-  ./g41.sh kits content >/dev/null && kubectl apply -f dist/g41-content.yaml 2>&1 | tail -1
-  ./g41.sh kits api-src >/dev/null && kubectl apply -f dist/g41-api-src.yaml 2>&1 | tail -1
+  ./g41.sh k3s base
+  ./g41.sh kits content >/dev/null || return 1
+  kubectl apply -f dist/g41-content.yaml || return 1
+  ./g41.sh kits api-src >/dev/null || return 1
+  kubectl apply -f dist/g41-api-src.yaml || return 1
   ./g41.sh k3s stage
-  # v2：stage 只按旧阶段 scale 了 core 与部分模块，其余模块停在 0/0。
-  # reconciler 按目录 apply 所有 workload，跑一次把它们拉回 1/1。
+  # 逐个启动后再同步 CR 和状态快照。
   if [ -x /opt/g41/k3s/host/g41-image-build.sh ]; then
-    ./g41.sh kits reconcile || echo "⚠ reconcile 失败（模块 workload 可能停在 0/0）"
+    ./g41.sh kits reconcile || return 1
+    kits_publish_content || return 1
   fi
   if kits_core_ready; then
     echo "core 就绪，可以装模块"
   else
-    echo "⚠ core 未就绪——上面的 ✘ 指名了哪一条"
+    echo "⚠ core 未就绪——上面的 ✘ 指名了哪一条"; return 1
   fi
   show_ascii
 }
@@ -229,10 +232,10 @@ kit_core() {
 
 kits_help() {
   echo "Usage: $0 kits [install|disable|enable|upgrade|rollback|status|validate|verify|health|...] [module]"
-  echo "  kits install <mod> [--dry-run] [--no-build] 装模块（verify → build → content → export → reconcile）"
-  echo "  kits disable <mod> / enable <mod>            禁用/启用（disable = 卸载；persist 备份/恢复）"
-  echo "  kits upgrade <mod> --to <ver> [--no-apply]  版本号 + 重建镜像 + reconcile（--no-apply 只改 info.json）"
-  echo "  kits rollback <mod> [--to <ver>]            回滚到上一版"
+  echo "  kits install <mod> [--dry-run] [--no-build] 装模块（校验依赖 → 可选出包 → 全量协调）"
+  echo "  kits disable <mod> / enable <mod>            禁用/启用（disable = 卸载；persist 原地保留）"
+  echo "  kits upgrade <mod> --to <ver> [--no-apply]  版本号 + 重建镜像 + reconcile（--no-apply 只改本地声明）"
+  echo "  kits rollback <mod>                         使用上一版记录及已有镜像，不重建"
   echo "  kits status [mod] [--cluster]               状态（--cluster 读 Module CR 与集群对象）"
   echo "  kits validate [mod]                         v2 字段与 .local 校验（MissingLocal 失败）"
   echo "  kits verify <mod>                           L1 自身 → L2 依赖 → L4 .local"
@@ -244,7 +247,7 @@ kits_help() {
   echo "  kits ui [--once] [--no-cluster]            终端模块面板（↑↓ 选择 / 回车详情 / r 刷新 / q 退出）"
   echo "  kits core-ready                             core 六条就绪判据"
   echo "  kits export <mod> | remote <url> | pack     出包、远程安装、归档"
-  echo "  kits selftest [mod] | simulate              模块自检、trace 模式"
+  echo "  kits selftest [mod] | images --verify       模块自检、镜像核对"
   echo "  backend [get|k3s] | k3s [apply|build|status]"
   echo "  （kits add / del / check 已退役，返回 2）"
   exit 0
@@ -413,21 +416,7 @@ kits_verify() {
     done
   fi
 
-  # L4 — .local file validation
-  echo "  L4 .local files..."
-  local item_count=$(jq '.local | length' "$md/info.json" 2>/dev/null)
-  if [ -n "$item_count" ] && [ "$item_count" -gt 0 ] 2>/dev/null; then
-    local i=0
-    while [ $i -lt $item_count ]; do
-      local lf=$(jq -r ".local[$i].file" "$md/info.json" 2>/dev/null)
-      local lsrc="$md/.local/$lf"
-      if [ ! -f "$lsrc" ] && [ ! -d "$lsrc" ]; then
-        echo "  WARN: .local file missing: $lsrc"
-      fi
-      i=$((i+1))
-    done
-  fi
-
+  # L4 已在 kits_validate 严格检查。
   [ $errors -gt 0 ] && { echo "FAIL: $errors error(s)"; return 1; }
   echo "PASS"
   return 0
@@ -494,19 +483,18 @@ k3s_apply_base() {
   fi
 
   # 从零初始化时 namespace g41 还不存在：Secret/Deployment 都会 apply 失败。
-  kubectl create namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null 2>&1 || true
+  kubectl create namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null || return 1
+  kubectl apply -f k3s/crd/ || return 1
+  kubectl apply -f k3s/rbac/ || return 1
   # secret: whole .env as g41-env (declarative, idempotent, self-updating)
   #   - namespace g41: workloads (redis/api/nginx/hy2/…)
   #   - namespace cert-manager: ClusterIssuer 的 apiKeySecretRef 要求 Secret
   #     与 cert-manager 部署同命名空间
   kubectl create secret generic g41-env --from-env-file=.env \
-    --namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f -
-  kubectl get ns cert-manager >/dev/null 2>&1 && \
-    kubectl create secret generic g41-env --from-env-file=.env \
-    --namespace cert-manager --dry-run=client -o yaml | kubectl apply --validate=false -f -
+    --namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f - || return 1
   # ClusterIssuer + Certificate rendered from .env (domains are deployment-specific)
   local dns="" d
-  source .env 2>/dev/null
+  source .env || return 1
   dns="    - \"$G41_DOMAIN\"\n    - \"*.$G41_DOMAIN\""
   # 只签 G41_DOMAIN 与它的通配符。EXTRA 域名（maidkihara.moe/kitsunori.moe）的 zone
   # 不在同一个 Cloudflare 账号下，DNS01 找不到 zone 会让整张 Certificate 卡死
@@ -515,11 +503,11 @@ k3s_apply_base() {
   if ! kubectl get pods -n cert-manager -l app.kubernetes.io/name=webhook --no-headers 2>/dev/null | grep -q Running; then
     echo "  [k3s] 安装 cert-manager"
     kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.2/cert-manager.yaml || return 1
-    kubectl wait --for=condition=Available deployment -n cert-manager --all --timeout=180s 2>&1 | tail -2
+    kubectl wait --for=condition=Available deployment -n cert-manager --all --timeout=180s 2>&1 | tail -2 || return 1
   fi
   # cert-manager namespace 的 g41-env：ClusterIssuer 的 CF_Key 从这里读。
-  # 上面的首次创建发生在安装 cert-manager 之前，namespace 还不存在，会被跳过。
-  kubectl create secret generic g41-env --from-env-file=.env --namespace cert-manager --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null 2>&1 || true
+  # 只在 namespace 创建后执行。
+  kubectl create secret generic g41-env --from-env-file=.env --namespace cert-manager --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null || return 1
   if kubectl get pods -n cert-manager -l app.kubernetes.io/name=webhook --no-headers 2>/dev/null | grep -q Running; then
     printf 'apiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: g41-issuer\nspec:\n  acme:\n    server: https://acme-v02.api.letsencrypt.org/directory\n    email: %s\n    privateKeySecretRef:\n      name: g41-issuer-key\n    solvers:\n    - dns01:\n        cloudflare:\n          email: %s\n          apiKeySecretRef:\n            name: g41-env\n            key: CF_Key\n        cnameStrategy: Follow\n' "$ACME_EMAIL" "$CF_Email" | kubectl apply --validate=false -f -
     printf 'apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: g41-tls\n  namespace: g41\nspec:\n  secretName: g41-tls\n  issuerRef:\n    name: g41-issuer\n    kind: ClusterIssuer\n  dnsNames:\n%b' "$dns" | kubectl apply --validate=false -f -
@@ -584,11 +572,13 @@ k3s_apply() {
   k3s_apply_base
   if [ "$1" = "--all" ]; then
     for m in kits/*/; do
+      [ ! -f "state/disabled/$(basename "$m")" ] || continue
       dir="${m%/}/k3s"
       [ -d "$dir" ] && for f in "$dir"/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
     done
   else
     for m in $(ls kits 2>/dev/null); do
+      [ ! -f "state/disabled/$m" ] || continue
       dir="kits/$m/k3s"
       [ -d "$dir" ] && for f in "$dir"/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
     done
@@ -598,30 +588,32 @@ k3s_apply() {
 }
 
 k3s_stage() {
-  # 分阶段部署（1GB 机防 Pod 启动风暴）：
-  # 应用全部 manifest → 全部缩 0 → 按依赖顺序逐个拉起并等待 Ready
+  # 先建所有 Service（nginx 配置需要 DNS），再逐个应用 Deployment。
+  # 不再 scale --all：旧名单会把新模块和同命名空间的其它服务永久缩成 0。
   k3s_ready || return 1
   k3s_link_root
   local f m dir
   [ -d "k3s/base" ] && for f in k3s/base/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
   k3s_apply_base
-  for m in kits/*/; do
-    dir="${m%/}/k3s"
-    [ -d "$dir" ] && for f in "$dir"/*.yaml; do [ -f "$f" ] && kubectl apply --validate=false -f "$f"; done
-  done
-  k3s_nginx_conf_apply
-  kubectl scale deployment -n g41 --replicas=0 --all 2>/dev/null
-  local order="redis nginx dns download hako blc hy2"
-  for m in $order; do
-    echo "  [stage] scale up $m"
-    kubectl scale deployment -n g41 "$m" --replicas=1 2>/dev/null
-    local tries=0 ready=""
-    while [ $tries -lt 36 ]; do
-      ready=$(kubectl get deploy -n g41 "$m" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)
-      [ "$ready" = "1" ] && break
-      sleep 10; tries=$((tries+1))
+  local -a deployments=()
+  local kind
+  for dir in kits/redis kits/nginx kits/*; do
+    [ -d "$dir/k3s" ] && [ ! -f "state/disabled/${dir##*/}" ] || continue
+    for f in "$dir"/k3s/*.yaml "$dir"/k3s/*.yml; do
+      [ -f "$f" ] || continue
+      [[ " ${deployments[*]} " != *" $f "* ]] || continue
+      kind=$(kubectl create --dry-run=client --validate=false -f "$f" -o jsonpath='{.kind}') || return 1
+      case "$kind" in
+        Deployment) deployments+=("$f");;
+        Service) kubectl apply -f "$f" || return 1;;
+        *) echo "$f: stage 只接受每文件一个 Deployment 或 Service"; return 1;;
+      esac
     done
-    [ "$ready" = "1" ] && echo "  [stage] $m ready" || echo "  [stage] $m 未就绪（继续下一个）"
+  done
+  k3s_nginx_conf_apply || return 1
+  for f in "${deployments[@]}"; do
+    kubectl apply -f "$f" || return 1
+    kubectl rollout status -n g41 -f "$f" --timeout=360s || return 1
   done
   echo "stage done."
 }
@@ -632,17 +624,17 @@ k3s_nginx_conf_apply() {
   # （v2 第五条管道），不再读 .gx/conf.d —— 那是 compose 装配产物，
   # k3s 下没有消费者，新模块的 site 永远进不去。
   # stage=draft 的模块跳过：它们的 server 会抢入口（ajar/dsh-relay 都写 dsh.*）。
-  [ -d .gx ] || { echo "  [k3s] nginx conf: .gx 未装配，跳过"; return 0; }
-  [ -f .gx/nginx.conf ] || { echo "  [k3s] nginx conf: .gx/nginx.conf 缺失，跳过"; return 0; }
+  [ -s .gx/nginx.conf ] && [ -s .gx/mime.types ] || { echo '缺少 .gx/nginx.conf 或 mime.types'; return 1; }
   # 不 delete：delete+create 会换 ConfigMap UID，kubelet 的挂载仍指向旧对象，
   # watcher 永远看不到更新。原地 apply 才能让卷同步。
   kubectl create configmap nginx-main --namespace g41 --from-file=nginx.conf=.gx/nginx.conf --from-file=mime.types=.gx/mime.types \
-    --dry-run=client -o yaml | kubectl apply --validate=false -f -
+    --dry-run=client -o yaml | kubectl apply --validate=false -f - || return 1
 
   local tmp; tmp=$(mktemp -d)
   local m f base sub prefix stage
   for m in $(ls kits 2>/dev/null); do
     [ -f "kits/$m/info.json" ] || continue
+    [ ! -f "state/disabled/$m" ] || continue
     stage=$(jq -r '.site.stage // "live"' "kits/$m/info.json" 2>/dev/null)
     [ "$stage" = "draft" ] && continue
     [ -d "kits/$m/site" ] || [ -d "kits/$m/.local/site" ] || continue
@@ -661,9 +653,9 @@ k3s_nginx_conf_apply() {
     done
   done
   for sub in zones upstreams servers locations; do
-    [ -d "$tmp/$sub" ] || continue
+    mkdir -p "$tmp/$sub" || return 1
     kubectl create configmap "nginx-conf-$sub" -n g41 --from-file="$tmp/$sub" \
-      --dry-run=client -o yaml | kubectl apply --validate=false -f -
+      --dry-run=client -o yaml | kubectl apply --validate=false -f - || return 1
   done
   rm -rf "$tmp"
   echo "  [k3s] nginx conf ConfigMaps applied (from kits/*/site)"
@@ -793,55 +785,24 @@ kits_list() {
   printf '\e[?25h\n'
 }
 
+# 只有容器里完整的 /seed 与集群内容一致才请求重载；不把凭据写到命令参数。
 kits_reload() {
-  local secret=""
-  source .env 2>/dev/null
-  secret="${RELOAD_SECRET:-}"
-  if [ -z "$secret" ]; then
-    echo "ERROR: RELOAD_SECRET not set in .env"
-    echo "Generate one and add to .env: RELOAD_SECRET=<random_string>"
-    return 1
-  fi
-  echo "Hot-reloading Redis data..."
-  local node_script="
-    var http=require('http');
-    var data=JSON.stringify({secret:'$secret'});
-    var req=http.request({hostname:'127.0.0.1',port:5800,path:'/admin/reload',method:'POST',headers:{'Content-Type':'application/json','Content-Length':data.length}},function(res){
-      var body='';res.on('data',function(c){body+=c;});
-      res.on('end',function(){console.log(body);process.exit(res.statusCode===200?0:1);});
-    });
-    req.on('error',function(e){console.error(e.message);process.exit(1);});
-    req.write(data);req.end();
-  "
-  case "$(backend_get)" in
-    k3s)
-      k3s_ready >/dev/null 2>&1 || return 1
-      # api 不是独立的 Deployment —— 它是 redis Deployment 的第二个容器
-      # （kits/redis/k3s/deployment.yaml）。原先写 `deploy/api`，那条 exec 在本
-      # 部署里永远失败，于是「零停机热重载」只能报一句指向错误方向的错。
-      kubectl exec -n g41 deploy/redis -c api -- node -e "$node_script" 2>/dev/null || {
-        echo "ERROR: Reload failed. Ensure the redis Deployment's api container is running."
-        return 1
-      }
-      ;;
-    *)
-      docker compose exec -T api node -e "$node_script" 2>/dev/null || {
-        # backend=compose 而机器上跑的是 k3s 时，上面的失败只会报「api container
-        # is not running」——指向错误的方向。检测到 k3s 里真有 api 容器就改成
-        # 报真正的诊断（.env 缺 G41_BACKEND=k3s 是已知的漂移形态）。
-        if command -v kubectl >/dev/null 2>&1 && \
-           kubectl get pods -n g41 -l app.kubernetes.io/name=api --no-headers 2>/dev/null | grep -q Running; then
-          echo "ERROR: reload failed via compose, but a k3s 'api' container is Running."
-          echo "       backend=$(backend_get) — switch with: ./g41.sh backend k3s"
-        else
-          echo "ERROR: Reload failed. Ensure api container is running."
-        fi
-        return 1
-      }
-      ;;
-  esac
-  echo
-  echo "Reload complete. Tiles, i18n, and links refreshed."
+  [ "$(backend_get)" = k3s ] || { echo '需要 k3s 后端'; return 2; }
+  kubectl get cm g41-content -n g41 -o json | node develop/seed-check.mjs reload || return 1
+  echo '内容已投影，API 已确认重载'
+}
+
+kits_api_loaded() {
+  local expected actual
+  expected=$(sha256sum kits/redis/store/server.js | cut -d' ' -f1) || return 1
+  actual=$(kubectl exec -n g41 deploy/redis -c api -- sha256sum /app/server.js | cut -d' ' -f1) || return 2
+  [ "$actual" = "$expected" ] || { echo 'API subPath 仍为旧源码。未自动重启；请评估维护窗口。'; return 1; }
+}
+
+kits_publish_content() {
+  kits_content || return 1
+  kubectl apply -f dist/g41-content.yaml || return 1
+  kits_reload
 }
 
 # ==== 模块版本与远程分发（2026-11-07 加）====
@@ -934,6 +895,7 @@ v2_content_rows() {
 }
 
 kits_content() {
+  node develop/module-plan.mjs validate || return 1
   local out="dist/g41-content.yaml" exclude="" disabled_list="" f
   for f in state/disabled/*; do
     [ -f "$f" ] && disabled_list="$disabled_list $(basename "$f")"
@@ -995,12 +957,9 @@ kits_content() {
 
   # 模块状态数据（data.home.modules）：homete 的模块面板（目录事实 + CR phase）。
   # 读不到集群时 clusterReadable:false——不冒充 Ready。
-  if [ -f develop/modules-data.mjs ] && command -v node >/dev/null 2>&1; then
-    local mddata; mddata=$(mktemp)
-    if node develop/modules-data.mjs > "$mddata" 2>/dev/null && [ -s "$mddata" ]; then
-      printf 'data.home.modules.json\t%s\thome\n' "$mddata" >> "$plan"
-    fi
-  fi
+  local mddata; mddata=$(mktemp) || return 1
+  node develop/modules-data.mjs > "$mddata" && [ -s "$mddata" ] || { echo '模块快照生成失败'; return 1; }
+  printf 'data.home.modules.json\t%s\thome\n' "$mddata" >> "$plan"
 
   # 同一个类型可能被多个 provider 以**不同目录**声明，那才是真冲突；取第一个并提示。
   # 注意顺序：先按整行去重，再找重复的 type —— 否则每个消费模块都会往 mapent 里加一行，
@@ -1061,8 +1020,8 @@ kits_content() {
     echo "ERROR: 除了映射以外一个内容键都没生成 —— 没有可种的内容"
     rm -f "$plan" "$mapent" "$mapfile" "$tmp"; return 1
   fi
-  rm -f "$plan" "$mapent" "$mapfile"
-  mv -f "$tmp" "$out"
+  rm -f "$plan" "$mapent" "$mapfile" "$mddata"
+  mv -f "$tmp" "$out" || return 1
   echo "内容种子: $out（$n 个键，$total 字节）"
 }
 
@@ -1100,7 +1059,7 @@ kits_api_src() {
     cm_emit "server.js" "$src"
   } > "$tmp"
   grep -q '^  server.js:' "$tmp" || { echo "ERROR: 生成的清单里没有 server.js 键"; rm -f "$tmp"; return 1; }
-  mv -f "$tmp" "$out"
+  mv -f "$tmp" "$out" || return 1
   echo "api 源码: $out（$(wc -c < "$src" | tr -d ' ') 字节）"
 }
 
@@ -1128,124 +1087,35 @@ kits_backup() {
   echo "轮转完成，保留最近 $keep 份"
 }
 
-# 模块现状账（2026-11-10）：仓库侧事实 + 可选集群侧事实。
-#
-# 为什么需要它：设施现在能建版本、能发、能回滚，但没有一张「现在装了什么、
-# 清单指向哪个镜像、内容键是谁供的」的账。查这些要翻四个地方：
-# info.json、k3s 清单、kits content 的产物、集群里的 Deployment。
-# 这四条一旦不一致，**每一处单独看都是对的**。
-# k3s 原生的「装一个模块」（2026-11-10）。
-#
-# 为什么不是复用 `kits add`：那条路是**宿主内容装配**（往 .rd/data、.gx 铺硬链接），
-# 而内容已经改由 ConfigMap 供给——现在跑它只会往宿主铺一批没人读的文件。
-# 装了看起来没坏，页面也正常，**因为真正生效的是另一条路**。这种死路留着最危险。
-#
-# 这里只做四件事，每一步都能单独查：
-#   1. verify（已有的 L1–L4）
-#   2. 自建镜像先构建（否则 apply 下去就是 ImagePullBackOff）
-#   3. 刷新内容种子与 api 源码（仓库级生成物，幂等）
-#   4. 导出该模块的包并 apply（包里的镜像 tag 已钉版本）
+# 安装：校验依赖闭包，目标有清单时出包，实际发布统一走全量部署。
 kits_install() {
-  local m="" dry="" nohandoff=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --dry-run) dry="1";;
-      --no-build) nohandoff="1";;
-      -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) m="$1";;
+  local m='' dry='' nobuild='' dep deps
+  for arg in "$@"; do
+    case "$arg" in
+      --dry-run) dry=1;;
+      --no-build) nobuild=1;;
+      -*) echo "未知选项：$arg"; return 1;;
+      *) [ -z "$m" ] && [ -n "$arg" ] || return 1; m="$arg";;
     esac
-    shift
   done
-  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
-  [ -f "kits/$m/info.json" ] || { echo "ERROR: 模块 '$m' 不存在"; return 1; }
-
-  local be; be=$(backend_get)
-  if [ "$be" != "k3s" ]; then
-    echo "ERROR: backend=$be —— kits install 只实现 k3s 路径；compose 请用 kits add（没能验到）"
-    return 2
-  fi
-
-  # 依赖先装（2026-11-12）。这是 `kits add` 原本的语义，install 之前漏了。
-  # 放在校验之前：依赖装不上时，装本体没有意义。
-  # 深度上限防止 A depends B、B depends A 这种环把脚本拖死——环本身应该在校验里报，
-  # 但那是「理想」，这里是「别挂」。
-  local depth="${KITS_INSTALL_DEPTH:-0}"
-  if [ "${KITS_INSTALL_SKIP_DEPS:-0}" = "1" ]; then
-    echo "（批量模式：跳过依赖递归——本次会把所有模块都装一遍）"
-  elif [ "$depth" -lt 5 ]; then
-    local dep kc
-    kc=$(kit_core 2>/dev/null || echo "core")
-    for dep in $(jq -r '.depends[]?' "kits/$m/info.json" 2>/dev/null || true); do
-      [ "$dep" = "$m" ] && continue
-      # `core` 是虚拟依赖（.env 的 G41_CORE），不是 kits/ 下的目录——原 kits_add 也跳过它
-      [ "$dep" = "$kc" ] && continue
-      [ "$dep" = "core" ] && continue
-      [ -d "kits/$dep" ] || { echo "ERROR: 依赖 '$dep' 不在仓库里（kits/$dep）"; return 1; }
-      # 只装「有东西可装」的依赖：有 k3s 清单或有内容种子的
-      if [ -d "kits/$dep/k3s" ] || [ -f "kits/$dep/tile.json" ] || [ -f "kits/$dep/app.json" ] \
-         || [ -f "kits/$dep/link.json" ] || [ -d "kits/$dep/i18n" ] || [ -d "kits/$dep/data" ]; then
-        echo "→ 依赖 $dep"
-        KITS_INSTALL_DEPTH=$((depth+1)) kits_install "$dep" \
-          ${dry:+--dry-run} ${nohandoff:+--no-build} >/dev/null || {
-          echo "ERROR: 依赖 '$dep' 安装失败，停止"; return 1; }
-      fi
-    done
-  else
-    echo "WARN: 依赖递归超过 5 层（可能有环），跳过继续装本体"
-  fi
-
-  echo "=== 1/4 校验 $m ==="
-  kits_verify "$m" || return 1
-
-  local mode; mode=$(jq -r '.compose // "none"' "kits/$m/info.json" 2>/dev/null)
-  if [ "$mode" = "file" ] && [ -z "$nohandoff" ]; then
-    local bs="/opt/g41/k3s/host/g41-image-build.sh"
-    if [ -x "$bs" ]; then
-      echo "=== 2/4 构建镜像 ==="
-      "$bs" "$m" || { echo "ERROR: 镜像构建失败"; return 1; }
-    else
-      echo "=== 2/4 跳过构建：找不到 $bs（只在部署机上能建）==="
-      echo "    注意：包里的 tag 是版本化的，镜像不存在时 apply 后是 ImagePullBackOff"
-    fi
-  else
-    echo "=== 2/4 跳过构建（compose=$mode${nohandoff:+，--no-build}）==="
-  fi
-
-  echo "=== 3/4 刷新内容种子与 api 源码 ==="
-  # 这两份是**仓库级生成物**，与具体装哪个模块无关。批量装（kits add all / install all）时
-  # 每个模块都重生成一次 = 25 倍冗余，实测一轮要好几分钟。
-  # 批量的调用方负责先做一次，然后设 KITS_INSTALL_SKIP_SHARED=1 跳过。
-  if [ "${KITS_INSTALL_SKIP_SHARED:-0}" = "1" ]; then
-    echo "    跳过（批量模式：调用方已生成）"
-  else
-    kits_content >/dev/null || { echo "ERROR: 内容种子生成失败"; return 1; }
-    kits_api_src >/dev/null || { echo "ERROR: api 源码生成失败"; return 1; }
-    echo "    dist/g41-content.yaml + dist/g41-api-src.yaml"
-  fi
-
-  echo "=== 4/4 导出并应用 $m 的包 ==="
-  # content-only 模块没有 K8s 对象可导出（kits export 会报「没有产出任何对象」），
-  # 这不是失败：它的产物是内容键，由 g41-content 管。
+  [ -n "$m" ] || { echo '需要模块名'; return 1; }
+  [ "$(backend_get)" = k3s ] || { echo '需要 k3s 后端'; return 2; }
+  deps=$(node develop/module-plan.mjs install "$m") || return 1
+  [ ! -e "state/disabled/$m" ] || { echo "已禁用，请先 kits enable $m"; return 1; }
+  while read -r dep; do G41_CI=0 kits_verify "$dep" || return 1; done <<<"$deps"
   if [ -d "kits/$m/k3s" ]; then
     kits_export "$m" || return 1
   else
-    echo "    跳过导出：没有 k3s/ 目录（content-only）"
+    echo '无独立清单，不生成工作负载包'
   fi
-  local ver; ver=$(kit_version "$m")
-  local bundle="dist/$m-$ver.yaml"
-
-  if [ -n "$dry" ]; then
-    echo "    未加 --apply：包已生成，**没有**发送到集群"
-    echo "    应用: kubectl apply -f $bundle"
-    return 0
+  if [ -n "$dry" ]; then echo 'dry-run：未构建、未发布；正式安装会全量协调'; return 0; fi
+  echo '安装会更新共享内容，执行一次全量协调'
+  G41_CI=0 kits_validate || return 1
+  k3s_ready || return 2
+  if [ -z "$nobuild" ] && [ -d "kits/$m/k3s" ] && jq -e '.compose=="file"' "kits/$m/info.json" >/dev/null; then
+    ./k3s/host/g41-image-build.sh "$m" || return 1
   fi
-  command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
-  kubectl apply -f dist/g41-content.yaml 2>&1 | tail -1
-  kubectl apply -f dist/g41-api-src.yaml 2>&1 | tail -1
-  # v2：workload 与 site 由 reconciler 统一写；install 不再自己 apply bundle。
-  kits_reconcile || { echo "ERROR: reconcile 失败（bundle 仍在 $bundle）"; return 1; }
-  echo
-  echo "装完。核对：./g41.sh kits status $m --cluster"
+  kits_deploy ${nobuild:+--no-build}
 }
 
 kits_status() {
@@ -1254,11 +1124,12 @@ kits_status() {
     case "$1" in
       --cluster) cluster="1";;
       -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) only="$1";;
+      *) [ -z "$only" ] && [ -n "$1" ] || return 1; only="$1";;
     esac
     shift
   done
 
+  [ -z "$only" ] || node develop/module-plan.mjs validate "$only" || return 1
   printf '%-14s %-8s %-10s %-24s %s\n' MODULE VERSION POD IMAGES CONTENT
   printf '%-14s %-8s %-10s %-24s %s\n' ------ ------- --- ------ -------
   local m d ver pod img content
@@ -1266,10 +1137,6 @@ kits_status() {
     m=$(basename "$d")
     [ -f "$d/info.json" ] || continue
     [ -n "$only" ] && [ "$only" != "$m" ] && continue
-    # 只报「有 k3s 清单」或「有内容」或「已部署」的模块，其余是纯宿主模块
-    [ -d "$d/k3s" ] || [ -f "$d/tile.json" ] || [ -f "$d/app.json" ] || \
-      [ -f "$d/link.json" ] || [ -d "$d/i18n" ] || [ -d "$d/data" ] || continue
-
     ver=$(kit_version "$m")
     pod=$(jq -r '.k3s.pod // ""' "$d/info.json" 2>/dev/null || true)
     if [ -z "$pod" ] || [ "$pod" = "null" ]; then
@@ -1299,17 +1166,19 @@ kits_status() {
 
   if [ -n "$cluster" ]; then
     echo
-    echo '=== 集群侧（实际跑着的镜像）==='
+    echo '=== Deployment 期望镜像与就绪副本（不是运行时镜像摘要）==='
     command -v kubectl >/dev/null 2>&1 || command -v k3s >/dev/null 2>&1 || {
       echo "  没能验到：找不到 kubectl/k3s"; return 2; }
     local kc="kubectl"; command -v kubectl >/dev/null 2>&1 || kc="k3s kubectl"
-    $kc get deploy -n g41 -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.template.spec.containers[*].image}{"\n"}{end}' 2>/dev/null || {
+    local target=""
+    [ -z "$only" ] || target="${pod//_/-}"
+    $kc get deploy -n g41 -o json | jq -r --arg target "$target" '.items[] | select($target=="" or .metadata.name==$target) | [.metadata.name, "\(.status.readyReplicas // 0)/\(.spec.replicas // 1)", .spec.template.spec.containers[].image] | @tsv' || {
       echo "  没能验到：读不到 Deployment"; return 2; }
     echo
     echo '=== Module（reconciler 的观测状态）==='
     $kc get modules -n g41 -o json 2>/dev/null \
-      | jq -r '.items[] | "  \(.metadata.name)\t\(.status.phase // "?")"' 2>/dev/null | sort \
-      || echo "  没能验到：读不到 Module"
+      | jq -r --arg name "${only//_/-}" '.items[] | select($name=="" or .metadata.name==$name) | "  \(.metadata.name)\t\(.status.phase // "?")"' | sort \
+      || { echo "  没能验到：读不到 Module"; return 2; }
   fi
 }
 
@@ -1374,13 +1243,6 @@ kits_images() {
   return 1
 }
 
-# 卸载（2026-11-10）：k3s 原生。
-#
-# 三件事必须一起说清楚，否则「删了」会是个错觉：
-#   1. 删 k3s 对象（按导出包 delete）
-#   2. 重生成内容种子并**排除**该模块 —— 配合 server.js 的过期键清理，
-#      重载后 Redis 里那份也会掉
-#   3. **仓库里该模块还在**：下一次 CD 会把它装回来。真要移除，得先删模块目录。
 # v2：卸载 = 禁用（2026-12-10 裁决）。不删对象、不清持久化。
 #
 # 禁用靠标记目录 state/disabled/<m>：reconciler 读它，把 site 与 workload 撤回、
@@ -1405,6 +1267,10 @@ kits_deploy() {
     echo "ERROR: backend=$be —— kits deploy 只实现 k3s 路径"; return 2
   fi
   echo "== 1/5 validate =="
+  if [ -z "$mod" ]; then
+    [ -s .gx/nginx.conf ] && [ -s .gx/mime.types ] && [ -d kits/home/webroot ] || { echo '缺少 nginx 基础配置或首页目录，未发布'; return 1; }
+    [ "$(readlink -f /opt/g41)" = "$PWD" ] || { echo '当前目录与 /opt/g41 不符，拒绝跨目录发布'; return 1; }
+  fi
   if [ -n "$mod" ]; then node develop/module-plan.mjs only "$mod" || return 1; fi
   G41_CI=0 kits_validate "$mod" || return 1
   echo "== 2/5 images =="
@@ -1431,39 +1297,22 @@ kits_deploy() {
   echo "== 5/5 apply + reconcile =="
   kubectl apply -f dist/g41-content.yaml >/dev/null || return 1
   kubectl apply -f dist/g41-api-src.yaml >/dev/null || return 1
-  ./g41.sh k3s apply --all || return 1
+  # 常规发布不应重装 cert-manager、重写 Secret 或抢在协调器之前应用工作负载。
+  kubectl apply -f k3s/crd/ || return 1
+  kubectl apply -f k3s/rbac/ || return 1
+  kubectl create configmap nginx-main -n g41 --from-file=nginx.conf=.gx/nginx.conf --from-file=mime.types=.gx/mime.types \
+    --dry-run=client -o yaml | kubectl apply -f - || return 1
   kits_reconcile || return $?
-  echo '已全量应用配置与清单'
+  kits_publish_content || return 1
+  kits_api_loaded || return 1
+  echo '已全量应用配置、清单并刷新内容'
 }
 
-# kits fixture [list|create|remove] [name]：验收夹具按需生成（不常驻生产）。
-# 模板在 develop/fixtures/<name>/；create 复制到 kits/<name>/（local/ → .local/）；
-# remove 只删 kits/ 里那份，且要求模板存在（不是夹具的目录拒绝删）。
 kits_fixture() {
-  local cmd="${1:-list}" name="${2:-test_both}"
-  case "$cmd" in
-    list)
-      echo "可用夹具（develop/fixtures/）："
-      for d in develop/fixtures/*/; do [ -d "$d" ] && echo "  $(basename "$d")"; done
-      ;;
-    create)
-      [ -d "develop/fixtures/$name" ] || { echo "ERROR: 没有夹具 '$name'（看 kits fixture list）"; return 1; }
-      [ -e "kits/$name" ] && { echo "ERROR: kits/$name 已存在——先 kits fixture remove $name"; return 1; }
-      cp -a "develop/fixtures/$name" "kits/$name"
-      if [ -d "kits/$name/local" ]; then
-        mkdir -p "kits/$name/.local"
-        cp -a "kits/$name/local/." "kits/$name/.local/"
-        rm -rf "kits/$name/local"
-      fi
-      echo "夹具已生成：kits/$name（用完记得 kits fixture remove $name）"
-      ;;
-    remove)
-      [ -d "kits/$name" ] || { echo "ERROR: kits/$name 不存在"; return 1; }
-      [ -d "develop/fixtures/$name" ] || { echo "ERROR: $name 不是夹具（develop/fixtures/ 没有它），拒绝删除"; return 1; }
-      rm -rf "kits/$name"
-      echo "夹具已移除：kits/$name"
-      ;;
-    *) echo "Usage: $0 kits fixture [list|create|remove] [name]"; return 1;;
+  case "${1:-list}" in
+    list) for d in develop/fixtures/*/; do [ -d "$d" ] && basename "$d"; done;;
+    create|remove) [ $# -le 2 ] || return 1; node develop/module-state.mjs "$1" "${2-test_both}";;
+    *) echo '用法：kits fixture [list|create|remove] [name]'; return 1;;
   esac
 }
 
@@ -1488,6 +1337,10 @@ kits_reconcile() {
         select(.command == ["node","/opt/g41/develop/reconcile.mjs","--apply"])
         | .command += (if $mod == "" then [] else ["--only",$mod] end)
         | .env += [{name:"KITS_RECONCILER_SHA256",value:$sha}]) | select(.spec.template.spec.containers|length==1)') || return 1
+  # 在单机上串行化检查、替换及等待；阻止后到者删除先到者刚创建的同名任务。
+  local lock
+  exec {lock}<k3s/reconciler/job.yaml || return 1
+  flock -n "$lock" || { echo '已有协调任务在运行，未中断'; return 1; }
   previous=$(kubectl get job kits-reconciler -n g41 --ignore-not-found -o json) || return 2
   if [ -n "$previous" ]; then
     jq -e 'any(.status.conditions[]?; (.type=="Complete" or .type=="Failed") and .status=="True")' <<<"$previous" >/dev/null || { echo '已有协调任务在运行，未中断'; return 1; }
@@ -1499,121 +1352,51 @@ kits_reconcile() {
   return "$rc"
 }
 
-kits_disable() {
-  local m="" dry=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --dry-run) dry="1";;
-      -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) m="$1";;
+kits_toggle() {
+  local op="$1" m='' dry='' pdir marker backup arg
+  shift
+  for arg in "$@"; do
+    case "$arg" in
+      --dry-run) dry=1;;
+      -*) echo "未知选项：$arg"; return 1;;
+      *) [ -z "$m" ] && [ -n "$arg" ] || return 1; m="$arg";;
     esac
-    shift
   done
-  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
-  [ -f "kits/$m/info.json" ] || { echo "ERROR: 模块 '$m' 不存在"; return 1; }
-  if [ -n "$dry" ]; then echo "将标记禁用：$m（--dry-run，未写标记）"; return 0; fi
-  mkdir -p state/disabled
-  : > "state/disabled/$m"
-  # persist：禁用不是清除。把它备份到 kits/<m>/.persist/（被 .gitignore 的 .*/ 忽略）。
-  local pdir
-  pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json" 2>/dev/null)
-  if [ -n "$pdir" ] && [ -d "$pdir" ]; then
-    mkdir -p "kits/$m/.persist"
-    if command -v rsync >/dev/null 2>&1; then
-      rsync -a --delete "$pdir/" "kits/$m/.persist/" 2>/dev/null && echo "persist 已备份（增量）：$pdir → kits/$m/.persist/"
-    else
-      cp -a "$pdir/." "kits/$m/.persist/" 2>/dev/null && echo "persist 已备份（全量，无 rsync）：$pdir → kits/$m/.persist/"
+  [ -n "$m" ] || { echo '需要模块名'; return 1; }
+  node develop/module-plan.mjs "$op" "$m" || return 1
+  marker="state/disabled/$m"
+  if [ "$op" = enable ] && [ ! -f "$marker" ]; then echo "$m 未禁用"; return 1; fi
+  if [ -n "$dry" ]; then echo "dry-run：$op $m，未写标记"; return 0; fi
+  [ "$(backend_get)" = k3s ] && k3s_ready || { echo '需要可访问的 k3s 后端'; return 2; }
+  kits_images --verify || return $?
+  G41_CI=0 kits_validate || return 1
+  mkdir -p state/disabled || return 1
+  if [ "$op" = disable ]; then
+    pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json") || return 1
+    if [ -n "$pdir" ]; then
+      [[ "$pdir" =~ ^\.[a-zA-Z0-9_-]+$ ]] && [ ! -L "$pdir" ] || { echo 'persist 路径非法'; return 1; }
+      if [ -d "$pdir" ]; then
+        mkdir -p "kits/$m/.persist" || return 1
+        backup=$(mktemp -d "kits/$m/.persist/snapshot.XXXXXXXX") || return 1
+        cp -a "$pdir/." "$backup/" || return 1
+        echo "文件快照：$backup（非事务备份）"
+      fi
     fi
+    : > "$marker" || return 1
+  else
+    rm -- "$marker" || return 1
   fi
-  echo "已标记禁用：$m"
-  echo "  site 与 workload 会在 reconcile 时撤回；persist 已备份、.local 原样保留。"
-  # 内容种子：reconciler 不写 g41-content，所以这里重新生成（kits_content 会跳过禁用模块）。
-  if command -v kubectl >/dev/null 2>&1 && kits_content >/dev/null 2>&1; then
-    kubectl apply -f dist/g41-content.yaml >/dev/null 2>&1 && echo "内容种子已更新（已排除 $m）"
+  echo "已记录期望状态 $op $m，原地保留 persist，不覆盖运行数据"
+  if ! kits_reconcile || ! kits_publish_content; then
+    echo '未确认生效，已保留期望状态。排除错误后执行 ./g41.sh kits deploy --no-build' >&2
+    return 1
   fi
-  kits_reconcile
 }
-
-kits_enable() {
-  local m="" dry=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --dry-run) dry="1";;
-      -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) m="$1";;
-    esac
-    shift
-  done
-  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
-  [ -f "state/disabled/$m" ] || { echo "ERROR: $m 未被禁用"; return 1; }
-  if [ -n "$dry" ]; then echo "将移除禁用标记：$m（--dry-run，未删除）"; return 0; fi
-  rm -f "state/disabled/$m"
-  # persist：从 kits/<m>/.persist/ 恢复到 persist.dir（disable 时备份的那份）。
-  local pdir
-  pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json" 2>/dev/null)
-  if [ -n "$pdir" ] && [ -d "kits/$m/.persist" ]; then
-    mkdir -p "$pdir"
-    if command -v rsync >/dev/null 2>&1; then
-      rsync -a "kits/$m/.persist/" "$pdir/" 2>/dev/null && echo "persist 已恢复（增量）：kits/$m/.persist/ → $pdir"
-    else
-      cp -a "kits/$m/.persist/." "$pdir/" 2>/dev/null && echo "persist 已恢复（全量，无 rsync）：kits/$m/.persist/ → $pdir"
-    fi
-  fi
-  echo "已移除禁用标记：$m"
-  if command -v kubectl >/dev/null 2>&1 && kits_content >/dev/null 2>&1; then
-    kubectl apply -f dist/g41-content.yaml >/dev/null 2>&1 && echo "内容种子已更新（含 $m）"
-  fi
-  kits_reconcile
-}
-
-kits_upgrade() {
-  local m="" to="" noapply=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --to) to="${2:-}"; shift 2; continue;;
-      --no-apply) noapply="1";;
-      -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) m="$1";;
-    esac
-    shift
-  done
-  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
-  [ -n "$to" ] || { echo "ERROR: --to <version> required"; return 1; }
-  [ -f "kits/$m/info.json" ] || { echo "ERROR: 模块 '$m' 不存在"; return 1; }
-  local cur; cur=$(kit_version "$m")
-  mkdir -p state/versions
-  printf '%s\n' "$cur" > "state/versions/$m.prev"
-  local tmp; tmp=$(mktemp)
-  jq --arg v "$to" '.version = $v' "kits/$m/info.json" > "$tmp" && mv "$tmp" "kits/$m/info.json"
-  echo "版本：$m $cur → $to（上一版记在 state/versions/$m.prev）"
-  if [ -n "$noapply" ]; then
-    echo "已改 kits/$m/info.json（未构建/未 reconcile）；提交后 CD 会固化。"
-    return 0
-  fi
-  if [ -x k3s/host/g41-image-build.sh ]; then
-    k3s/host/g41-image-build.sh "$m" || { echo "WARN: 镜像构建失败（见 /tmp/g41-build-$m.log）"; }
-  fi
-  kits_reconcile
-}
-
-kits_rollback() {
-  local m="${1:-}"
-  [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
-  [ -f "state/versions/$m.prev" ] || { echo "ERROR: 没有 $m 的上一版记录（state/versions/$m.prev）"; return 1; }
-  local prev; prev=$(cat "state/versions/$m.prev")
-  local tmp; tmp=$(mktemp)
-  jq --arg v "$prev" '.version = $v' "kits/$m/info.json" > "$tmp" && mv "$tmp" "kits/$m/info.json"
-  echo "版本：$m 回滚到 $prev"
-  if [ -x k3s/host/g41-image-build.sh ]; then
-    k3s/host/g41-image-build.sh "$m" || { echo "WARN: 镜像构建失败（见 /tmp/g41-build-$m.log）"; }
-  fi
-  kits_reconcile
-}
-
-kits_uninstall() {
-  # v2：卸载就是禁用。保留旧参数（--dry-run/--force）以不破坏现有调用。
-  kits_disable "$@"
-}
+kits_disable() { kits_toggle disable "$@"; }
+kits_enable() { kits_toggle enable "$@"; }
+kits_uninstall() { kits_disable "$@"; }
+kits_upgrade() { node develop/module-state.mjs upgrade "$@"; }
+kits_rollback() { node develop/module-state.mjs rollback "$@"; }
 
 # 生产体检（2026-11-11）。
 #
@@ -1629,8 +1412,7 @@ kits_uninstall() {
 # 从各模块的 content 类型生成映射 JSON（与 kits content 发给容器的 `_map.json` 同源）。
 # 缓存到文件，因为体检要按 60 多个键逐条查，每条跑一次 jq 太浪费。
 seed_map_json() {
-  local cache="${TMPDIR:-/tmp}/g41-seedmap.$$"
-  if [ -f "$cache" ]; then cat "$cache"; return 0; fi
+  local cache; cache=$(mktemp) || return 1
   local ent; ent=$(mktemp)
   : > "$ent"
   local d dep t dir f e m rows
@@ -1649,6 +1431,7 @@ seed_map_json() {
   ' > "$cache" 2>/dev/null
   rm -f "$ent"
   cat "$cache"
+  rm -f "$cache"
 }
 
 # 内容种子的键名 → 仓库源文件。**走同一份映射**（2026-11-12）：
@@ -1697,13 +1480,14 @@ MAP
     echo "键名映射失败 $bad 项"; return 1
   fi
   echo "=== 1/5 镜像存在性 ==="
-  kits_images --verify
-  case $? in 0) ;; 2) unverified=$((unverified+1));; *) failed=$((failed+1));; esac
+  local rc=0
+  kits_images --verify || rc=$?
+  case $rc in 0) ;; 2) unverified=$((unverified+1));; *) failed=$((failed+1));; esac
 
   echo
   echo "=== 2/5 内容比进程新（drift）==="
-  k3s_drift
-  case $? in 0) ;; 2) unverified=$((unverified+1));; *) failed=$((failed+1));; esac
+  rc=0; k3s_drift || rc=$?
+  case $rc in 0) ;; 2) unverified=$((unverified+1));; *) failed=$((failed+1));; esac
 
   echo
   echo "=== 3/5 内容种子与仓库逐键一致 ==="
@@ -1714,41 +1498,21 @@ MAP
     if [ -z "$cmjson" ]; then
       echo "  没能验到：读不到 g41-content"; unverified=$((unverified+1))
     else
-      local bad=0 checked=0 key b64 src want got
-      while IFS=' ' read -r key b64; do
-        [ -n "$key" ] || continue
-        # _map.json 是映射本身，不是内容 —— 跳过而不是「无法映射」
-        [ "$key" = "_map.json" ] && continue
-        # data.home.modules.json 是生成的（develop/modules-data.mjs）——没有仓库源文件
-        [ "$key" = "data.home.modules.json" ] && continue
-        # 键名 → 仓库源文件：单一来源在 seed_key_src（它有自检）
-        if ! src=$(seed_key_src "$key"); then
-          echo "  ⚠ 无法映射的键: $key"; bad=$((bad+1)); continue
-        fi
-        [ -f "$src" ] || { echo "  ⚠ 键 $key 没有对应的源文件（$src）"; bad=$((bad+1)); continue; }
-        want=$(sha256sum "$src" | awk '{print $1}')
-        got=$(printf '%s' "$b64" | base64 -d 2>/dev/null | sha256sum | awk '{print $1}')
-        checked=$((checked+1))
-        [ "$want" = "$got" ] || { echo "  ⚠ $key 与 $src 内容不同"; bad=$((bad+1)); }
-      done < <(echo "$cmjson" | jq -r '.data | to_entries[] | "\(.key) \(.value|@base64)"' 2>/dev/null)
-      if [ "$bad" -eq 0 ]; then
-        echo "  $checked 个键与仓库逐字节一致"
-      else
-        failed=$((failed+1))
-      fi
+      node develop/seed-check.mjs <<<"$cmjson" || failed=$((failed+1))
     fi
   fi
 
   echo
   echo "=== 4/5 api 源码与仓库一致 ==="
   if command -v kubectl >/dev/null 2>&1 && [ -f kits/redis/store/server.js ]; then
-    local cm_sha local_sha
+    local cm_sha local_sha running_sha
     cm_sha=$(kubectl get cm g41-api-src -n g41 -o jsonpath='{.data.server\.js}' 2>/dev/null | sha256sum | awk '{print $1}')
     local_sha=$(sha256sum kits/redis/store/server.js | awk '{print $1}')
-    if [ "$cm_sha" = "$local_sha" ]; then
+    running_sha=$(kubectl exec -n g41 deploy/redis -c api -- sha256sum /app/server.js | cut -d' ' -f1) || running_sha=""
+    if [ "$cm_sha" = "$local_sha" ] && [ "$running_sha" = "$local_sha" ]; then
       echo "  server.js 与仓库一致"
     else
-      echo "  ⚠ 集群里的 server.js 与仓库不同（集群 ${cm_sha:0:12} / 仓库 ${local_sha:0:12}）"
+      echo "  ⚠ API 未确认同步（ConfigMap ${cm_sha:0:12} / 容器 ${running_sha:0:12} / 仓库 ${local_sha:0:12}）"
       failed=$((failed+1))
     fi
   else
@@ -1773,14 +1537,14 @@ MAP
     # 体检却是绿的。**手写的清单必然漏**，所以改成：取首页 → 取它引用的每个脚本 →
     # 从脚本里抽所有 `/data/…` 字面量。前端加接口时这里自动跟上。
     local html paths="" js sub
-    html=$(curl -s -k --max-time 10 "https://$dom/" 2>/dev/null || true)
+    html=$(curl -fsS --max-time 10 "https://$dom/" 2>/dev/null || true)
     if [ -z "$html" ]; then
       echo "  没能验到：首页取不到"; unverified=$((unverified+1))
     else
-      for js in $(printf '%s' "$html" | grep -oE 'src="[^"]+\.js"' | sed 's/src="//;s/"$//' | sort -u); do
+      for js in $(printf '%s' "$html" | grep -oE 'src="/[^"]+\.js(\?[^"]*)?"' | sed 's/src="//;s/"$//' | sort -u); do
         # 注意 `|| true`：tiles.js 里一条 /data/ 路径都没有，grep 会返回 1，
         # 而这是 `set -e` 下的赋值语句——不加就是**整个体检无声退出**（本次实测）。
-        sub=$(curl -s -k --max-time 10 "https://$dom$js" 2>/dev/null || true)
+        sub=$(curl -fsS --max-time 10 "https://$dom$js") || { echo "脚本不可读：$js"; urls_bad=$((urls_bad+1)); continue; }
         paths="$paths $(printf '%s' "$sub" | grep -oE '/data/[A-Za-z0-9_/.?=-]+' | sort -u | tr '\n' ' ' || true)"
       done
       paths=$(printf '%s\n' $paths | sort -u)
@@ -1789,20 +1553,15 @@ MAP
         # 抽不出来 = 没能验到，不是通过。脚本改了结构、或首页脚本没加载，都会走到这里。
         echo "  没能验到：从首页脚本里抽不出任何 /data/ 路径"; unverified=$((unverified+1))
       else
+        local body
         for p in $paths; do
-          # curl 失败时自己就会输出 000，不能再 `|| echo 000` —— 那会拼成 000000。
-          code=$(curl -s -k -o /tmp/g41-hc.body -w '%{http_code}' --max-time 10 "https://$dom$p" 2>/dev/null || true)
-          [ -n "$code" ] || code="000"
-          if [ "$code" = "200" ]; then
-            # 200 还不够：前端要的是 JSON。返回 200 的 HTML 一样会让 JSON.parse 炸。
-            local first; first=$(head -c 1 /tmp/g41-hc.body 2>/dev/null || true)
-            case "$first" in
-              "{"|"[") urls_ok=$((urls_ok+1));;
-              *) echo "  ⚠ https://$dom$p → 200 但不是 JSON（首字节 '$first'）"; urls_bad=$((urls_bad+1));;
-            esac
+          if body=$(curl -fsS --max-time 10 "https://$dom$p") && jq -es 'length==1 and (.[0] | (type=="object" or type=="array") and length>0)' <<<"$body" >/dev/null; then
+            if [ "$p" = /data/home/modules ] && ! jq -e --argjson cm "${cmjson:-null}" '. == ($cm.data["data.home.modules.json"] | fromjson)' <<<"$body" >/dev/null; then
+              echo '  ⚠ API 返回的模块快照不是当前种子'; urls_bad=$((urls_bad+1)); continue
+            fi
+            urls_ok=$((urls_ok+1))
           else
-            echo "  ⚠ https://$dom$p → $code（期望 200）"
-            urls_bad=$((urls_bad+1))
+            echo "  ⚠ $p 不是可用的 JSON 响应"; urls_bad=$((urls_bad+1))
           fi
         done
       fi
@@ -1817,13 +1576,13 @@ MAP
     local slink add_pair=""
     # 注意用 sed -n '1p' 而不是 `| head -1`：head 读完第一行就关管道，
     # 上游 jq 收到 SIGPIPE，配合 `set -o pipefail` 会让整个体检以 141 退出（本次实测）。
-    slink=$(for f in kits/link_*/link.json; do jq -r '.short // empty' "$f" 2>/dev/null; done | sed -n '1p')
+    slink=$(for f in kits/link_*/link.json; do [ ! -f "state/disabled/$(basename "$(dirname "$f")")" ] || continue; jq -r '.short // empty' "$f" 2>/dev/null; done | sed -n '1p')
     if [ -n "$slink" ]; then
       add_pair="${slink}:302"      # slink 自带前导斜杠，正好是外部路径
     fi
-    for pair in "/dns-query:400" "/:200" $add_pair; do
+    for pair in "/dns-query:400" "/:200" "/modules.html:200" $add_pair; do
       p=${pair%:*}; local want=${pair##*:}
-      code=$(curl -s -k -o /dev/null -w '%{http_code}' --max-time 10 "https://$dom$p" 2>/dev/null || true)
+      code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://$dom$p" 2>/dev/null || true)
       [ -n "$code" ] || code="000"
       if [ "$code" = "$want" ]; then
         urls_ok=$((urls_ok+1))
@@ -1884,6 +1643,7 @@ kits_export() {
     return 1
   fi
 
+  node develop/module-plan.mjs validate "$m" || return 1
   [ -n "$out" ] || out="dist/$m-$ver.yaml"
   mkdir -p "$(dirname "$out")" 2>/dev/null
   # 先写临时文件再 mv：直接写 $out 时，中途失败会留下**上一版或半截**的文件，
@@ -2267,8 +2027,8 @@ main() {
         --help|-h) kits_help;;
         core-ready) shift 2; kits_core_ready;;
         check) echo "ERROR: kits check 已退役——v2 用 kubectl get modules 或 kits validate。" >&2; return 2;;
-        verify) kits_verify "$3";;
-        validate) kits_validate "$3";;
+        verify) [ $# -eq 3 ] || return 1; kits_verify "$3";;
+        validate) [ $# -le 3 ] || return 1; kits_validate "$3";;
         add) shift 2; echo "ERROR: kits add 在 v2 下已退役——它铺的是 .rd/.gx 硬链接，而内容已由 g41-content/g41-api-src 供给，铺出去没有消费者。用 kits install <m>。" >&2; return 2;;
         del) shift 2; echo "ERROR: kits del 已退役——用 kits disable（卸载即禁用）。" >&2; return 2;;
 
@@ -2293,10 +2053,10 @@ main() {
         update) shift 2; kits_update "$@";;
         selftest) shift 2; kits_selftest "$@";;
         remote) shift 2; kits_remote "$@";;
-        reload) kits_reload;;
-        simulate) echo "Use: ./g41.sh kits add <name> --dry-run";;
-        "") kits_list;;
-        *) echo "Unknown kits command: $2"; kits_help;;
+        reload) [ $# -eq 2 ] || return 1; kits_reload;;
+        simulate) echo "请用 kits install <name> --dry-run"; return 2;;
+        ""|list) kits_list;;
+        *) echo "Unknown kits command: $2" >&2; return 2;;
       esac
       ;;
     k3s)
@@ -2305,7 +2065,7 @@ main() {
         stage) k3s_stage;;
         base) k3s_apply_base_only;;
         conf) k3s_nginx_conf_apply;;
-        build) shift 2; if [ -n "${1:-}" ]; then k3s_build "$1"; else for m in $($(ls kits 2>/dev/null)); do [ -d "kits/$m/k3s" ] && k3s_build "$m"; done; fi;;
+        build) shift 2; if [ -n "${1:-}" ]; then k3s_build "$1"; else ./k3s/host/g41-image-build.sh; fi;;
         status) k3s_status;;
         drift) shift 2; k3s_drift "$@";;
         ""|--help|-h) echo "Usage: $0 k3s [apply|stage|base|conf|build|status]  (stage = 分阶段部署，1GB 机推荐)"

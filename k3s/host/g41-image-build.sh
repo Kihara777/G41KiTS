@@ -108,7 +108,7 @@ for m in $mods; do
         -f "$dfrel" -t "$tag" . ) >/tmp/g41-build-$m.log 2>&1; then
     d=$(k3s ctr -n "$NS" images ls 2>/dev/null | grep -F "$tag" | awk '{print $3}' | head -1)
     # :local 别名 —— 现有清单引用它；版本化 tag 与别名指向同一个 digest。
-    if [ "$ver" != "local" ]; then
+    if [ "$ver" != "local" ] && [ "${G41_KEEP_LOCAL:-0}" != 1 ]; then
       if nerdctl --address "$CONTAINERD_SOCK" --namespace "$NS" \
            tag "$tag" "g41k3s/$m:local" >/dev/null 2>&1; then
         log "TAG   $m -> g41k3s/$m:local（兼容别名）"

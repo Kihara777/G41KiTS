@@ -263,6 +263,11 @@ function applyAll(report, only) {
   for (const w of workload) kubectl(["apply", "-f", "-"], w.yaml);
   const deployments = () => new Map(JSON.parse(kubectl(["get", "deployments", "-n", "g41", "-o", "json"])).items.map(d => [d.metadata.name, d]));
   let live = deployments();
+  for (const m of report.filter(m => m.disabled && m.workload.files.length)) {
+    const name = m.name.replaceAll('_','-');
+    const d = live.get(name);
+    if (d && d.spec.replicas !== 0) kubectl(['patch','deployment',name,'-n','g41','--type=merge','-p','{"spec":{"replicas":0}}']);
+  }
   function phaseFor(mod) {
     if (mod.disabled) return "Disabled";
     if (!mod.workload.files.length) return "Ready";
@@ -276,13 +281,18 @@ function applyAll(report, only) {
   // 30 个模块逐个 apply+patch 是 60 次 API 调用，慢 API 下占 Job 的大头。
   // 先 list 一次：spec 没变就不 apply，phase 没变就不 patch。
   const wanted = new Set(report.filter((m) => m.kind).map((m) => m.name.replace(/_/g, "-")));
+  const deadline = Date.now() + 60000;
+  const waited = new Set();
   for (const mod of report) {
-    if (only && phaseFor(mod) === 'Degraded') {
+    const deployment = mod.k3sPod || mod.name.replaceAll('_','-');
+    if (phaseFor(mod) === 'Degraded' && !waited.has(deployment) && Date.now() < deadline) {
+      waited.add(deployment);
       try {
-        kubectl(['rollout','status',`deployment/${only.replaceAll('_','-')}`,'-n','g41','--timeout=60s']);
+        kubectl(['rollout','status',`deployment/${deployment}`,'-n','g41',`--timeout=${Math.max(1,Math.ceil((deadline-Date.now())/1000))}s`]);
         live = deployments();
-      } catch { process.exitCode = 1; }
+      } catch (error) { console.error(`${deployment}: ${error.message}`); process.exitCode = 1; }
     }
+    if (phaseFor(mod) === 'Degraded') { console.error(`${deployment}: Degraded`); process.exitCode = 1; }
     if (!mod.kind) {
       if (only && phaseFor(mod) !== 'Ready') process.exitCode = 1;
       continue;
@@ -477,7 +487,8 @@ function k3sPortsVolumes(file) {
 
   if (process.argv.includes("--apply")) {
     if (blocked) throw new Error(`拒绝写入：${blocked} 项阻塞（检查 info.json、content、.local 和 Pod 冲突）`);
-    if (only && (!report[0]?.workload?.files.length || report[0].disabled || report[0].k3sPod)) throw new Error(`${only} 不存在、禁用、无独立工作负载或属于 Pod 组，拒绝单模块应用`);
+    for (const m of report.filter(m => m.disabled)) plan(m.name, 'disable');
+    if (only && (!report[0]?.workload?.files.length || report[0].disabled)) throw new Error(`${only} 不存在、禁用或无独立工作负载，拒绝单模块应用`);
     applyAll(report, only);
     return;
   }

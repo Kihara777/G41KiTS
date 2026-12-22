@@ -18,10 +18,14 @@ let phases = null
 try {
   const out = execFileSync('kubectl', ['get', 'modules', '-n', 'g41', '-o', 'json'], {
     encoding: 'utf8',
+    timeout: 10000,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   phases = new Map()
-  for (const it of JSON.parse(out).items ?? []) {
+  const items = JSON.parse(out).items
+  if (!Array.isArray(items)) throw Error('无效的 Module 清单')
+  for (const it of items) {
+    if (!it.metadata?.name) throw Error('Module 缺少名称')
     phases.set(it.metadata.name, it.status?.phase ?? null)
   }
 } catch {

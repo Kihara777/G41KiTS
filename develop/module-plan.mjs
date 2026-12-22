@@ -29,7 +29,7 @@ export function plan(target, mode = 'validate') {
     }
     for (const dep of [...(info.depends ?? []).filter(d => d !== 'core'), ...(info.requires ?? [])]) {
       visit(dep);
-      check(disabled(m) || !disabled(dep) || (mode === 'enable' && dep === target), `${m} 的依赖 ${dep} 已禁用`);
+      check((disabled(m) && !(mode === 'enable' && m === target)) || !disabled(dep), `${m} 的依赖 ${dep} 已禁用`);
     }
     if (['content','both'].includes(info.kind)) check(info.content?.length, `${m}: content 缺失`);
     for (const t of info.content ?? []) {
@@ -42,11 +42,26 @@ export function plan(target, mode = 'validate') {
     }
     const workload = existsSync(`${base}/k3s`) && readdirSync(`${base}/k3s`).some(f => /\.ya?ml$/.test(f));
     if (['service','both'].includes(info.kind)) check(workload, `${m}: 缺少 k3s 清单`);
+    const paths = new Set();
+    for (const entry of info.local ?? []) {
+      const path = entry.file ?? entry.dir;
+      check(typeof path === 'string' && path.split('/').every(s => s && s !== '..' && s !== '.'), `${m}: local 路径无效`);
+      check(!paths.has(path), `${m}: 重复 local ${path}`);
+      paths.add(path);
+      const src = `${base}/.local/${path}`;
+      if (mode === 'enable' && m === target) check(existsSync(src), `${m}: MissingLocal ${path}`);
+      if (existsSync(src)) check(entry.dir ? lstatSync(src).isDirectory() : lstatSync(src).isFile(), `${m}: local ${path} 类型不符`);
+    }
+    if (m === target && ['only','disable','enable'].includes(mode)) {
+      const pod = m.replaceAll('_','-');
+      check((!info.k3s?.pod || info.k3s.pod === pod) && names.every(other => other === m ||
+        (other.replaceAll('_','-') !== pod && json(`kits/${other}/info.json`).k3s?.pod !== pod)), `${m}: 共享 Pod 或对象重名，拒绝单独操作`);
+    }
     if (mode === 'only' && m === target) {
-      check(workload && !info.k3s?.pod && !info.requires?.length && !disabled(m), `${m}: 禁用、共享 Pod、需编排或无独立工作负载，不能单独部署；检查后使用全量 kits deploy`);
+      check(workload && !info.requires?.length && !disabled(m), `${m}: 禁用、需编排或无独立工作负载，不能单独部署；检查后使用全量 kits deploy`);
     }
     if (['disable','enable'].includes(mode) && target === m) {
-      check(info.kind && !info.k3s?.pod, `${m}: 不可单独启停 core 或 Pod 组`);
+      check(info.kind && info.kind !== 'inject', `${m}: 不可单独启停 core 或注入模块`);
       for (const other of names) {
         const j = json(`kits/${other}/info.json`);
         if (mode === 'disable' && !disabled(other)) check(![...(j.depends??[]),...(j.requires??[])].includes(m), `${other} 仍依赖 ${m}`);

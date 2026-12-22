@@ -199,6 +199,11 @@ else
 fi
 
 if [ -f dist/g41-content.yaml ]; then
+  if ruby -ryaml -rjson -e 'puts YAML.load_file(ARGV.fetch(0)).to_json' dist/g41-content.yaml | node develop/seed-check.mjs; then
+    pass '双向核对种子、完整映射与模块快照'
+  else
+    fail '种子、映射或模块快照不完整'
+  fi
   # 键数必须等于仓库里内容文件的总数——少了就是有模块被漏掉，
   # 而漏掉的表现在页面上是「某个磁贴不见了」，不是任何报错。
   want=0
@@ -397,7 +402,8 @@ section "现状账（kits status）"
 if "$ROOT/g41.sh" kits status >/tmp/cm-status.log 2>&1; then
   rows=$(tail -n +3 /tmp/cm-status.log | grep -c . || true)
   # 行数为 0 说明账是空的——命令成功但什么都没报，和「没有模块」长得一样。
-  if [ "$rows" -ge 10 ]; then pass "kits status：$rows 个模块入账"; else fail "kits status 只报出 $rows 行，账目可疑"; fi
+  modules=(kits/*/info.json)
+  if [ "$rows" -eq "${#modules[@]}" ] && [ "$rows" -gt 0 ]; then pass "kits status：$rows 个模块入账"; else fail "kits status 只报出 $rows 行，期望 ${#modules[@]}"; fi
 else
   fail "kits status 失败：$(tail -2 /tmp/cm-status.log | tr '\n' ' ')"
 fi
