@@ -31,7 +31,7 @@ CLI の全体配備では調整後に内容を再配備し、投影と API 再�
 
 `main` への push で `.github/workflows/deploy.yml` が起動。リモートの `main` と照合し、公開物を rsync して全体配備する。古いコミットの拒否は保護動作。CD は不足イメージを構築しない。`.env` と `kits/*/.local/` は `./deploy-local.sh` で別途同期。`state/` は CD 対象外のため、有効・無効と版の履歴は配備機で管理する。
 
-CD は同じコミットの検査、SSH 指紋の確認、rsync 予行、全体の退避、`kits deploy --no-build`、`kits health` を順に実行する。移転時は `VPS_HOST_FINGERPRINT` を別経路で照合する。ハッシュを確認した古い tracker Service 以外の削除予定があれば停止。毎回、全体の複写分と 2 GiB の余裕が必要。確認して手動で世代管理する。非公開ファイルも含み、データベースの整合性は保証しない。
+CD は同じコミットの検査、SSH 指紋の確認、rsync 予行、全体の退避、`kits deploy --no-build`、`kits health` を順に実行する。移転時は `VPS_HOST_FINGERPRINT` を別経路で照合する。ハッシュを確認した古い tracker Service 以外の削除予定があれば停止。毎回、全体の複写分に加え、退避後もファイルシステムの空きを 20% 以上保つ（85% で kubelet がイメージを回収する）。確認して手動で世代管理する。非公開ファイルも含み、データベースの整合性は保証しない。
 
 API は `subPath` を使う。旧 Pod に古いコードが残れば配備は失敗し、自動再起動しない。承認済み保守時間内に退避先、Secret、復旧手順を確認して Pod を更新し、再試行後に `/data/home/modules`、三言語と短縮リンクを確認する。`--no-apply` は復元履歴を変更しない。
 

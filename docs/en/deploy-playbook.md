@@ -31,7 +31,7 @@ Full CLI deployment republishes content after reconciliation and checks projecti
 
 Pushing to `main` triggers `.github/workflows/deploy.yml`: compare the commit with remote `main`, rsync public files, then deploy in full. Refusing stale commits is intentional. CD does not build missing images. Sync `.env` and `kits/*/.local/` separately with `./deploy-local.sh`. CD excludes `state/`; manage enablement and version records on the host.
 
-CD serializes checks on this commit, SSH host verification, an rsync preview, a backup and `kits deploy --no-build`, followed by `kits health`. Verify `VPS_HOST_FINGERPRINT` independently when switching hosts. Any planned deletion except the hash-checked obsolete tracker Service blocks the sync. Allow space for a full tree plus 2 GiB of headroom on each run. Review and rotate backups manually. They contain private files and are not database snapshots.
+CD serializes checks on this commit, SSH host verification, an rsync preview, a backup and `kits deploy --no-build`, followed by `kits health`. Verify `VPS_HOST_FINGERPRINT` independently when switching hosts. Any planned deletion except the hash-checked obsolete tracker Service blocks the sync. Allow space for a full tree and keep at least 20% of the filesystem free after the backup (kubelet reclaims images at 85% usage). Review and rotate backups manually. They contain private files and are not database snapshots.
 
 The API uses a `subPath` mount. If the old Pod still serves old code, deployment fails without restarting it. During an approved maintenance window, check backups, the Secret and recovery plan before replacing the Pod. Retry and verify `/data/home/modules`, translations and short links. `--no-apply` leaves rollback history unchanged.
 

@@ -82,10 +82,13 @@ if [[ -e $2 || -L $2 ]]; then
   [[ ! -L $2 && -f $2 && $(sha256sum "$2" | cut -d' ' -f1) == "$3" ]] || { echo '待撤清单已变化'; exit 1; }
 fi
 umask 077
-# 完整文件快照，不声称是在线数据库的一致性备份；不足一份加 2 GiB 余量则停止。
+# 完整文件快照，不声称是在线数据库的一致性备份。备份后至少留 20% 空闲：
+# 磁盘到 85% 会触发 kubelet 镜像回收（实测删掉清单需要的 tag），2 GiB 不够。
 need=$(du -sk . | cut -f1)
+total=$(df -Pk . | awk 'END{print $2}')
 free=$(df -Pk . | awk 'END{print $4}')
-((free > need + 2097152)) || { echo '请审核并轮转旧备份，空间不足'; exit 1; }
+reserve=$(( total / 5 ))
+((free > need + reserve)) || { echo "空间不足：备份后须留 20% 空闲，请审核并轮转旧备份"; exit 1; }
 backup=$(mktemp -d "$1.bak.XXXXXXXX")
 cp -a --reflink=auto . "$backup/tree"
 test -x "$backup/tree/g41.sh"

@@ -31,7 +31,7 @@ CLI 全体配備於調整後再配備内容、確認投影與 API 再読。異�
 
 推送 `main` 起動 `.github/workflows/deploy.yml`。照合遠隔 `main`、rsync 公開物、全体配備。拒否旧提交乃保護。CD 不構築不足影像。別途以 `./deploy-local.sh` 同期 `.env` 與 `kits/*/.local/`。`state/` 排除於 CD 外、啓停與版記録於配備機管理。
 
-CD 順次実行同一版検査、SSH 指紋確認、rsync 予行、全体退避、`kits deploy --no-build`、`kits health`。移転時別経路照合 `VPS_HOST_FINGERPRINT`。除照合済旧 tracker Service 外、有削除予定即停止。毎回必要全体複写分與余裕 2 GiB。確認後手動世代管理。含非公開資料、非資料庫整合保証。
+CD 順次実行同一版検査、SSH 指紋確認、rsync 予行、全体退避、`kits deploy --no-build`、`kits health`。移転時別経路照合 `VPS_HOST_FINGERPRINT`。除照合済旧 tracker Service 外、有削除予定即停止。毎回必要全体複写分、退避後保全系統空 20%（85% kubelet 回収 image）。後手動世代管理。含非公開資料、非資料庫整合保証。
 
 API 使用 `subPath`。旧 Pod 残存旧版時配備失敗、不自動再起動。承認済保守時間内確認退避先、Secret、復旧手順、更新 Pod。再試行後確認 `/data/home/modules`、三言語與短縮連結。`--no-apply` 不変更復元履歴。
 
