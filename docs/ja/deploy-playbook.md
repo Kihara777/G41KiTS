@@ -14,7 +14,7 @@
 ./g41.sh kits deploy --no-build      # 全体。イメージ不足なら構築せず停止
 ```
 
-**タイル・翻訳・nginx 断片・API・静的ファイルの変更は全体配備が必要。** `kits deploy <m>` と `kits reconcile <m>` は共有資源を書き換えず、他の CR を削除しない。Job は `g41` 内に同名 Deployment を要求し、同名 Service も許可する（`_` は `-` に置換）。独立したワークロードがない、Pod を共有する（aria2/bt）、無効化済み、または `requires` がある場合は単独配備できない。`kits install <m>` は依存と共有設定を処理し全体を調整するため、単独更新ではない。全体配備に `--replace-api` を付けると、`kits_api_loaded` が旧 Pod の旧 API ソースを検出したとき安全に置換する（0 に縮小 → 旧 Pod の終了を待つ → 1 に戻す、ソース・Redis・内容再読込を確認）。その間 API は一時的に利用不可。`./g41.sh kits replace-api` を手動実行してもよい。
+**タイル・翻訳・nginx 断片・API・静的ファイルの変更は全体配備が必要。** `kits deploy <m>` と `kits reconcile <m>` は共有資源を書き換えず、他の CR を削除しない。Job は `g41` 内に同名 Deployment を要求し、同名 Service も許可する（`_` は `-` に置換）。独立したワークロードがない、Pod を共有する（aria2/bt）、無効化済み、または `requires` がある場合は単独配備できない。`kits install <m>` は依存と共有設定を処理し全体を調整するため、単独更新ではない。全体配備に `--replace-api` を付けると、`kits_api_loaded` が旧 Pod の旧 API ソースを検出したとき安全に置換する（0 に縮小 → 旧 Pod の終了を待つ → 1 に戻す、ソース・Redis・内容再読込を確認）。その間 API は一時的に利用不可。`./g41.sh kits replace-api` を手動実行してもよい。全体配備は `state/deploy.lock` の排他ロックを取り、別の配備が実行中なら拒否する（並行する内容再読込の上書き防止）。
 
 `kits install <m> --dry-run` は構築も配備もしない。導入時は依存の重複を除いて検査し、対象ワークロードのみ出力、配備時の全体調整は一回。
 

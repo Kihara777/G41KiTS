@@ -112,6 +112,10 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     end
     one = ['Job --apply --only ajar','Deployment ajar','Service ajar','Module ajar','patch ajar Ready 7']
     run('./g41.sh kits deploy ajar',ok:true,writes:one)
+    File.write('writes','')
+    out, err, st = Open3.capture3('bash','-c','mkdir -p state; exec 9>state/deploy.lock; flock -n 9; ./g41.sh kits deploy ajar')
+    abort "部署锁未拒绝并发：#{out}#{err}" unless st.exitstatus == 1 && out.include?('已有部署正在进行')
+    puts '✔ 部署互斥锁：已有部署进行中时拒绝 (0 写入)'
     run('./g41.sh kits deploy ajar',env:{'FAIL_WAIT'=>'1'},writes:one,match:/logs ok/)
     run('./g41.sh kits deploy ajar',env:{'NOT_READY'=>'1'},writes:one.map{|l| l.sub('Ready','Degraded')})
     run('./g41.sh kits deploy ajar --replace-api',match:/只用于全量部署/)

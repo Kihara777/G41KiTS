@@ -1354,6 +1354,16 @@ kits_deploy() {
   if [ "$be" != "k3s" ]; then
     echo "ERROR: backend=$be —— kits deploy 只实现 k3s 路径"; return 2
   fi
+  # 两个并发发布（例如 CD 与手工 install）会互相改内容种子，等待 /seed 的摘要永远对不上。
+  # 全量部署持一把机器级锁；锁只覆盖发布过程，不阻止读操作。
+  local deploy_lock=""
+  if [ -z "$dry" ]; then
+    mkdir -p state || return 1
+    exec {deploy_lock}>state/deploy.lock || return 1
+    if ! flock -n "$deploy_lock"; then
+      echo '已有部署正在进行，未启动本次发布'; return 1
+    fi
+  fi
   echo "== 1/5 validate =="
   if [ -z "$mod" ]; then
     [ -s .gx/nginx.conf ] && [ -s .gx/mime.types ] && [ -d kits/home/webroot ] || { echo '缺少 nginx 基础配置或首页目录，未发布'; return 1; }

@@ -14,7 +14,7 @@
 ./g41.sh kits deploy --no-build      # 全体。イメージ不足なら構築せず停止
 ```
 
-**磁貼、翻訳、nginx 断片、API、静的書類変更必要全体配備**。`kits deploy <m>` 與 `kits reconcile <m>` 不改共有資源、不削他 CR。Job 要求 `g41` 内同名 Deployment、任意同名 Service（`_` 置換為 `-`）。無独立負荷、共有 Pod（aria2/bt）、無効化済、又宣言 `requires` 時拒否単独配備。`kits install <m>` 処理依存與共有設定、全体調整、非単独更新。全体配備可加 `--replace-api`：`kits_api_loaded` 発見旧 Pod 仍行旧 API 原稿時安全置換（縮 0 → 等旧 Pod 退出 → 拉 1、確認原稿、Redis 與内容再読）；期間 API 短暫不可用。亦可手動 `./g41.sh kits replace-api`。
+**磁貼、翻訳、nginx 断片、API、静的書類変更必要全体配備**。`kits deploy <m>` 與 `kits reconcile <m>` 不改共有資源、不削他 CR。Job 要求 `g41` 内同名 Deployment、任意同名 Service（`_` 置換為 `-`）。無独立負荷、共有 Pod（aria2/bt）、無効化済、又宣言 `requires` 時拒否単独配備。`kits install <m>` 処理依存與共有設定、全体調整、非単独更新。全体配備可加 `--replace-api`：`kits_api_loaded` 発見旧 Pod 仍行旧 API 原稿時安全置換（縮 0 → 等旧 Pod 退出 → 拉 1、確認原稿、Redis 與内容再読）；期間 API 短暫不可用。亦可手動 `./g41.sh kits replace-api`。全体配備持 `state/deploy.lock` 排他鎖、別配備実行中即拒否、防並行内容再読互覆写。
 
 `kits install <m> --dry-run` 不構築、不配備。導入時去重検査依存、只輸出対象 workload 包、実配備時全体調整一回。
 

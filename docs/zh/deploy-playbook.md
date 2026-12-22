@@ -14,7 +14,7 @@
 ./g41.sh kits deploy --no-build      # 全量但不自动构建；缺镜像即停
 ```
 
-**改磁贴、翻译、nginx 片段、API 或静态文件，必须走全量。** `kits deploy <m>` 和 `kits reconcile <m>` 不写共享资源，不清理别的 CR；Job 要求 `g41` 下同名 Deployment，可带同名 Service（对象名把 `_` 换成 `-`）。无独立工作负载、共享 Pod（aria2/bt）、已禁用或声明 `requires` 的模块不能单独发布。`kits install <m>` 会处理依赖、共享配置和全量协调，不能拿来做隔离更新。全量部署可加 `--replace-api`：若 `kits_api_loaded` 发现旧 Pod 仍运行旧 API 源码，就自动安全替换（缩 0 → 等旧 Pod 退出 → 拉 1，核对源码、Redis 与内容重载）；期间 API 短暂不可用。也可手动运行 `./g41.sh kits replace-api`。
+**改磁贴、翻译、nginx 片段、API 或静态文件，必须走全量。** `kits deploy <m>` 和 `kits reconcile <m>` 不写共享资源，不清理别的 CR；Job 要求 `g41` 下同名 Deployment，可带同名 Service（对象名把 `_` 换成 `-`）。无独立工作负载、共享 Pod（aria2/bt）、已禁用或声明 `requires` 的模块不能单独发布。`kits install <m>` 会处理依赖、共享配置和全量协调，不能拿来做隔离更新。全量部署可加 `--replace-api`：若 `kits_api_loaded` 发现旧 Pod 仍运行旧 API 源码，就自动安全替换（缩 0 → 等旧 Pod 退出 → 拉 1，核对源码、Redis 与内容重载）；期间 API 短暂不可用。也可手动运行 `./g41.sh kits replace-api`。全量部署持 `state/deploy.lock` 互斥锁，已有部署时拒绝，避免并发内容重载互相覆盖。
 
 `kits install <m> --dry-run` 不构建、不发布。安装先去重检查依赖链，只导出目标工作负载包，实际发布只做一次全量协调。
 
