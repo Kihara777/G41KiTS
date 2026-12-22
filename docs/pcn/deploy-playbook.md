@@ -37,7 +37,7 @@ API 使用 `subPath`。旧 Pod 残存旧版時配備失敗、不自動再起動�
 
 ## 常見質問
 
-- **頁面未変**：`kits content` 只生成書類。全体配備後確認 `g41-content`、Pod 掛載與 `/data/tiles`。必要時 `./g41.sh kits reload` 再読内容。API 原稿変更時別途確認稼働工程再読新原稿。
+- **頁面未変**：`kits content` 只生成書類。全体配備後確認 `g41-content`、Pod 掛載與 `/data/tiles`。必要時 `./g41.sh kits reload` 再読内容。API 原稿変更時別途確認稼働工程再読新原稿。`RELOAD_SECRET` 必須設定於 `.env` 與 `g41-env`；欠落時 API 以 HTTP 503 拒絶再読。変更 Secret 後要再作成 API Pod 才注入新環境。
 - **停止部品**：`kits disable <m>`（同義 `kits uninstall`）拒否 core、共有 Pod、仍有逆依存之部品。撤回站点與内容、独立 Deployment 縮小至 0、永続資料保持。`kits enable <m>` 不以旧備份上書新資料。
 - **復帰**：`kits upgrade <m> --to <版>` 記録直前版。`kits rollback <m>` 読取 `state/versions/<m>.prev`、拒否任意 `--to`、不復元旧原稿與資料。
 - **状態確認**：`./g41.sh kits ui`、`/` 検索、Enter 確定、Esc 取消・解除、`p` 順序変更、`r` 再読、`q` 終了。非対話時 `./g41.sh kits ui --once`。

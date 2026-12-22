@@ -37,7 +37,7 @@ The API uses a `subPath` mount. If the old Pod still serves old code, deployment
 
 ## FAQ
 
-- **Page unchanged**: `kits content` only generates a file. After full deployment check `g41-content`, the Pod mount and `/data/tiles`; use `./g41.sh kits reload` to reload content if needed. For API source edits verify the running process reloaded the code too.
+- **Page unchanged**: `kits content` only generates a file. After full deployment check `g41-content`, the Pod mount and `/data/tiles`; use `./g41.sh kits reload` to reload content if needed. For API source edits verify the running process reloaded the code too. Configure `RELOAD_SECRET` in both `.env` and `g41-env`; without it the API rejects reload with HTTP 503. Recreate the API Pod after changing the Secret to inject the new environment.
 - **Stop a module**: `kits disable <m>` (alias `kits uninstall`) refuses core, shared Pods and modules still required by others. It withdraws site and content, scales an independent Deployment to zero and retains data. `kits enable <m>` does not overwrite newer data with backups.
 - **Rollback**: `kits upgrade <m> --to <version>` records the previous version. `kits rollback <m>` reads `state/versions/<m>.prev`; no arbitrary `--to`, no restoration of old sources or data.
 - **Inspect state**: `./g41.sh kits ui`; `/` search, Enter confirm, Esc cancel or clear filter, `p` toggle sort, `r` refresh, `q` quit. For noninteractive use run `./g41.sh kits ui --once`.

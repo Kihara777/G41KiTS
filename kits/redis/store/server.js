@@ -539,9 +539,9 @@ function startServer(){
         var secret='';
         try{secret=JSON.parse(body).secret||'';}catch(e){}
         var expected=process.env.RELOAD_SECRET||'';
-        if(expected&&secret!==expected){
-          res.writeHead(403,{'Content-Type':'application/json'});
-          res.end(JSON.stringify({error:'Forbidden'}));
+        if(!expected || secret!==expected){
+          res.writeHead(!expected?503:403,{'Content-Type':'application/json'});
+          res.end(JSON.stringify({error:!expected?'Reload disabled: RELOAD_SECRET not configured':'Forbidden'}));
           return;
         }
         loadData(function(err){

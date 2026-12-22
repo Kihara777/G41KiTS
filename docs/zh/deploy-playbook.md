@@ -37,7 +37,7 @@ API 通过 `subPath` 挂载。源码变更后，旧 Pod 仍可能运行旧代码
 
 ## 常见问题
 
-- **页面没变**：`kits content` 只生成文件。全量发布后核对 `g41-content`、Pod 挂载和实际 `/data/tiles`；必要时用 `./g41.sh kits reload` 重载内容。API 源码变更还需确认运行的进程已重新加载。
+- **页面没变**：`kits content` 只生成文件。全量发布后核对 `g41-content`、Pod 挂载和实际 `/data/tiles`；必要时用 `./g41.sh kits reload` 重载内容。API 源码变更还需确认运行的进程已重新加载。`RELOAD_SECRET` 必须已配置（`.env` 与 `g41-env`），缺失时 API 以 503 拒绝重载；更新 Secret 后需重建 API Pod 才注入新环境变量。
 - **想停一个模块**：`kits disable <m>`（`kits uninstall` 同义）拒绝核心、共享 Pod 和仍被依赖的模块。禁用撤回站点与内容，独立 Deployment 缩到 0，不清持久化；`kits enable <m>` 不用旧备份覆盖新数据。
 - **回退**：`kits upgrade <m> --to <版本>` 记录上一版。`kits rollback <m>` 读 `state/versions/<m>.prev`，不能任意指定 `--to`，也不恢复历史源码或数据。
 - **查状态**：`./g41.sh kits ui`，`/` 搜索，回车确认，Esc 取消或清过滤，`p` 切换排序，`r` 刷新，`q` 退出。非交互用 `./g41.sh kits ui --once`。

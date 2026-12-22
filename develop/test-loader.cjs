@@ -64,6 +64,19 @@ async function main() {
     }
     assert.equal(await reload(),200);
     assert.equal(await current(),JSON.parse(seed['data.home.modules.json']).generatedAt);
+    // 无 RELOAD_SECRET 时必须拒绝重载，不能把空密钥当作通过。
+    let closedServer;
+    await new Promise(resolve=>{
+      const load = name => name==='http' ? {createServer(handler){
+        closedServer = http.createServer(handler);
+        return {listen:()=>closedServer.listen(0,'127.0.0.1',resolve)};
+      }} : name==='redis' ? {createClient:()=>client} : require(name);
+      new Function('require','process',code)(load,{env:{}});
+    });
+    const noSecret = await fetch(`http://127.0.0.1:${closedServer.address().port}/admin/reload`,{method:'POST',body:'{"secret":"test"}'});
+    assert.equal(noSecret.status,503);
+    assert.match((await noSecret.json()).error,/RELOAD_SECRET/);
+    closedServer.close(); closedServer.closeAllConnections?.();
     const tiles = await (await fetch(url+'/data/tiles')).json();
     assert.equal(tiles.length,Object.keys(seed).filter(k=>k.startsWith('tile.')).length);
     for(const lang of ['zh','ja','en']) {
@@ -72,7 +85,7 @@ async function main() {
       assert.ok(Object.keys(await response.json()).length,lang);
     }
     console.log(`实际种子：${Object.keys(seed).length} 键、${tiles.length} 磁贴、三语和模块快照`);
-    console.log('通过：真实 Redis 重载，鉴权、短链撤销、不误删、坏种子拒载、恢复');
+    console.log('通过：真实 Redis 重载，缺密钥拒绝、鉴权、短链撤销、不误删、坏种子拒载、恢复');
   } finally {
     server?.close(); server?.closeAllConnections();
     if(client.isOpen) client.destroy();

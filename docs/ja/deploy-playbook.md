@@ -37,7 +37,7 @@ API は `subPath` を使う。旧 Pod に古いコードが残れば配備は失
 
 ## よくある質問
 
-- **ページが変わらない**：`kits content` は書類生成のみ。全体配備後に `g41-content`、Pod のマウント、`/data/tiles` を確認。必要なら `./g41.sh kits reload` で内容を再読込。API ソース変更時は稼働中のプロセスが新コードを読んだかも確認する。
+- **ページが変わらない**：`kits content` は書類生成のみ。全体配備後に `g41-content`、Pod のマウント、`/data/tiles` を確認。必要なら `./g41.sh kits reload` で内容を再読込。API ソース変更時は稼働中のプロセスが新コードを読んだかも確認する。`RELOAD_SECRET` は `.env` と `g41-env` の両方に設定が必要。欠けていると API は HTTP 503 で再読込を拒否する。Secret 変更後は新しい環境を注入するため API Pod を再作成する。
 - **停止したい**：`kits disable <m>`（`kits uninstall` と同義）は core、共有 Pod、逆依存がある場合を拒否する。サイトと内容を撤回し、独立 Deployment を 0 に縮小、永続データは保持する。`kits enable <m>` は古いバックアップで新しいデータを上書きしない。
 - **切り戻し**：`kits upgrade <m> --to <版>` が直前の版を記録。`kits rollback <m>` は `state/versions/<m>.prev` を読み、任意の `--to` は指定不可。旧ソースやデータは戻らない。
 - **状態を見る**：`./g41.sh kits ui`、`/` 検索、Enter 確定、Esc 取消・絞込解除、`p` 並替、`r` 再読込、`q` 終了。非対話時は `./g41.sh kits ui --once`。
