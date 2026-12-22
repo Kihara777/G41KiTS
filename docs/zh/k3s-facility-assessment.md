@@ -1,5 +1,9 @@
 # k3s 设施评估：资源优化空间 与 全量迁移到 k3s 体系
 
+中文 | [English](../en/k3s-facility-assessment.md) | [日本語](../ja/k3s-facility-assessment.md) | [偽中国語](../pcn/k3s-facility-assessment.md)
+
+> 历史评估，不是现行手册。`kits add` 已退役，`kits assemble` 和 `Kit` 是旧提案；删除候选须重新核对。见[部署手册](deploy-playbook.md)。
+
 评估对象：G41KiTS 在自托管 VPS（`homete`）上的 k3s 部署。
 结论先行：**资源优化有明确空间（约可省 200–300MB 常驻内存 + ~3GB 磁盘）；
 但「全部运维操作迁移到 k3s」在架构上是错误方向** —— 只有一部分该迁。

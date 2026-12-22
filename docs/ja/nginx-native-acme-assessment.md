@@ -1,14 +1,15 @@
 # 評価：nginx ネイティブ ACME で cert-manager を置き換える可能性
 
-> 中国語版が正本：[nginx-native-acme-assessment.md](../zh/nginx-native-acme-assessment.md)。
-> 本ページは全文翻訳；章構成とコマンドは中国語版と揃える。
+[中文](../zh/nginx-native-acme-assessment.md) | [English](../en/nginx-native-acme-assessment.md) | 日本語 | [偽中国語](../pcn/nginx-native-acme-assessment.md)
+
+> 以下は評価時点の版と観測で、最新版の保証ではない。
 
 ## 結論
 
 **現状は実行不可能** —— 二つの硬い阻塞点に阻まれる、第一が決定的：
 
-1. **nginx ネイティブ ACME は HTTP-01 のみ対応、我々は DNS-01 が必要**（`*.g41.moe` ワイルドカードを発行するため）。
-2. 追加ドメイン `maidkihara.moe` / `kitsunori.moe` は **Cloudflare** に解決し、本 VPS を指さない —— HTTP-01 でも検証できない。
+1. **評価した nginx ネイティブ ACME は必要な DNS-01 に非対応**（`*.g41.moe` ワイルドカードを発行するため）。
+2. 追加ドメイン `maidkihara.moe` / `kitsunori.moe` は **Cloudflare** に解決し、本 VPS を直接指さない。当時 HTTP-01 の転送は未確認。
 
 第二は調整で除ける、**第一は除けない**（上流が DNS-01 を実装するまで）。
 
@@ -68,7 +69,7 @@ server {
 
 ---
 
-## 二・決定的阻塞点：HTTP-01 のみ、DNS-01 無し
+## 二・決定的阻塞点：DNS-01 無し
 
 モジュール README は明記（ソースリポジトリの main ブランチと v0.3.1 tag を直接読んだ）：
 
@@ -195,7 +196,7 @@ nginx ネイティブ ACME にした場合、証明書は nginx 自身が持つ�
 | 次元 | 評価 |
 |---|---|
 | OSS 可用性 | ✅ 実在、Plus 専用でない |
-| **ワイルドカード対応** | ❌ **非対応（HTTP-01 のみ）—— 決定的** |
+| **ワイルドカード対応** | ❌ **非対応（DNS-01 無し）—— 決定的** |
 | 追加ドメイン | ⚠️ 調整で除ける |
 | 版本一致 | ⚠️ nginx 降格か自前ビルドチェーンが必要 |
 | Alpine 梱包 | ⚠️ 第三者リポジトリか自前ビルドが必要 |

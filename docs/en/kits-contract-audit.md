@@ -1,7 +1,8 @@
 # Module system contract audit — English
 
-> The Chinese page is authoritative: [kits-contract-audit.md](../zh/kits-contract-audit.md).
-> This page is the full translation; the table rows, numbers and dates mirror the Chinese page.
+[中文](../zh/kits-contract-audit.md) | English | [日本語](../ja/kits-contract-audit.md) | [偽中国語](../pcn/kits-contract-audit.md)
+
+> Historical audit. These counts and verdicts are not proof for the current release. See the [spec](kits-spec-v2.md) and [playbook](deploy-playbook.md).
 
 **2026-12-10** audit against every promise in `docs/zh/kits-spec-v2.md` and `docs/zh/kits-reconciler-v2.md`.
 Three states: **compliant** / **non-compliant** / **not implemented**. Non-compliant must be fixed; not-implemented must be implemented or deleted from the spec.

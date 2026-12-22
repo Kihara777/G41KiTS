@@ -1,61 +1,20 @@
 # KITS 模块系统 v2（k3s）
 
-**状态：已实现（2026-12-21 复审：契约审计 36/36 符合）。**
-关键词统一为 **k3s**：叙述、文档、代码标识符都用它；旧名 `k3s` 只出现在第 9 节迁移清单里。
+中文 | [English](../en/kits-spec-v2.md) | [日本語](../ja/kits-spec-v2.md) | [偽中国語](../pcn/kits-spec-v2.md)
 
----
+现行行为见下文。过去的[契约审计](kits-contract-audit.md)不代替本次验收。
 
 ## 一、目标
 
-1. **基础层固定**：nginx + 基础 nginx.conf、home、redis、dns、证书在 `init` 时就绪，不参与模块生命周期。
-2. **模块层可动态增删**：纯内容、纯服务、两者兼有，用同一套目录规范表达。
-3. **目录即规范**：`kits/<m>/` 是唯一期望状态，不再手工维护安装清单。
-4. **单一写者**：一个 reconciler 读目录、对账、写集群；人不直接 `kubectl apply`。
-5. **状态可查**：每个模块有 CRD 状态，`kits status` 与 `kubectl get modules` 读同一份。
-
-**非目标**：不重写 nginx/home/redis/dns/cert-manager；不引入 Helm；不要求模块作者写代码。
-
----
+`kits/<m>/` 声明模块，`state/disabled/<m>` 记录部署机上的禁用意图。模块、工作负载和 CR 并非一一对应。不要绕过部署命令手改集群。
 
 ## 二、分层
 
-| 层 | 内容 | 生命周期 |
-|---|---|---|
-| **core** | nginx（基础 conf）、home（homete）、redis（+ API）、dns、cert-manager/`g41-tls` | `init k3s` 一步装好；无 install/uninstall；`kits disable` 碰不到 |
-| **module** | 磁贴、应用、短链接、子服务（hako/aria2/bt/tracker/blc/dsh-relay/ajar…） | reconcile 管理 |
-| **bypass** | hy2（hostNetwork，独立 UDP 443） | init 保证它在；模块系统**永远跳过**；mihomo 依赖它 |
-
-core 与 module 的接触面只有两处：
-
-1. nginx 的四个 include 目录（`conf.d/{zones,upstreams,servers,locations}`）；
-2. Redis 的键空间（`data:` / `i18n:`）。
-
----
+基础层：nginx、home、redis/API、dns、证书。hy2 是旁路。两者与普通模块共用目录结构，是否写 Module CR 看 `kind`（dns 目前为 `both`）。没有 `kind` 不等于没有工作负载。
 
 ## 三、模块接口
 
-`kits/<m>/info.json`（v2 字段；`provides` 已删除，类型表在 `kits/types.json`）：
-
-```json
-{
-  "name": "blc",
-  "version": "1.2.3",
-  "kind": "content | service | both | site-only | inject",
-  "content": ["tile", "app", "link", "i18n", "data"],
-  "site": { "layout": ["locations"] },
-  "k3s": { "pod": "download", "containers": ["aria2"], "services": ["aria2"] },
-  "local":  [{ "file": "config.ini", "target": ".lc/" }],
-  "persist": { "dir": ".lc/", "survive": true },
-  "requires": ["other-module"]
-}
-```
-
-- `kind` 显式声明；`content` / `site` / `k3s` 三块按需出现。
-- **多容器 pod**：同组模块共用 `k3s.pod`；组内一个模块提供 Deployment（含全部容器），其余模块只声明自己的 `containers` 与 `services`。reconcile 按组聚合；**容器名/端口/volume 冲突校验已实现**（重复 → `Degraded`）。
-- **`.local`**：部署者私有输入，不入库、不进 ConfigMap、不进镜像。`target` 是 persist 目录内的相对路径。
-- `depends` **仍用于 install 顺序**（`kits install` 会先装依赖）；`requires` **已实现**（reconcile 拓扑顺序，validate 检查存在）。
-
----
+字段以[开发指南](kits-module-guide.md)为准。`depends` 参与 `kits install` 的依赖处理，`requires` 约束协调顺序。`kits validate` 拒绝缺失依赖、依赖环和无效内容声明。多容器组由一个模块提供整个 Deployment，其余成员提供各自的清单；不会把若干独立 Deployment 自动拼成一个。
 
 ## 四、五条管道
 
@@ -74,111 +33,27 @@ core 与 module 的接触面只有两处：
 
 ## 五、生命周期
 
-### init
+首次 `./g41.sh init k3s` 会调优宿主并分阶段部署，重跑可能中断服务。另跑 `./g41.sh kits core-ready`；它查 cert-manager、TLS Secret、redis/dns/nginx/hy2 Deployment 和主页响应，不能替代完整业务验证。
 
-```
-g41.sh init k3s
-  ├─ 系统层：k3s 安装、tmpfs-kine、主机调优
-  └─ k3s 层：k3s/base + kits/<core> 的 k3s 清单（由 `k3s stage` apply）
-       ↓
-     core ready（六条判据）
-       ↓
-     exit 0，打印「core 就绪，可以装模块」
-```
+`kits deploy <m>` 和 `kits reconcile <m>` 仅限独立工作负载及目标 CR。内容、站点、API、webroot 走全量；`kits install` 也会触及共享资源。限制见[部署手册](deploy-playbook.md)。
 
-- **幂等**：重复执行只补缺，不重建已就绪的 core。
-- **失败指名**：任何一条 ready 判据不过，返回非零并说清是哪一条。
-- core ready 判据：cert-manager 1/1 + `g41-tls` 有 `tls.crt`/`tls.key`；redis 1/1 + `ping=PONG`；home 1/1 + `/` 200；dns 1/1；nginx 1/1 + `/` 200；hy2 1/1。
+`kits disable`（同 `kits uninstall`）拒绝核心、共享 Pod 和仍被依赖的模块。允许时撤回站点和内容，独立 Deployment 缩到 0，保留对象、私有输入和原地数据。`kits enable` 重新协调，不用旧备份覆盖新数据。
 
-### install / disable / enable
-
-```
-kits install <m>   → 校验 .local → 构建镜像 → 刷新 content/api-src → 触发 reconcile
-kits reconcile     → Job 跑 develop/reconcile.mjs --apply：
-                     渲染 content/site/workload → apply → 写 Module CR 与 status
-kits disable <m>   → 写 state/disabled/<m> → reconcile；撤回 site 与 workload，phase=Disabled
-kits enable <m>    → 删 state/disabled/<m> → reconcile；恢复 site/workload，phase=Ready
-kits uninstall <m> → kits disable 的别名（v2：卸载即禁用，不删对象）
-```
-
-**phase 取值**：`Pending` / `Ready` / `MissingLocal` / `Degraded` / `Disabled`（见 CRD）。
-`Ready` 就是「已启用并观测就绪」；**没有单独的 `Enabled`**。
-
-**卸载不是删除，是禁用。** 模块目录与 CR 都保留；撤回的是 reconciler 渲染出的
-site 与 workload。`kits uninstall` 是 `kits disable` 的别名，不删对象、不清持久化。
-
-**persist 备份/恢复已实现**：禁用时备份到 `kits/<m>/.persist/`、启用时恢复（`kits disable`/`enable`）。
-
-`kits upgrade` / `kits rollback` 已实现（`--to <ver>`、`--no-apply`）。
-
-### .local 是阻塞判据
-
-`local` 声明的文件缺失、不可读或为空 → 模块状态 `MissingLocal`，**不 apply workload**，报出「模块 / 文件 / 目标」。
-`kits validate` 用 `kubectl apply --dry-run=client` 解析 `k3s/*.yaml`（语法/schema 错挡在 apply 之前）；
-**`hostPath` 追溯到 `local` 声明的检查已实现**（validate）。
-
----
+`kits upgrade <m> --to <v>` 记录上一版。`kits rollback <m>` 读取 `state/versions/<m>.prev`，不接受任意 `--to`，不恢复源码或数据。
 
 ## 六、状态账本（CRD `Module`）
 
-```yaml
-apiVersion: kits.g41.moe/v1alpha1
-kind: Module
-metadata: { name: ajar, namespace: g41 }
-spec:
-  version: v0.1.0
-  kind: both
-  content: [...]
-  site: [...]
-  workload: { pod: ajar, services: [ajar] }
-  local: [...]
-status:
-  phase: Pending | Ready | MissingLocal | Degraded | Disabled
-  conditions: [...]
-  observedGeneration: 3
-  contentKeys: [...]
-  workloadRefs: [...]
-```
-
-- `kits status` 的主表读 `kits/*/info.json`（目录事实），`--cluster` 段读 CR 与 Deployment；
-  **不读 `G41_KITS`**。
-- `G41_KITS` 是 **compose 路径**的记账（`kits add` 已退役），v2 不依赖它；
-  compose 后端彻底退役时一并删除。
-- CRD 的 `spec` 与 `status` **都由 reconciler 写**——它是「目录 → 集群」的唯一写者；
-  `kits install/disable/enable` 只写 `state/disabled/<m>` 并触发一次 reconcile Job。
-
----
+`kits status` 主表读目录，`kits status --cluster` 加集群观测。`kubectl -n g41 get modules` 的 phase 是最近协调快照，不是持续监测；详情见[协调器](kits-reconciler-v2.md)。
 
 ## 七、core 包
 
-**实际形态**：没有独立的 `core/` 目录。core 由两部分组成：
-
-- `k3s/base/`：cert-manager、reloader、Namespace 等集群级资源；
-- `kits/<core>/k3s/`：nginx、home、redis、dns 的 Deployment/Service，由 `k3s stage`
-  与模块清单一起 apply。
-
-core 的边界：`init k3s` 保证它们就绪；它们**没有 `kind`**（reconciler 不写 Module CR），
-`kits disable` 碰不到。`home` 带最小内容（基础 i18n / data.home.*），空 core 也能开主页；
-磁贴/应用/链接全部由模块追加。
-
----
+基础资源分布在 `k3s/base/`、`k3s/crd/`、`k3s/rbac/` 和各模块 `k3s/`。home 供给内容及 webroot，不是独立 Deployment。
 
 ## 八、验收场景
 
-第一个验收模块：**两者兼有**（`test-both`）。
+只在隔离副本用 `kits fixture list`、`kits fixture create test_both`、`kits validate test_both`、`kits fixture remove test_both`。另外两种模板是 `test_content` 和 `test_service`。移除本地夹具不等于清理集群；真实验收要求看内容、部署副本和端点。
 
-| 步骤 | 判据 |
-|---|---|
-| 安装 | `Module` phase=Ready；`g41-content` 出现约定键；`nginx-conf-locations` 出现 `<prefix>-test-both.conf`；Deployment 1/1；`kubectl get svc` 有它 |
-| 主页 | `/` 200；`/data/tiles` 200 且含 test-both 的条目 |
-| 子服务 | `nginx -T` 里有它的 location；curl 该路径不是 404 |
-| 禁用 | CR phase=Disabled；workload/site/内容键撤回；persist 在 `kits/test-both/.persist/` |
-| 重新启用 | persist 恢复；phase 回到 Ready |
-| 失败样本 | 删掉 `.local` 必需文件 → phase=MissingLocal，workload 不被 apply |
-
-三个场景都过，才叫「模块系统可用」。纯内容、纯服务两个场景在 test-both 通过后各跑一次。
-
----
+移除时须有 `.kits-fixture` 所有权标记，目录归档在 `state/fixtures/`。
 
 ## 九、迁移：`k8s` → `k3s`（已完成）
 
@@ -195,8 +70,6 @@ API group 的 `*.k8s.io` 字面量保留（那是上游的）。
 
 ---
 
-## 十、未定项（不阻塞实现，先按默认）
+## 十、当前选择
 
-1. **site 归一化**：保持四个 ConfigMap（默认），还是一个 `nginx-conf`？四个的 reload 粒度更细。
-2. **core 打包**：`k3s/base` + `kits/<core>/k3s`（实际采用的形态，见第七节）。
-3. **reconciler 形态**：Deployment（常驻）还是 Job（手动/定时）？第一个验收用 Job，稳定后再常驻。
+四张站点 ConfigMap；按需运行 Job，不常驻。

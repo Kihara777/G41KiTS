@@ -4,8 +4,10 @@
 
 モジュール型セルフホスト Kubernetes (k3s) スタック — Metro/WP8.1 風ホームページ、Redis 設定 API、多言語 i18n、KITS モジュールシステム。
 
-**まずはこちら**：[アーキテクチャ概観](architecture.md) — モジュールが宣言から本番へどう流れるか、
+**まずはこちら**：[アーキテクチャ概観](ja/architecture.md) — モジュールが宣言から本番へどう流れるか、
 四つのパイプラインそれぞれの唯一の出所、判定がどこにあるかを一枚で示す。
+
+[デプロイ手順](ja/deploy-playbook.md) · [開発ガイド](ja/kits-module-guide.md) · [v2 仕様](ja/kits-spec-v2.md) · [リコンサイラー](ja/kits-reconciler-v2.md)
 
 ## デプロイ
 
@@ -15,27 +17,27 @@ cd G41KiTS
 cp .env.example .env
 # .env にドメインと Cloudflare 認証情報を記入
 ./g41.sh init k3s        # 初回初期化（k3s + ホスト調整 + 段階的デプロイ）
-./g41.sh kits install <モジュール>   # その後はモジュール単位で導入
+./g41.sh kits core-ready  # init の終了だけで判断せず別途確認
+./g41.sh kits install tile_friends   # 例：依存と共有設定も処理
 ```
 
-> **2026-11-12 訂正**：ここは以前 `./g41.sh kits add -y all` と書かれていた。k3s バックエンドでは
-> `kits add` は**ホスト側のコンテンツ組み立て**を行うが、内容は `g41-content` ConfigMap
-> （`kits content`）、api ソースは `g41-api-src` で供給されるようになった——**敷かれたファイルを読むものは無い**。
-> モジュールの導入には `kits install` を使う。`kits add` は現在、終了コード 2 を返して `kits install` を案内する。
+> 事前に配備機の `/opt/g41` をこの作業ツリーに向け、宣言した `.local/` 入力を揃える。`kits add` は廃止。
+> `./g41.sh kits deploy` は全体を配備。`./g41.sh kits deploy blc` は独立したワークロードとその CR だけを更新し、内容・サイト・API・webroot は更新しない。
 
 **日常運用**（デプロイ機で実行）：
 
 ```bash
 ./g41.sh kits status --cluster   # 台帳：バージョン / Pod グループ / マニフェストのイメージ / コンテンツキー + 実イメージ
 ./g41.sh kits health             # 点検：イメージの存在 / drift / コンテンツシード / api ソース / サイト到達性
-./g41.sh kits update <モジュール> --to <バージョン> --build   # バージョン変更 + ビルド + バンドル
-./g41.sh kits rollback <モジュール>  # dist/ に残る旧バンドルへ戻す
+./g41.sh kits ui                 # / 検索、p phase 順、Esc 取消・解除、q 終了
+./g41.sh kits upgrade <モジュール> --to <バージョン> # 直前の版を記録してから変更
+./g41.sh kits rollback <モジュール>  # state/versions/<モジュール>.prev を参照、旧ソースは戻らない
 ./g41.sh kits images --verify    # マニフェストが参照するイメージタグが containerd にあるか
 ```
 
 `kits health` は `g41-health.timer` により 6 時間ごとにも実行され、**状態が変化したときだけ通知**する。
 
-**Kubernetes (k3s) モード**: `./g41.sh init k3s`（[docs/zh/k3s-migration.md](docs/zh/k3s-migration.md) 参照）。
+**Kubernetes (k3s) モード**: `./g41.sh init k3s`（[移行](ja/k3s-migration.md) 参照）。
 
 ### ローカル初期化
 
@@ -62,7 +64,7 @@ do_init_local() {
 EOF
 ```
 
-両モードとも任意。どちらも存在しない場合、`init` はホスト設定をスキップし、Docker のインストールとコンテナのデプロイのみ実行。
+どちらのフックも任意。無くても `init k3s` はホスト調整と段階配備を行う。引数なしの `init` は旧 compose 向け。
 
 ## 基盤
 

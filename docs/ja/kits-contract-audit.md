@@ -1,7 +1,8 @@
 # モジュール系統契約監査 — 日本語
 
-> 中国語版が正本：[kits-contract-audit.md](../zh/kits-contract-audit.md)。
-> 本ページは全文翻訳；表の行・数字・日付は中国語版と揃える。
+[中文](../zh/kits-contract-audit.md) | [English](../en/kits-contract-audit.md) | 日本語 | [偽中国語](../pcn/kits-contract-audit.md)
+
+> 過去の監査。以下の件数と判定は現行版の合格を示さない。[現行仕様](kits-spec-v2.md)と[配備手順](deploy-playbook.md)参照。
 
 **2026-12-10**、`docs/zh/kits-spec-v2.md` と `docs/zh/kits-reconciler-v2.md` の各約束を実装と照合。
 三状態：**適合** / **不適合** / **未実装**。不適合は直す；未実装は実装するか仕様から消す。

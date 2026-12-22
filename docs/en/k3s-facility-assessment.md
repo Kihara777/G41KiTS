@@ -1,7 +1,8 @@
 # k3s facility assessment: resource optimisation room and full migration to k3s
 
-> The Chinese page is authoritative: [k3s-facility-assessment.md](../zh/k3s-facility-assessment.md).
-> This page is the full translation; sections and commands mirror the Chinese page.
+[中文](../zh/k3s-facility-assessment.md) | English | [日本語](../ja/k3s-facility-assessment.md) | [偽中国語](../pcn/k3s-facility-assessment.md)
+
+> Historical assessment only. `kits add` is retired; `kits assemble` and `Kit` were proposals. Recheck references before deleting anything. See the [playbook](deploy-playbook.md).
 
 Subject: G41KiTS's k3s deployment on the self-hosted VPS (`homete`).
 Bottom line first: **there is clear room for resource savings (~200–300MB resident memory + ~3GB disk);

@@ -1,5 +1,9 @@
 # Running k3s stably on 1GB RAM (research conclusion)
 
+[中文](../zh/1gb-stability.md) | English | [日本語](../ja/1gb-stability.md) | [偽中国語](../pcn/1gb-stability.md)
+
+> Historical measurements, not current instructions. See the [playbook](deploy-playbook.md).
+
 > Measured platform: Conoha 958MB (2 vCPU) + Ubuntu 25.10 + k3s v1.36.3.
 > Conclusion: **feasible and measured** — the 8-Pod topology runs stably on 958MB (site 200, all probes green),
 > but there is one mandatory **operating discipline** (cert-manager normally scaled to 0); break it and the memory wall hits.

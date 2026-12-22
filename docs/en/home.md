@@ -85,8 +85,11 @@ That is exactly why `bootFailed()` exists.
 
 ```html
 <script src="/js/tiles.js"></script>   <!-- must run first: closeDetail / buildTiles live here -->
-<script src="/js/G41.js"></script>     <!-- starts the data requests whose callback needs them -->
+<script src="/js/G41.js?v=panels"></script>     <!-- starts the data requests whose callback needs them -->
+<script src="/js/panels.js"></script>
 ```
+
+`/modules.html` shares the external `panels.js` script to avoid inline scripts blocked by CSP. `/data/home/modules` is a timestamped snapshot, not a live probe. With `clusterReadable !== true` all states are unknown; a `Ready` CR does not prove current Pod health. Root space in `/data/metrics` is available GiB as seen by the API process.
 
 In the other order a cold load (no cache) can resolve the data first, `init()` throws
 `ReferenceError: closeDetail is not defined`, and the whole page stays at `opacity:0`.

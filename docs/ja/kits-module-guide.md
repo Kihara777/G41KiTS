@@ -1,5 +1,7 @@
 # モジュール開発ガイド（v2）
 
+[中文](../zh/kits-module-guide.md) | [English](../en/kits-module-guide.md) | 日本語 | [偽中国語](../pcn/kits-module-guide.md)
+
 **本ファイルがモジュール標準の唯一の出処**（`docs/zh/kits-module-guide.md`）。
 `kits-spec-v2.md` は系統仕様、`kits-reconciler-v2.md` は reconciler 仕様、`kits-contract-audit.md` は監査記録。
 
@@ -43,24 +45,20 @@ kits/<m>/
 | `both` | 内容 + workload |
 | `site-only` | nginx 断片のみ |
 | `inject` | テンプレート注入（blc のユーザーテンプレート） |
-| `core` | `init` が導入。モジュールライフサイクルの外 |
+| `kind` 省略 | CR のない基礎・迂回部品（nginx/home/redis/hy2） |
 
-**core と bypass は Module CR を作らない**：`kind` が無く、reconciler は飛ばす
-（`if (!mod.kind) continue`）。`kits disable` も触れない。
+`core` は `kind` の値として無効。CR 作成は宣言に従う。例えば dns は基礎サービスだが現在の宣言は `both`。単独での有効・無効には別途制限がある。
 
 ## 4. `info.json` の v2 フィールド
 
 ```json
 {
-  "name": "tile_friends",
-  "version": "1.0.0",
+  "name": "Friends",
+  "desc": "Friend links tile — sites I exchange mutual links with",
+  "depends": ["home"],
+  "compose": "none",
   "kind": "content",
-  "depends": ["home", "nginx"],
-  "content": ["tile", "i18n"],
-  "site": { "layout": ["locations"], "prefix": 999, "stage": "live" },
-  "k3s": { "pod": "download", "containers": ["aria2"], "services": ["aria2"] },
-  "local": [{ "file": "config.ini", "target": ".lc/" }],
-  "persist": { "dir": ".lc/", "survive": true }
+  "content": ["tile", "i18n"]
 }
 ```
 
@@ -69,32 +67,33 @@ kits/<m>/
 - **`site`**：断片は `site/` から推定。`prefix` は nginx のファイル名接頭辞
   （既定 999、home は 0）。`stage: "draft"` は nginx に入れない。
 - **`k3s`**：`pod` は同じ Pod にまとめるグループ名。同じ Pod でコンテナ名が重複すると
-  phase が `Degraded` になる。
-- **`local`**：デプロイ専用の入力。**欠けると `MissingLocal` になり workload は適用されない。**
-- **`persist`**：文字列（`.ad`）またはオブジェクト。`kits disable` が rsync（差分）で
-  `kits/<m>/.persist/` に退避し、`kits enable` が戻す。
+  調整が止まる。
+- **`local`**：不足時は `MissingLocal` で適用停止。`{"file":"config.ini","to":"config.ini"}` の `to` は persist 以下の相対パス。宣言は複写ではないため hostPath の実体も確認する。
+- **`persist`**：文字列（`.ad`）またはオブジェクト。`kits disable` は元の場所に残す。`kits enable` は旧バックアップで新しいデータを上書きしない。
 - **`depends`**：導入順に使う。`requires` は reconcile 順のみで、存在するモジュールを指すか検証される。
-- **`docker`**：`service` / `container`（2 文字略称、compose 時代の遺物；`kits build` が今も読む）。
+- **`docker`**：旧 compose の略称。構築は[配備手順](deploy-playbook.md)参照。
 - **`provides`**：削除済み。型の台帳は `kits/types.json`。
 
 ## 5. `.local` と persist の境界
 
-- `.local/` は**入力**：デプロイ者私有、gitignore、ConfigMap にもイメージにも入らない。
-- `persist.dir` は**実行時データ**：disable で退避、enable で復元、**消さない**。
+- `.local/` は非公開入力で git 対象外。`.local/site/*.conf` はサイトの ConfigMap に入るため秘密情報を置かない。
+- `persist.dir` は実行時データ。無効化しても消さない。
 - どちらもコミットしない；`.gitignore` の `.*/` が `kits/<m>/.local/` と `kits/<m>/.persist/` を既に覆う。
 
 ## 6. 新しいモジュールの最小受け入れ
 
 ```bash
+# 隔離したテスト用コピーで ./g41.sh kits fixture list で例を確認
 node develop/check-types.mjs          # 0 であること
 ./g41.sh kits validate <m>            # 0 であること（kubectl があれば k3s/*.yaml を解析）
+./g41.sh kits verify <m>              # タイルの翻訳キーも検査
 ./g41.sh kits install <m>             # デプロイ機：検証 → ビルド → 内容 → reconcile
-kubectl get module <m-with-hyphens> -n g41   # phase が Ready
+kubectl get module <m-with-hyphens> -n g41   # 直近の観測。ワークロードと接続先も別途確認
 ```
 
 ## 7. やってはいけないこと
 
-- モジュールの Deployment/Service を手で `kubectl apply` しない（書き手は reconciler のみ）。
+- モジュールの Deployment/Service を手で `kubectl apply` しない（全体配備や調整と競合）。
 - `provides` を `info.json` に戻さない。
-- `kind=core` のモジュールに Module CR を作らない。
+- CR を手動追加せず、`kind=core` も宣言しない。
 - メインサイトの入口を奪う `server_name` を `site/` に置かない（`stage: draft` を除く）。

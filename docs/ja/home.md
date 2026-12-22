@@ -80,8 +80,11 @@ nginx 側で `Accept-Language` により置換します（`map` + `sub_filter`�
 
 ```html
 <script src="/js/tiles.js"></script>   <!-- 先に実行：closeDetail / buildTiles はここ -->
-<script src="/js/G41.js"></script>     <!-- 実行と同時にデータ要求を始め、そのコールバックが上を使う -->
+<script src="/js/G41.js?v=panels"></script>     <!-- 実行と同時にデータ要求を始め、そのコールバックが上を使う -->
+<script src="/js/panels.js"></script>
 ```
+
+`/modules.html` も外部の `panels.js` を使い、CSP によるインラインスクリプトの遮断を避ける。`/data/home/modules` は生成時刻付きの記録であり常時監視ではない。`clusterReadable !== true` なら全件不明。CR の `Ready` は現在の Pod の健全性を保証しない。`/data/metrics` のルート空き容量は API プロセスから見た GiB。
 
 逆順だとコールドスタート（キャッシュなし）でデータが先に返ることがあり、`init()` が
 `ReferenceError: closeDetail is not defined` を投げて頁全体が `opacity:0` のまま止まります。

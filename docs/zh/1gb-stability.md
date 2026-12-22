@@ -1,5 +1,9 @@
 # 1GB 内存下稳定运行 k3s 的方案（研究结论）
 
+中文 | [English](../en/1gb-stability.md) | [日本語](../ja/1gb-stability.md) | [偽中国語](../pcn/1gb-stability.md)
+
+> 仅记录当时实验，不作现行配方。见[部署手册](deploy-playbook.md)。
+
 > 实测平台：Conoha 958MB（2 vCPU）+ Ubuntu 25.10 + k3s v1.36.3。
 > 结论：**可行且已实测验证**——8 Pod 拓扑在 958MB 上运行稳定（站点 200、探针全绿），
 > 但存在一条必须遵守的**运行纪律**（cert-manager 常态缩 0），违反即触发内存墙。

@@ -45,4 +45,4 @@ spaces or HTML are literal text, not keys.)
 ## See also
 
 - Tile rendering: [home](home.md)
-- Key-coverage rules: [kits-spec](kits-spec.md)
+- Module guide: [kits-module-guide](kits-module-guide.md)

@@ -1,5 +1,9 @@
 # 模块系统契约审计（2026-12-10）
 
+中文 | [English](../en/kits-contract-audit.md) | [日本語](../ja/kits-contract-audit.md) | [偽中国語](../pcn/kits-contract-audit.md)
+
+> 历史审计，以下计数和判断不代表当前版本已验收。以[现行规格](kits-spec-v2.md)与[部署手册](deploy-playbook.md)为准。
+
 对照 `docs/zh/kits-spec-v2.md` 与 `docs/zh/kits-reconciler-v2.md` 的每条承诺与实现。
 三态：**符合** / **不符合** / **未实现**。不符合必须修；未实现要么实现、要么从 spec 删。
 

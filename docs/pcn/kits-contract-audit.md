@@ -1,6 +1,8 @@
 # 模組系統契約監査（偽中国語版）
 
-> 中国語版が正本：[kits-contract-audit.md](../zh/kits-contract-audit.md)。
+[中文](../zh/kits-contract-audit.md) | [English](../en/kits-contract-audit.md) | [日本語](../ja/kits-contract-audit.md) | 偽中国語
+
+> 歴史監査。以下件数與判定非現行版検収。参照[現行仕様](kits-spec-v2.md)與[配備手順](deploy-playbook.md)。
 
 **2026-12-10**、`docs/zh/kits-spec-v2.md` 与 `docs/zh/kits-reconciler-v2.md` 各約束対実装照合。
 三状態：**適合** / **不適合** / **未実装**。証拠：`g41.sh`、`develop/reconcile.mjs`、`kits/types.json`、`kits/*/info.json`、`k3s/crd/module.yaml`、`k3s/rbac/reconciler.yaml`、`k3s/reconciler/job.yaml`。
@@ -23,7 +25,7 @@
 | # | 約束 | 実装 | 状態 | 備考 |
 |---|---|---|---|---|
 | 9 | 旧 `provides` 残 | info.json | 適合 | 全削除（`9002674`） |
-| 10 | `depends` 退役、`requires` 順序のみ | g41.sh | 未実装 | 監査時 requires 実装無 |
+| 10 | `depends` 退役、`requires` 限順序 | g41.sh | 未実装 | 監査時 requires 実装無 |
 | 11 | 多容器 pod 衝突検証 | `kit_k3s_pod` / renderWorkload | 未実装 | 監査時衝突検証無 |
 | 12 | `.local` 阻塞判定 | `kits validate` + blocked | 適合 | 削除 → MissingLocal |
 
@@ -34,7 +36,7 @@
 | 13 | content → g41-content | `kits_content` | 適合 | 71 鍵 |
 | 14 | api → g41-api-src | `kits api-src`（`kits_api_src`） | 適合 | reconciler 不書（#24） |
 | 15 | 影像 → containerd | image-build.sh | 適合 | reconciler 影像含 |
-| 16 | k3s/ → Deployment/Service | renderWorkload | 適合 | |
+| 16 | k3s/ → Deployment/Service | renderWorkload | 適合 | — |
 | 17 | site/ → 四 ConfigMap | `k3s_nginx_conf_apply` | 適合 | home 前缀 000 |
 
 ## 四・生命周期
@@ -45,18 +47,18 @@
 | 19 | install/disable/enable CR | `kits install` / `kits disable` / `kits enable` | 適合 | disable 404、enable 200 |
 | 20 | persist 退避/復元 | `kits_disable/enable` | 適合 | 実装済（`0307217`） |
 | 21 | upgrade/rollback | `kits upgrade` / `kits rollback` | 適合 | 実装済（`44552c1`） |
-| 22 | hostPath 遡及 | `kits validate` | 未実装 | 監査時 kubectl dry-run のみ |
+| 22 | hostPath 遡及 | `kits validate` | 未実装 | 監査時限 kubectl dry-run |
 
 ## 五・CRD 与 reconciler
 
 | # | 約束 | 実装 | 状態 | 備考 |
 |---|---|---|---|---|
 | 23 | apiVersion g41.kits/v1alpha1 | crd/module.yaml | 適合 | 実際 `kits.g41.moe/v1alpha1` |
-| 24 | spec は install、status は reconciler | applyAll | 適合 | 実際両方 reconciler |
+| 24 | spec 由 install、status 由 reconciler | applyAll | 適合 | 実際両方 reconciler |
 | 25 | RBAC 最小 | rbac/reconciler.yaml | 適合 | 実際 create/update/patch/delete 含 |
-| 26 | /opt/g41/kits ro、/opt/g41 rw | job.yaml | 適合 | 実際 /opt/g41 のみ |
+| 26 | /opt/g41/kits ro、/opt/g41 rw | job.yaml | 適合 | 実際限 /opt/g41 |
 | 27 | reconciler 書 g41-api-src | applyAll | 適合 | 実際 g41.sh 書 |
-| 28 | Job → 常駐 | job.yaml | 適合 | まだ Job |
+| 28 | Job → 常駐 | job.yaml | 適合 | 仍為 Job |
 
 ## 六・core 包
 
@@ -75,16 +77,16 @@
 
 | # | 約束 | 実装 | 状態 | 備考 |
 |---|---|---|---|---|
-| 32 | k8s → k3s 全改名 | 倉庫 | 適合 | `*.k8s.io` のみ残 |
-| 33 | 移行表 k3s → k3s | spec §9 | 適合 | 無意味な残行 |
+| 32 | k8s → k3s 全改名 | 倉庫 | 適合 | 只残 `*.k8s.io` |
+| 33 | 移行表 k3s → k3s | spec §9 | 適合 | 無意味之残行 |
 
 ## 九・未定項
 
 | # | 約束 | 実装 | 状態 | 備考 |
 |---|---|---|---|---|
-| 34 | site 四 ConfigMap | `k3s_nginx_conf_apply` | 適合 | |
+| 34 | site 四 ConfigMap | `k3s_nginx_conf_apply` | 適合 | — |
 | 35 | core 梱包 YAML + apply.sh | `do_init_k3s` | 適合 | 実際 `k3s stage` |
-| 36 | reconciler Job → 常駐 | job.yaml | 適合 | |
+| 36 | reconciler Job → 常駐 | job.yaml | 適合 | — |
 
 ## 2026-12-18 再審
 

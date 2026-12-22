@@ -1,5 +1,7 @@
 # Module development guide (v2)
 
+[中文](../zh/kits-module-guide.md) | English | [日本語](../ja/kits-module-guide.md) | [偽中国語](../pcn/kits-module-guide.md)
+
 **This file is the single source of truth for the module standard** (`docs/zh/kits-module-guide.md`).
 `kits-spec-v2.md` is the system spec, `kits-reconciler-v2.md` the reconciler spec, `kits-contract-audit.md` the audit record.
 
@@ -43,24 +45,20 @@ The module name becomes part of K8s object names: the CR name replaces `_` with 
 | `both` | content + workload |
 | `site-only` | nginx fragments only |
 | `inject` | template injection (blc user templates) |
-| `core` | installed by `init`, not part of the module lifecycle |
+| omit `kind` | base or bypass components without a CR (nginx/home/redis/hy2) |
 
-**core and bypass modules do not get a Module CR**: they have no `kind`, and the reconciler
-skips them (`if (!mod.kind) continue`). `kits disable` cannot touch them.
+`core` is not a valid `kind`. CR creation follows the declaration; dns is infrastructure but currently declares `both`. Separate safeguards control enablement.
 
 ## 4. v2 fields in `info.json`
 
 ```json
 {
-  "name": "tile_friends",
-  "version": "1.0.0",
+  "name": "Friends",
+  "desc": "Friend links tile — sites I exchange mutual links with",
+  "depends": ["home"],
+  "compose": "none",
   "kind": "content",
-  "depends": ["home", "nginx"],
-  "content": ["tile", "i18n"],
-  "site": { "layout": ["locations"], "prefix": 999, "stage": "live" },
-  "k3s": { "pod": "download", "containers": ["aria2"], "services": ["aria2"] },
-  "local": [{ "file": "config.ini", "target": ".lc/" }],
-  "persist": { "dir": ".lc/", "survive": true }
+  "content": ["tile", "i18n"]
 }
 ```
 
@@ -69,33 +67,34 @@ skips them (`if (!mod.kind) continue`). `kits disable` cannot touch them.
 - **`site`**: fragments are inferred from `site/`; `prefix` sets the nginx filename prefix
   (default 999, home is 0); `stage: "draft"` keeps the module out of nginx.
 - **`k3s`**: `pod` groups containers into one Pod; `containers`/`services` are this module's
-  contribution. Duplicate container names in the same pod turn the phase into `Degraded`.
-- **`local`**: deployer-private inputs. **Missing = `MissingLocal`, workload is not applied.**
-- **`persist`**: string (`.ad`) or object. `kits disable` backs it up to `kits/<m>/.persist/`
-  with rsync (incremental), `kits enable` restores it.
+  contribution. Duplicate container names block reconciliation.
+- **`local`**: missing inputs block application (`MissingLocal`). In `{"file":"config.ini","to":"config.ini"}`, `to` is relative to persist. Verify the actual hostPath; a declaration is not a copy operation.
+- **`persist`**: string (`.ad`) or object. `kits disable` retains the directory. `kits enable` does not overwrite newer data from a backup.
 - **`depends`**: still used for install order. `requires` is implemented for reconcile order
   only and is validated to point at an existing module.
-- **`docker`**: `service` / `container` (2-letter abbreviation, compose-era; `kits build` still reads it).
+- **`docker`**: legacy compose abbreviations. For builds see the [playbook](deploy-playbook.md).
 - **`provides`**: removed. The type registry lives in `kits/types.json`.
 
 ## 5. `.local` vs persist boundary
 
-- `.local/` is **input**: deployer-private, gitignored, not in a ConfigMap, not in an image.
-- `persist.dir` is **runtime data**: backed up on disable, restored on enable, **never deleted**.
+- `.local/` is private input excluded from git. `.local/site/*.conf` can enter site ConfigMaps: no secrets there.
+- `persist.dir` holds runtime data and is retained when disabled.
 - Commit neither; `.gitignore`'s `.*/` already covers `kits/<m>/.local/` and `kits/<m>/.persist/`.
 
 ## 6. Minimal acceptance for a new module
 
 ```bash
+# In an isolated test checkout, ./g41.sh kits fixture list shows examples
 node develop/check-types.mjs          # must be 0
 ./g41.sh kits validate <m>            # must be 0 (k3s/*.yaml parsed when kubectl exists)
+./g41.sh kits verify <m>              # includes tile translation keys
 ./g41.sh kits install <m>             # on the deployment machine: verify → build → content → reconcile
-kubectl get module <m-with-hyphens> -n g41   # phase should be Ready
+kubectl get module <m-with-hyphens> -n g41   # last observation; check workload and endpoint separately
 ```
 
 ## 7. Do not
 
-- Do not `kubectl apply` a module's Deployment/Service by hand — the reconciler is the only writer.
+- Do not `kubectl apply` a module's Deployment/Service by hand; this conflicts with full deployment and reconciliation.
 - Do not write `provides` back into `info.json`.
-- Do not add a Module CR for `kind=core` modules.
+- Do not add a CR manually or declare `kind=core`.
 - Do not put a `server_name` that steals the main site into `site/` (unless `stage: draft`).

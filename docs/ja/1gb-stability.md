@@ -1,5 +1,9 @@
 # 1GB メモリで k3s を安定運行する方案（研究結論）
 
+[中文](../zh/1gb-stability.md) | [English](../en/1gb-stability.md) | 日本語 | [偽中国語](../pcn/1gb-stability.md)
+
+> 実験時の記録。現行手順は[配備手順](deploy-playbook.md)参照。
+
 > 実測平台：Conoha 958MB（2 vCPU）+ Ubuntu 25.10 + k3s v1.36.3。
 > 結論：**可行かつ実測検証済み**——8 Pod トポロジは 958MB で安定（サイト 200、probe 全緑）、
 > ただし必ず守るべき**運行規律**が一つ（cert-manager は常時 0 に縮小）——破ればメモリの壁に当たる。

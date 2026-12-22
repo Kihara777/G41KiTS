@@ -1,14 +1,15 @@
 # Assessment: feasibility of replacing cert-manager with nginx native ACME
 
-> The Chinese page is authoritative: [nginx-native-acme-assessment.md](../zh/nginx-native-acme-assessment.md).
-> This page is the full translation; sections and commands mirror the Chinese page.
+[中文](../zh/nginx-native-acme-assessment.md) | English | [日本語](../ja/nginx-native-acme-assessment.md) | [偽中国語](../pcn/nginx-native-acme-assessment.md)
+
+> These observations and versions are historical, not a claim about current upstream.
 
 ## Conclusion
 
 **Not feasible today** — blocked by two hard points, the first decisive:
 
-1. **nginx native ACME only supports HTTP-01, and we need DNS-01** (to issue the `*.g41.moe` wildcard).
-2. The extra domains `maidkihara.moe` / `kitsunori.moe` resolve to **Cloudflare**, not to this VPS — HTTP-01 cannot validate them either.
+1. **The assessed nginx ACME version lacks the required DNS-01 support** (to issue the `*.g41.moe` wildcard).
+2. The extra domains `maidkihara.moe` / `kitsunori.moe` resolve to **Cloudflare**, not directly to this VPS. Forwarding of HTTP-01 challenges was unverified.
 
 The second can be removed by adjustment; **the first cannot** (unless upstream implements DNS-01).
 
@@ -69,7 +70,7 @@ Key directives:
 
 ---
 
-## 2. Decisive blocker: HTTP-01 only, no DNS-01
+## 2. Decisive blocker: no DNS-01
 
 The module README states explicitly (I read the source repo's main branch and the v0.3.1 tag):
 
@@ -197,7 +198,7 @@ If switching to nginx native ACME, nginx holds the certificates itself (`$acme_c
 | Dimension | Verdict |
 |---|---|
 | OSS availability | ✅ exists, not Plus-only |
-| **Wildcard support** | ❌ **not supported (HTTP-01 only) — decisive** |
+| **Wildcard support** | ❌ **not supported (no DNS-01) — decisive** |
 | Extra domains | ⚠️ can be adjusted away |
 | Version match | ⚠️ needs nginx downgrade or own build chain |
 | Alpine packaging | ⚠️ needs third-party repo or own build |

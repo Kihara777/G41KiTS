@@ -4,8 +4,10 @@
 
 Modular self-hosted Kubernetes (k3s) stack — Metro/WP8.1 style homepage, Redis-backed config API, multi-language i18n, KITS module system.
 
-**Start here**: [Architecture overview](architecture.md) — one picture of how a module travels from
+**Start here**: [Architecture overview](en/architecture.md) — one picture of how a module travels from
 declaration to production, the single source behind each of the four pipelines, and where the checks live.
+
+[Deployment playbook](en/deploy-playbook.md) · [Module guide](en/kits-module-guide.md) · [v2 spec](en/kits-spec-v2.md) · [Reconciler](en/kits-reconciler-v2.md)
 
 ## Deploy
 
@@ -15,27 +17,27 @@ cd G41KiTS
 cp .env.example .env
 # Edit .env with your domain and Cloudflare credentials
 ./g41.sh init k3s        # first-time init (k3s + host tuning + staged deploy)
-./g41.sh kits install <module>   # install one module afterwards
+./g41.sh kits core-ready  # verify independently; init completing does not prove readiness
+./g41.sh kits install tile_friends   # example: includes dependencies and shared config
 ```
 
-> **Corrected 2026-11-12**: this used to say `./g41.sh kits add -y all`. Under the k3s backend
-> `kits add` performs **host content assembly**, but content is now supplied by the `g41-content`
-> ConfigMap (`kits content`) and the api source by `g41-api-src` — **nothing reads the files it lays
-> down**. Use `kits install` to install a module; `kits add` now returns 2 and points to `kits install`.
+> On the deployment host, point `/opt/g41` at this checkout and supply the declared `.local/` inputs first. `kits add` is retired.
+> `./g41.sh kits deploy` publishes everything. `./g41.sh kits deploy blc` updates the independent workload and its CR only, not content, sites, API or webroot.
 
 **Day-to-day operations** (run on the deploy host):
 
 ```bash
 ./g41.sh kits status --cluster   # ledger: version / pod group / manifest image / content keys + live images
 ./g41.sh kits health             # health: image presence / drift / content seed / api source / site reachability
-./g41.sh kits update <module> --to <version> --build   # bump version + build + bundle
-./g41.sh kits rollback <module>  # roll back to an older bundle present in dist/
+./g41.sh kits ui                 # / search, p sort by phase, Esc cancel or clear, q quit
+./g41.sh kits upgrade <module> --to <version> # record the previous version, then bump
+./g41.sh kits rollback <module>  # reads state/versions/<module>.prev; does not restore source
 ./g41.sh kits images --verify    # are the image tags referenced by manifests present in containerd
 ```
 
 `kits health` also runs every six hours via `g41-health.timer`, and **notifies only on a state change**.
 
-**Kubernetes (k3s) mode**: `./g41.sh init k3s` (see [docs/zh/k3s-migration.md](docs/zh/k3s-migration.md)).
+**Kubernetes (k3s) mode**: `./g41.sh init k3s` (see [migration](en/k3s-migration.md)).
 
 ### Local Init
 
@@ -62,7 +64,7 @@ do_init_local() {
 EOF
 ```
 
-Both modes are optional. If neither exists, `init` skips host setup, only installing Docker and deploying containers.
+Both hooks are optional. Without either hook `init k3s` still tunes the host and deploys in stages. Bare `init` is the legacy compose entry point.
 
 ## Infrastructure
 

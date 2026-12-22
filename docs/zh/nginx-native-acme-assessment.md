@@ -1,13 +1,17 @@
 # 评估：用 nginx 原生 ACME 替代 cert-manager 的可行性
 
+中文 | [English](../en/nginx-native-acme-assessment.md) | [日本語](../ja/nginx-native-acme-assessment.md) | [偽中国語](../pcn/nginx-native-acme-assessment.md)
+
+> 以下限于评估时的版本与观测，不代表最新上游。
+
 ## 结论
 
 **当前不可行** —— 被两个硬性阻塞点挡住，其中第一个是决定性的：
 
-1. **nginx 原生 ACME 只支持 HTTP-01，而我们必需 DNS-01**（因为要签发
+1. **所评估的 nginx 原生 ACME 没有我们所需的 DNS-01**（因为要签发
    `*.g41.moe` 通配符）。
 2. 附加域名 `maidkihara.moe` / `kitsunori.moe` 解析到 **Cloudflare**，
-   不指向本 VPS —— HTTP-01 对它们也无法完成验证。
+   不直接指向本 VPS —— 当时未确认代理能转发 HTTP-01 验证请求。
 
 第二个阻塞点可以通过调整消除，**第一个不能**（除非上游实现 DNS-01）。
 
@@ -69,7 +73,7 @@ server {
 
 ---
 
-## 二、决定性阻塞点：只有 HTTP-01，没有 DNS-01
+## 二、决定性阻塞点：没有 DNS-01
 
 模块 README 明确写着（我直接读了源码仓库的 main 分支与 v0.3.1 tag）：
 
@@ -208,7 +212,7 @@ Alpine 自身不打包该模块。必须加 nginx.org 的私有仓库
 | 维度 | 评价 |
 |---|---|
 | OSS 可用性 | ✅ 存在，非 Plus 专属 |
-| **通配符支持** | ❌ **不支持（仅 HTTP-01）—— 决定性** |
+| **通配符支持** | ❌ **不支持（无 DNS-01）—— 决定性** |
 | 附加域名 | ⚠️ 可调整消除 |
 | 版本匹配 | ⚠️ 需降级 nginx 或自建编译链 |
 | Alpine 打包 | ⚠️ 需第三方仓库或自建 |

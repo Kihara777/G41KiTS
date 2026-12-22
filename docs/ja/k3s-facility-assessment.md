@@ -1,7 +1,8 @@
 # k3s 施設評価：資源最適化余地と k3s 体系への全量移行
 
-> 中国語版が正本：[k3s-facility-assessment.md](../zh/k3s-facility-assessment.md)。
-> 本ページは全文翻訳；章構成とコマンドは中国語版と揃える。
+[中文](../zh/k3s-facility-assessment.md) | [English](../en/k3s-facility-assessment.md) | 日本語 | [偽中国語](../pcn/k3s-facility-assessment.md)
+
+> 過去の評価。`kits add` は廃止、`kits assemble` と `Kit` は旧提案。削除前に参照を再確認。現行は[配備手順](deploy-playbook.md)参照。
 
 評価対象：G41KiTS の自社 VPS（`homete`）上の k3s デプロイ。
 結論先行：**資源最適化には明確な余地がある（約 200–300MB 常駐メモリ + ~3GB ディスクの節約）；

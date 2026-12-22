@@ -1,5 +1,7 @@
 # 模組開発指南（v2・偽中国語版）
 
+[中文](../zh/kits-module-guide.md) | [English](../en/kits-module-guide.md) | [日本語](../ja/kits-module-guide.md) | 偽中国語
+
 新模組作成時、此指南従。各規則実装側検査対応。
 
 ## 一・目録構造
@@ -18,7 +20,7 @@ kits/<m>/
 └── .local/            # 任意：配置専用（gitignore 対象）
 ```
 
-**目録即仕様**。reconciler 此木読取、中央一覧持。
+**目録即仕様**。reconciler 読取此木、無中央一覧。
 
 ## 二・命名
 
@@ -39,54 +41,53 @@ kits/<m>/
 | `service` | workload 専用 |
 | `both` | 内容 + workload |
 | `site-only` | nginx 断片専用 |
-| `inject` | template 注入（blc 用户 template） |
-| `core` | `init` 導入、模組 lifecycle 外 |
+| `inject` | template 注入（blc 利用者 template） |
+| 省略 `kind` | 無 CR 基礎・迂回部品（nginx/home/redis/hy2） |
 
-**core 及 bypass 模組 Module CR 作**：`kind` 無、reconciler 飛（`if (!mod.kind) continue`）。`kits disable` 触。
+`core` 非合法 `kind`。CR 作成依宣言。dns 雖基礎服務、現宣言 `both`。単独啓停另有保護。
 
 ## 四・`info.json` v2 字段
 
 ```json
 {
-  "name": "tile_friends",
-  "version": "1.0.0",
+  "name": "Friends",
+  "desc": "Friend links tile — sites I exchange mutual links with",
+  "depends": ["home"],
+  "compose": "none",
   "kind": "content",
-  "depends": ["home", "nginx"],
-  "content": ["tile", "i18n"],
-  "site": { "layout": ["locations"], "prefix": 999, "stage": "live" },
-  "k3s": { "pod": "download", "containers": ["aria2"], "services": ["aria2"] },
-  "local": [{ "file": "config.ini", "target": ".lc/" }],
-  "persist": { "dir": ".lc/", "survive": true }
+  "content": ["tile", "i18n"]
 }
 ```
 
 - **`content`**：此模組提供内容型。`kits content` 及 `kits validate` 読。宣言無時内容無（file 存在）。
 - **`site`**：断片 `site/` 推測。`prefix` nginx file 名接頭辞（既定 999、home 0）。`stage: "draft"` nginx 不入。
-- **`k3s`**：`pod` 同 Pod 集約群名。同 Pod 容器名重複時 phase `Degraded` 成。
-- **`local`**：配置専用入力。**欠落時 `MissingLocal` 成、workload 適用。**
-- **`persist`**：文字列（`.ad`）又 object。`kits disable` rsync（差分）`kits/<m>/.persist/` 退避、`kits enable` 戻。
+- **`k3s`**：`pod` 同 Pod 集約群名。同 Pod 容器名重複時阻止調整。
+- **`local`**：欠落時 `MissingLocal`、不適用 workload。`{"file":"config.ini","to":"config.ini"}` 之 `to` 為 persist 内相対経路。宣言非複写、要確認 hostPath 実体。
+- **`persist`**：文字列（`.ad`）又 object。`kits disable` 原地保留、`kits enable` 不以旧備份上書新資料。
 - **`depends`**：導入順使用。`requires` reconcile 順専用、存在模組指先検証。
-- **`docker`**：`service` / `container`（2 文字略称、compose 時代遺物；`kits build` 仍読）。
+- **`docker`**：旧 compose 略称。構築参照[配備手順](deploy-playbook.md)。
 - **`provides`**：削除済。型台帳 `kits/types.json`。
 
 ## 五・.local 与 persist 境界
 
-- `.local/` 是**入力**：部署者私有、gitignore、不入 ConfigMap、不入影像。
-- `persist.dir` 是**実行時資料**：disable 退避、enable 復元、**不削**。
-- 両方不提交；`.gitignore` の `.*/` 已覆 `kits/<m>/.local/` 与 `kits/<m>/.persist/`。
+- `.local/` 私有入力。`.local/site/*.conf` 可入站点 ConfigMap、禁止秘密情報。
+- `persist.dir` 実行時資料、無効化不削除。
+- 両方不提交；`.gitignore` 之 `.*/` 覆蓋 `kits/<m>/.local/` 與 `kits/<m>/.persist/`。
 
 ## 六・新模組最小受入
 
 ```bash
+# 隔離環境事例一覧 ./g41.sh kits fixture list
 node develop/check-types.mjs          # 0 成
 ./g41.sh kits validate <m>            # 0 成（kubectl 存在時 k3s/*.yaml 解析）
+./g41.sh kits verify <m>              # 磁貼翻訳鍵検査
 ./g41.sh kits install <m>             # 配置機：検証 → 構築 → 内容 → reconcile
-kubectl get module <m-with-hyphens> -n g41   # phase Ready
+kubectl get module <m-with-hyphens> -n g41   # 最近観測、另確認 workload 與接続先
 ```
 
 ## 七・行禁止事項
 
-- 模組 Deployment/Service 手 `kubectl apply` 行（書手 reconciler 専一）。
-- `provides`  `info.json` 戻。
-- `kind=core` 模組 Module CR 作。
-- 主 site 入口奪 `server_name` `site/` 置（`stage: draft` 除）。
+- 禁止手動 `kubectl apply` 部品 Deployment/Service、回避全体配備與調整競合。
+- 禁止復活 `info.json` 之 `provides`。
+- 禁止手動作成 CR 又宣言 `kind=core`。
+- 禁止配置奪主站入口之 `server_name`（`stage: draft` 例外）。

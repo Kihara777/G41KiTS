@@ -1,131 +1,58 @@
 # KITS reconciler v2（k3s）— 日本語
 
-> 中国語版が正本：[kits-reconciler-v2.md](../zh/kits-reconciler-v2.md)。
-> 本ページは全文翻訳；章構成とコマンドは中国語版と揃える。
+[中文](../zh/kits-reconciler-v2.md) | [English](../en/kits-reconciler-v2.md) | 日本語 | [偽中国語](../pcn/kits-reconciler-v2.md)
 
-**状態：実装済み（2026-12-21 再審）。** フィールドとディレクトリは `k3s` 名をそのまま使う。
+必要時に実行する Job であり常時監視ではない。[配備手順](deploy-playbook.md)参照。
 
 ## 1. CRD `Module`
 
-- group：`kits.g41.moe`（既定；変更可）
-- version：`v1alpha1`、scope：`Namespaced`（`g41`）
-- 短名：`mod`
+`kits.g41.moe/v1alpha1`、名前空間 `g41`、短縮名 `mod`。以下は Job が管理する項目例で、スキーマ全体ではない。
 
 ```yaml
 apiVersion: kits.g41.moe/v1alpha1
 kind: Module
-metadata: { name: ajar, namespace: g41 }
-spec:
-  version: v0.1.0
-  kind: content | service | both | site-only | inject
-  content: [tile, i18n]
-  site: { layout: [server, upstream] }
-  workload:
-    pod: ajar
-    containers: [lodge, certs]
-    services: [ajar]
-  local:
-    - { file: hysteria.yaml, target: .hq/ }
-    - { dir: site, target: .hq/site/ }
-  persist: { dir: .ajar, survive: true }
-  requires: [nginx]
+metadata: { name: test-both, namespace: g41 }
+spec: { version: "0.1.0", kind: both }
 status:
-  phase: Pending | Ready | MissingLocal | Degraded | Disabled
-  observedGeneration: 3
-  contentKeys: [tile.ajar, i18n.ajar.zh, ...]
-  workloadRefs: [deployment/ajar, service/ajar]
+  observedGeneration: 1
+  phase: Ready
   conditions:
-    - { type: Ready, status: "True", reason: Ready, message: "ajar: Ready", lastTransitionTime: "2026-12-09T20:00:00Z" }
+    - { type: Ready, status: "True", reason: Ready, message: "test-both: Ready", lastTransitionTime: "2026-12-09T20:00:00Z" }
 ```
 
-Printer columns：`Phase`、`Kind`、`Version`、`Age`。
-
-**書き分け**：`spec` と `status` はともに入植者（reconciler）が書く——「ディレクトリ → クラスタ」の唯一の書き手；
-`kits install/disable/enable` は `state/disabled/<m>` マーカーを書き、reconcile Job を一回起動するだけ。
-`applyAll` の末尾は **prune**：現在の report に無い Module（旧アンダースコア名、退役）を直接削除——
-この段が無いと「リポジトリのファイルを消した」と「クラスタにまだ残る」が kubectl で同じに見える。
+`kind` を宣言した対象のみ CR を作る。Job が `spec.version/kind` と `status` を書く。全体調整では `app.kubernetes.io/managed-by=kits-reconciler` の付いた孤立 CR のみ削除し、ワークロードの削除は代行しない。
 
 ## 2. RBAC
 
-ServiceAccount `kits-reconciler`（`g41`）、RoleBinding は `g41` に限定：
+`kits-reconciler` ServiceAccount の RoleBinding は `g41` に限定。下記は許可で、毎回の操作ではない。secrets、nodes、namespaces、clusterroles、CRD の権限はない。
 
-| 資源 | 動詞 | 用途 |
-|---|---|---|
-| `modules.kits.g41.moe` | get/list/watch/create/update/patch/delete | spec 読み、spec/status 書き、孤児 prune |
-| `modules.kits.g41.moe/status` | update/patch | status 書き |
-| `configmaps` | get/list/create/update/patch/delete | content / site / api-src |
-| `deployments` | get/list/create/update/patch/delete | workload |
-| `services` | get/list/create/update/patch/delete | workload |
-| `pods` | get/list/watch | ready 待ち |
-| `events` | create/patch | reconcile 失敗の報告 |
-
-**与えない**：`secrets`、`nodes`、`namespaces`、`clusterroles`、`customresourcedefinitions`。
-reconciler は Secret を読む必要が無い；証明書は cert-manager が管理し、`.local` はホストディレクトリからだけ読む。
+| Resource | Verbs |
+|---|---|
+| `modules` | get/list/watch/create/update/patch/delete |
+| `modules/status` | get/update/patch |
+| `configmaps`, `services` | get/list/create/update/patch/delete |
+| `deployments` | get/list/watch/create/update/patch/delete |
+| `pods` | get/list/watch |
+| `events` | create/patch |
 
 ## 3. 入力とマウント
 
-reconciler の Pod（最初の受け入れは Job）は hostPath を 2 つマウントする：
-
-| ホスト | コンテナ | 権限 |
-|---|---|---|
-| `/opt/g41` | `/opt/g41` | 読み書き（リポジトリ副本、persist、`.local` 配置）；`kits/` はその子ディレクトリ |
-| `/opt/g41` | `/opt/g41` | 読み書き（persist、`.local` 配置） |
-
-**入力を誰が同期するか**：`/opt/g41/kits` はデプロイ機上のリポジトリ副本で、`deploy-local.sh` / rsync が押す——
-reconciler は **git から引かない**。VPS の `/root/G41KiTS` は git リポジトリではない（HANDOFF 1.1）；それは変わらない；
-変わるのは「デプロイ機のファイルがどこから来るか」だけ：rsync から、`git pull` からではない。
+`kits reconcile` は `g41k3s/reconciler:local` で `/opt/g41` 内の `node develop/reconcile.mjs --apply` を実行。hostPath は読取専用の `/opt/g41` 一つ。スクリプト・モジュール・`.local/`・`state/` は配備機から読み、Git から取得しない。CLI が渡すスクリプトのダイジェストを確認するがリポジトリ全体の署名ではない。
 
 ## 4. 出力
 
-| 産物 | 書く者 | 消費者 |
-|---|---|---|
-| `g41-content` | reconciler | redis loader |
-| `nginx-conf-{zones,upstreams,servers,locations}` | reconciler | nginx |
-| `g41-api-src` | `g41.sh kits api-src`（**reconciler は書かない**） | redis Pod |
-| Deployment / Service | reconciler | クラスタ |
-| `Module.status` | reconciler | `kits status`、`kubectl get modules` |
+`kits deploy` のホスト側で `kits content` と `kits api-src` により `g41-content`、`g41-api-src` を生成・適用。全体 Job は `nginx-conf-{zones,upstreams,servers,locations}`、ワークロード、CR を書く。`kits reconcile <m>` は `--only <m>` を渡し、同名の独立 Deployment、任意の同名 Service、対象 CR のみを書く。共有資源の変更や他 CR の削除はしない。
 
-reconcile 順は固定：**`.local` 検証 → content → site → workload → ready 待ち → status 書き**。
-いずれかが失敗すると `phase` は `MissingLocal` か `Degraded` に落ち、以降の段は実行しない。
+`MissingLocal` や競合では書込前に止まり、古い CR が残り得る。phase は観測値。無効時は `Disabled`。ワークロードなしなら有効時 `Ready` になり得る。Deployment は世代と更新・利用可能・準備済みの各レプリカ数を確認し、不足時は `Degraded`。接続先の応答やページ反映は保証しない。
 
 ## 5. 受け入れシナリオ
 
-三シナリオとも**失敗できる**こと——それぞれ坏見本を伴う。
+隔離したコピーでのみ `kits fixture list`、`kits fixture create <name>`、`kits fixture remove <name>` を使い、正常・異常双方を記録する：
 
-### 5.1 純内容 `test-content`
-
-| 段階 | 判定 |
-|---|---|
-| 導入 | `Module` phase=Ready；`g41-content` に `tile.test-content` と `i18n.test-content.{zh,en,ja}` |
-| ホーム | `/` 200；`/data/tiles` 200 で `test-content` の項目を含む |
-| 無効化 | phase=Disabled；上記キーが `g41-content` から消える |
-| 有効化 | キーが戻る；phase=Ready |
-| 坏見本 | `i18n/zh.json` のキーを一つ消す → `kits validate` 失敗、CR を書かない |
-
-### 5.2 純サービス `test-service`
-
-| 段階 | 判定 |
-|---|---|
-| 導入 | phase=Ready；Deployment 1/1；Service あり；`nginx -T` に `<prefix>-test-service.conf` |
-| アクセス | `curl -kI https://<domain>/<path>` が 200、404/502 でない |
-| 無効化 | Deployment/Service 削除；`nginx-conf-*` からキーが消える；curl 404 |
-| 有効化 | 200 に戻る |
-| 坏見本 | イメージタグが無い → apply 前に `kits images --verify` が exit 1、**apply しない** |
-
-### 5.3 両方 `test-both`
-
-| 段階 | 判定 |
-|---|---|
-| 導入 | phase=Ready；内容キーあり；Deployment 1/1；site キーあり；ホームと子パスとも到達可能 |
-| 無効化 | 定義/派生撤回；persist は `kits/test-both/.persist/` |
-| 有効化 | persist 復元；phase=Ready |
-| 坏見本 | 必須 `.local` ファイルを削除 → phase=MissingLocal、**workload を apply しない** |
-
-（受け入れ夹具 test_* は 2026-12-21 に生産から除去した。本節は歴史記録として残す。
-元夹具の `.local/hello.txt` は `develop/setup-fixtures.sh` が再構築していたが、そのスクリプトも夹具と一緒に削除した。）
+- `test_content`：全体配備後にキーと `/data/tiles` を確認。単体配備は拒否。
+- `test_service`：Deployment、Service、経路を確認。不足イメージで `kits deploy --dry-run` は失敗。
+- `test_both`：内容・サービス・永続化を確認。`.local/hello.txt` 欠落時は `kits validate test_both` が失敗。
 
 ## 6. 実装言語
 
-既定 **Node.js**：リポジトリに Node 生態系（home、redis API、lodge）があり、reconciler は
-`kits content` のディレクトリ解析と `types.json` の読みをそのまま再利用する。Go 版の方が「クラウドネイティブ」だが
-ツールチェーンがもう一つ増える；Node 版で解けない問題に当たらない限り選ばない。
+Node.js。オフラインの `--render` はローカル出力で、Job の `--apply` や実機検証の代わりではない。
