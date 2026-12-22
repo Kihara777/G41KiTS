@@ -72,6 +72,7 @@ function init(){
   lang=localStorage.getItem('g41-lang');
   if(!lang||LANGS.indexOf(lang)===-1){lang=detectLang();localStorage.setItem('g41-lang',lang);}
   window.G41_LANG=lang;
+  window.dispatchEvent(new CustomEvent('g41:lang',{detail:lang}));
   ['g41-title','g41-greet','g41-character','g41-char-img','g41-char-msg',
    'g41-tiles','g41-contrast','g41-bg-img','g41-detail-title','g41-detail-body',
    'g41-back','g41-view-main','g41-view-detail','g41-lang'].forEach(function(id){dom[id]=document.getElementById(id);});
@@ -88,7 +89,7 @@ function init(){
   setLangUI();
   langBtn.addEventListener('click',function(e){e.stopPropagation();langMenu.classList.toggle('open');});
   document.addEventListener('click',function(){langMenu.classList.remove('open');});
-  langMenu.addEventListener('click',function(e){var b=e.target.closest('.lang-opt');if(!b)return;lang=b.dataset.lang;localStorage.setItem('g41-lang',lang);window.G41_LANG=lang;langMenu.classList.remove('open');setLangUI();reload();});
+  langMenu.addEventListener('click',function(e){var b=e.target.closest('.lang-opt');if(!b)return;lang=b.dataset.lang;localStorage.setItem('g41-lang',lang);window.G41_LANG=lang;window.dispatchEvent(new CustomEvent('g41:lang',{detail:lang}));langMenu.classList.remove('open');setLangUI();reload();});
   dom['g41-back'].addEventListener('click',closeDetail);
   reload();
 }

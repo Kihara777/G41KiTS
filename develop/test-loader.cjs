@@ -29,13 +29,23 @@ async function main() {
       server = http.createServer(handler);
       return {listen:()=>server.listen(0,'127.0.0.1')};
     }} : require(name);
+    const procWith = env => Object.assign(Object.create(process), {env});
     const started = new Promise(resolve=>{
       const create = boundary('http').createServer;
       const load = name => name==='http' ? {createServer(handler){const s=create(handler);server.once('listening',resolve);return s}} : boundary(name);
-      new Function('require','process',code)(load,{env:{RELOAD_SECRET:'test'}});
+      new Function('require','process',code)(load,procWith({RELOAD_SECRET:'test'}));
     });
     await started;
     const url = `http://127.0.0.1:${server.address().port}`;
+    const metrics = await (await fetch(url+'/data/metrics')).json();
+    assert.ok(Number.isFinite(metrics.load1) && metrics.load1 >= 0);
+    assert.ok(metrics.cpuCount > 0 && Number.isFinite(metrics.cpuUsage) && metrics.cpuUsage >= 0 && metrics.cpuUsage <= 100);
+    assert.ok(metrics.memTotal > 0 && metrics.memAvailable >= 0 && metrics.memUsed > 0);
+    assert.ok(Number.isFinite(metrics.swapTotal) && metrics.swapTotal >= 0);
+    assert.ok(Number.isFinite(metrics.netRxBytes) && Number.isFinite(metrics.netTxBytes));
+    assert.ok(Number.isFinite(metrics.apiUptimeSec) && Number.isFinite(metrics.apiRssBytes) && metrics.apiRssBytes > 0);
+    assert.ok(Number.isFinite(metrics.redisDbsize) && metrics.redisDbsize >= 0 && Number.isFinite(metrics.redisUsedMemory));
+    console.log(`metrics：${metrics.cpuCount} 核 · CPU ${metrics.cpuUsage}% · 内存 ${metrics.memUsed}/${metrics.memTotal} · Redis ${metrics.redisDbsize} 键`);
     const link = async () => (await fetch(url+'/link/sample',{redirect:'manual'})).status;
     const reload = async (secret='test') => (await fetch(url+'/admin/reload',{method:'POST',body:JSON.stringify({secret})})).status;
     assert.equal(await link(),302);
@@ -71,7 +81,7 @@ async function main() {
         closedServer = http.createServer(handler);
         return {listen:()=>closedServer.listen(0,'127.0.0.1',resolve)};
       }} : name==='redis' ? {createClient:()=>client} : require(name);
-      new Function('require','process',code)(load,{env:{}});
+      new Function('require','process',code)(load,procWith({}));
     });
     const noSecret = await fetch(`http://127.0.0.1:${closedServer.address().port}/admin/reload`,{method:'POST',body:'{"secret":"test"}'});
     assert.equal(noSecret.status,503);

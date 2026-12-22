@@ -89,7 +89,7 @@ That is exactly why `bootFailed()` exists.
 <script src="/js/panels.js"></script>
 ```
 
-`/modules.html` shares the external `panels.js` script to avoid inline scripts blocked by CSP. `/data/home/modules` is a timestamped snapshot, not a live probe. With `clusterReadable !== true` all states are unknown; a `Ready` CR does not prove current Pod health. Root space in `/data/metrics` is available GiB as seen by the API process.
+`/modules.html` shares the external `panels.js` script to avoid inline scripts blocked by CSP. `/data/home/modules` is a timestamped snapshot, not a live probe. With `clusterReadable !== true` all states are unknown; a `Ready` CR does not prove current Pod health, and core modules without a CR show "No CR". `/data/metrics` samples every 150 ms: load, CPU usage and cores, memory and swap, root free space (GiB seen by the API process), cumulative network traffic, Redis keys and memory, API uptime and process memory. Panel text switches with ja/zh/en (the `ui` object in `kits/home/i18n/*.json`), and the modules page has a language selector.
 
 In the other order a cold load (no cache) can resolve the data first, `init()` throws
 `ReferenceError: closeDetail is not defined`, and the whole page stays at `opacity:0`.

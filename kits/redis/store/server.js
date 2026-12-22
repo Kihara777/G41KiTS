@@ -494,6 +494,23 @@ redisClient.connect().then(function(){
   startServer();
 });
 
+function readCpuSample(){
+  var f=fs.readFileSync('/proc/stat','utf8').split('\n')[0].trim().split(/\s+/).slice(1).map(Number);
+  if(f.length<4||f.some(function(n){return !Number.isFinite(n);}))throw Error('无效的 /proc/stat');
+  return {total:f.reduce(function(a,b){return a+b;},0),idle:f[3]+(f[4]||0)};
+}
+function readNetTotals(){
+  var out={rx:0,tx:0};
+  var lines=fs.readFileSync('/proc/net/dev','utf8').split('\n').slice(2);
+  lines.forEach(function(line){
+    var p=line.split(':');if(p.length<2)return;
+    var name=p[0].trim();if(!name||name==='lo')return;
+    var f=p[1].trim().split(/\s+/).map(Number);
+    if(f.length>=9&&Number.isFinite(f[0])&&Number.isFinite(f[8])){out.rx+=f[0];out.tx+=f[8];}
+  });
+  return out;
+}
+
 function startServer(){
   if(serverStarted)return;
   serverStarted=true;
@@ -506,12 +523,43 @@ function startServer(){
       try{
         var lav=fs.readFileSync('/proc/loadavg','utf8').trim().split(/\s+/);
         var mi=fs.readFileSync('/proc/meminfo','utf8');
-        var mt=Number((mi.match(/^MemTotal:\s+(\d+)/m)||[])[1]||0)*1024;
-        var ma=Number((mi.match(/^MemAvailable:\s+(\d+)/m)||[])[1])*1024;
+        function kb(name){var m=mi.match(new RegExp('^'+name+':\\s+(\\d+)','m'));return m?Number(m[1])*1024:null;}
+        var mt=kb('MemTotal')||0, ma=kb('MemAvailable');
         if(!mt || !Number.isFinite(ma) || ma>mt || !Number.isFinite(Number(lav[0])))throw Error('无效的 /proc 指标');
         var st=(typeof fs.statfsSync==='function')?fs.statfsSync('/'):null;
-        var body=JSON.stringify({generatedAt:new Date().toISOString(),load1:Number(lav[0]),load5:Number(lav[1]),load15:Number(lav[2]),memTotal:mt,memAvailable:ma,memUsed:mt-ma,diskTotal:st?st.blocks*st.bsize:null,diskFree:st?st.bavail*st.bsize:null,uptimeSec:Math.round(os.uptime())});
-        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(body);
+        var first=readCpuSample(), net=readNetTotals(), cpus=os.cpus();
+        var swapTotal=kb('SwapTotal')||0, swapFree=kb('SwapFree')||0;
+        Promise.all([
+          new Promise(function(resolve){setTimeout(function(){try{resolve(readCpuSample());}catch(e){resolve(null);}},150);}),
+          new Promise(function(resolve){
+            var done=function(dbsize,used){resolve({dbsize:dbsize,used:used});};
+            if(!redisClient||typeof redisClient.sendCommand!=='function'){done(null,null);return;}
+            Promise.all([
+              redisClient.sendCommand(['DBSIZE']).catch(function(){return null;}),
+              redisClient.sendCommand(['INFO','memory']).catch(function(){return '';})
+            ]).then(function(r){
+              var m=typeof r[1]==='string'?r[1].match(/^used_memory:(\d+)/m):null;
+              done(Number.isFinite(Number(r[0]))&&r[0]!==null?Number(r[0]):null,m?Number(m[1]):null);
+            })['catch'](function(){done(null,null);});
+          })
+        ]).then(function(r){
+          var second=r[0]||first, total=second.total-first.total, idle=second.idle-first.idle;
+          var cpuUsage=(Number.isFinite(total)&&total>0&&Number.isFinite(idle))?Math.round((1-idle/total)*1000)/10:null;
+          var body=JSON.stringify({
+            generatedAt:new Date().toISOString(),
+            load1:Number(lav[0]),load5:Number(lav[1]),load15:Number(lav[2]),
+            cpuCount:cpus.length,cpuUsage:cpuUsage,
+            memTotal:mt,memAvailable:ma,memFree:kb('MemFree'),memUsed:mt-ma,
+            swapTotal:swapTotal,swapFree:swapFree,swapUsed:Math.max(0,swapTotal-swapFree),
+            diskTotal:st?st.blocks*st.bsize:null,diskFree:st?st.bavail*st.bsize:null,diskUsed:st?(st.blocks-st.bfree)*st.bsize:null,
+            netRxBytes:net.rx,netTxBytes:net.tx,
+            uptimeSec:Math.round(os.uptime()),
+            apiUptimeSec:typeof process.uptime==='function'?Math.round(process.uptime()):null,
+            apiRssBytes:typeof process.memoryUsage==='function'?process.memoryUsage().rss:null,
+            redisDbsize:r[1].dbsize,redisUsedMemory:r[1].used
+          });
+          res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(body);
+        })['catch'](function(e){res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:String(e&&e.message||e)}));});
       }catch(e){res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:String(e&&e.message||e)}));}
       return;
     }

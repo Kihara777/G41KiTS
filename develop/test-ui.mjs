@@ -13,14 +13,17 @@ const origin = 'https://g41.test'
 const headers = { 'Content-Security-Policy': "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'" }
 const generatedAt = '2026-01-01T00:00:00Z'
 let metrics = { generatedAt, load1: 1.25, load5: 2, load15: 1, uptimeSec: 3600,
-  memUsed: 2 ** 30, memTotal: 2 ** 31, diskFree: null, diskTotal: null }
+  cpuCount: 4, cpuUsage: 12.5, memUsed: 2 ** 30, memTotal: 2 ** 31, memAvailable: 2 ** 30, memFree: 2 ** 30,
+  swapTotal: 0, swapFree: 0, swapUsed: 0, diskFree: null, diskTotal: null, diskUsed: null,
+  netRxBytes: 123456789, netTxBytes: 987654321, apiUptimeSec: 1800, apiRssBytes: 64 * 2 ** 20,
+  redisDbsize: 39, redisUsedMemory: 2 ** 20 }
 let snapshot = { generatedAt, clusterReadable: true, modules: [
   { name: 'demo', phase: 'Ready' }, { name: 'long_module_name', phase: 'MissingLocal' },
   { name: 'home', phase: null }, { name: 'bad', phase: 'Unknown' }
 ] }
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
 try {
-  const page = await browser.newPage({ viewport: {width: 320, height: 568} })
+  const page = await browser.newPage({ viewport: {width: 320, height: 568}, locale: 'zh-CN' })
   page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
@@ -37,7 +40,7 @@ try {
     return route.fulfill({headers, path: home + 'webroot' + (p === '/' ? '/G41.html' : p)})
   })
   const preview = page.getByRole('button', {name: /系统指标/})
-  const dialog = page.getByRole('dialog', {name: '系统指标'})
+  const dialog = page.locator('#g41-metrics-modal')
   const close = page.getByRole('button', {name: '关闭'})
   const focused = locator => locator.evaluate(el => document.activeElement === el)
   const fits = async () => assert.ok(await page.evaluate(() =>
@@ -51,8 +54,11 @@ try {
   await page.keyboard.press('Tab')
   assert.ok(await focused(preview))
   await preview.click()
-  await dialog.getByText(/已知 CR 阶段 2 个，其中 Ready 1 个；未知 2 个/).waitFor()
+  await dialog.getByText(/已知 CR 阶段 2 个，其中 Ready 1 个；无 CR 0 个；未知 2 个/).waitFor()
   await dialog.getByText(/1.00 GiB .*50%/).waitFor()
+  await dialog.getByText(/12\.5% · 4 核/).waitFor()
+  await dialog.getByText(/39 键/).waitFor()
+  await dialog.getByText(/网络累计/).waitFor()
   assert.ok(await focused(close))
   await fits()
   const rect = await close.boundingBox()
@@ -60,12 +66,21 @@ try {
   console.log(`Chromium ${browser.version()} · 320px 点击通过，关闭键 x=${rect.x} 宽 ${rect.width}`)
   await page.keyboard.press('Escape')
   assert.ok(await focused(preview))
+  // 语言切换：面板标题、指标行与预览一起切到英文，再切回中文。
+  await page.locator('#g41-lang').click()
+  await page.locator('.lang-opt[data-lang="en"]').click()
+  await page.locator('#g41-metrics-heading').filter({hasText: 'System metrics'}).waitFor({state: 'attached'})
+  await page.locator('#g41-metrics').filter({hasText: 'System metrics ›'}).waitFor()
+  await page.locator('#g41-lang').click()
+  await page.locator('.lang-opt[data-lang="zh"]').click()
+  await page.locator('#g41-metrics-heading').filter({hasText: '系统指标'}).waitFor({state: 'attached'})
+  await page.locator('#g41-metrics').focus()
   snapshot.clusterReadable = false // 故意保留残旧 Ready，两个页面都不能认。
   await page.keyboard.press('Enter')
   await dialog.getByText(/阶段未知/).waitFor()
   assert.doesNotMatch(await dialog.innerText(), /Ready/)
   await close.click()
-  await page.getByRole('link', {name: '模块状态'}).click()
+  await page.getByRole('link', {name: '模块'}).click()
   await page.getByText(/阶段未知/).waitFor()
   assert.equal(await page.locator('#rows tr').count(), 4)
   assert.doesNotMatch(await page.locator('#rows').innerText(), /Ready/)
@@ -80,6 +95,11 @@ try {
   await reload.click()
   await page.getByRole('cell', {name: 'Ready'}).waitFor()
   await fits()
+  await page.selectOption('#lang-select', 'en')
+  await page.getByText(/Module snapshot/).waitFor()
+  assert.equal(await page.locator('#mods-title').textContent(), 'Module status')
+  await page.selectOption('#lang-select', 'zh')
+  await page.getByText(/模块快照/).waitFor()
   assert.deepEqual(errors, [])
   console.log('通过：Tab、Esc 归焦、Enter、关闭、CSP 模块页、快照失效及恢复')
 
