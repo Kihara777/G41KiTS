@@ -1368,6 +1368,7 @@ kits_toggle() {
   if [ "$op" = enable ] && [ ! -f "$marker" ]; then echo "$m 未禁用"; return 1; fi
   if [ -n "$dry" ]; then echo "dry-run：$op $m，未写标记"; return 0; fi
   [ "$(backend_get)" = k3s ] && k3s_ready || { echo '需要可访问的 k3s 后端'; return 2; }
+  kits_api_loaded || return $?
   kits_images --verify || return $?
   G41_CI=0 kits_validate || return 1
   mkdir -p state/disabled || return 1
@@ -1577,10 +1578,11 @@ MAP
     # 注意用 sed -n '1p' 而不是 `| head -1`：head 读完第一行就关管道，
     # 上游 jq 收到 SIGPIPE，配合 `set -o pipefail` 会让整个体检以 141 退出（本次实测）。
     slink=$(for f in kits/link_*/link.json; do [ ! -f "state/disabled/$(basename "$(dirname "$f")")" ] || continue; jq -r '.short // empty' "$f" 2>/dev/null; done | sed -n '1p')
-    if [ -n "$slink" ]; then
+    if [ -n "$slink" ] && [ ! -f state/disabled/shortlinks ]; then
       add_pair="${slink}:302"      # slink 自带前导斜杠，正好是外部路径
     fi
-    for pair in "/dns-query:400" "/:200" "/modules.html:200" $add_pair; do
+    [ -f state/disabled/dns ] || add_pair="$add_pair /dns-query:400"
+    for pair in "/:200" "/modules.html:200" $add_pair; do
       p=${pair%:*}; local want=${pair##*:}
       code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://$dom$p" 2>/dev/null || true)
       [ -n "$code" ] || code="000"

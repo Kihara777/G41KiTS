@@ -38,6 +38,17 @@ jobs:
       - name: 部署范围与失败传播（隔离集群）
         run: ruby develop/test-deploy.rb
 
+      - name: 临时 Redis 实测内容装载、短链撤回与失败恢复
+        run: |
+          set -eo pipefail
+          if ! command -v redis-server; then
+            sudo apt-get update -qq
+            sudo apt-get install -y redis-server
+          fi
+          npm install --prefix "$RUNNER_TEMP/kits-api" --ignore-scripts --no-audit --no-fund redis
+          G41_FS_SELFTEST=1 node kits/redis/store/server.js
+          ruby -ryaml -rjson -e 'puts YAML.load_file("dist/g41-content.yaml").to_json' | NODE_PATH="$RUNNER_TEMP/kits-api/node_modules" timeout 30 node develop/test-loader.cjs
+
       - name: 终端和浏览器交互（离线数据）
         run: |
           python3 develop/test-tui.py

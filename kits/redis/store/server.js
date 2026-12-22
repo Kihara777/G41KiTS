@@ -161,8 +161,6 @@ var redisClient=redis.createClient({
 redisClient.on('error',function(e){console.error('Redis:',e.message);});
 
 function redisGet(key,cb){redisClient.get(key).then(function(v){cb(v);})['catch'](function(){cb(null);});}
-function redisSet(key,val,cb){redisClient.set(key,val).then(function(){if(cb)cb();})['catch'](function(e){console.error('Redis SET:',e.message);if(cb)cb();});}
-
 // readDir 定义在文件顶部（纯逻辑区），此处不再重复——重复定义会让新的那份被覆盖，
 // 而两个同名函数只差一行 filter 时，读代码的人几乎看不出来。
 
@@ -172,7 +170,7 @@ function mergeDir(confDir,dirName){
   var items=[];
   readDir(dir).forEach(function(f){
     if(!f.endsWith('.json'))return;
-    try{var d=JSON.parse(fs.readFileSync(path.join(dir,f),'utf8'));items=Array.isArray(d)?items.concat(d):items.concat([d]);}catch(e){console.error('JSON parse:',f,e.message);}
+    try{var d=JSON.parse(fs.readFileSync(path.join(dir,f),'utf8'));items=Array.isArray(d)?items.concat(d):items.concat([d]);}catch(e){throw Error(f+': '+e.message);}
   });
   return items;
 }
@@ -265,7 +263,7 @@ function materializeSeed(seedDir,outDir){
   var names=readDir(seedDir).filter(function(f){return /\.json$/.test(f)&&f!=='_map.json';});
   if(names.length===0)return res;
 
-  try{fs.rmSync(outDir,{recursive:true,force:true});}catch(e){}
+  fs.rmSync(outDir,{recursive:true,force:true});
   ['tiles','tile_apps','tile_links','i18n'].forEach(function(d){
     fs.mkdirSync(path.join(outDir,d),{recursive:true});
   });
@@ -297,13 +295,17 @@ function materializeSeed(seedDir,outDir){
   return res;
 }
 
+var busy=false;
 function loadData(callback) {
-  redisGet('data:loading',function(loading){
-    if(loading){console.log('Reload blocked: already in progress');callback(new Error('already loading'));return;}
-    console.log('Data load started');
-    redisSet('data:loading','1');
-
-    var confDir='/conf-data',perLang={},pending=0,tileList=[];
+  if(busy){callback(new Error('already loading'));return;}
+  busy=true;
+  loadBatch().then(function(){busy=false;callback(null);},function(e){
+    busy=false;console.error('Data load failed:',e.message);callback(e);
+  });
+}
+async function loadBatch() {
+    var multi=redisClient.multi();
+    var confDir='/conf-data',perLang={},tileList=[];
     var byId={};
     // 本次装载实际写过的键。用完用来清理**过期键**：删掉的模块若不清，
     // 它的条目会一直留在 Redis 里被前端读到（2026-11-08 实测 data:tile_apps/hexo
@@ -313,6 +315,7 @@ function loadData(callback) {
     // 内容种子里记的模块/语言，若键名不合规会在 materializeSeed 里被拒并计入 unknown。
     // 这里把统计打出来：静默跳过 = 页面上少东西而没人知道。
     var seed=materializeSeed('/seed','/tmp/g41-seed');
+    if(seed.unknown || (!seed.dir && !fs.existsSync(confDir)))throw Error('内容种子缺失或无法完整还原');
     if(seed.dir){
       console.log('seed: tiles='+seed.tiles+' i18n='+seed.i18n+' unknown='+seed.unknown);
     }
@@ -321,19 +324,17 @@ function loadData(callback) {
     // 读侧也走映射（2026-11-12）。只改写侧是半条命：provider 改了 dir，
     // 文件按新目录落地，而这里还去读老的 `tiles`/`i18n`，结果是「落地成功但读不到」。
     // 映射缺席时退回内置的名字（旧 ConfigMap 仍可用）。
-    var readMap=(function(){ try{ return loadSeedMap(seed.dir||'/seed') || mapFromLegacy(); }catch(e){ return mapFromLegacy(); } })();
+    var readMap=(function(){ try{ return loadSeedMap('/seed') || mapFromLegacy(); }catch(e){ return mapFromLegacy(); } })();
     function dirOf(type,fallback){ var s=readMap[type]; return (s && typeof s.dir==='string' && s.dir!=='') ? s.dir : fallback; }
 
-    function done(){if(--pending<=0)finish();}
-
     /* Load tiles（两个根目录：宿主直供 + 内容种子还原出来的那份） */
-    var tileSeen=0;
+
     roots.forEach(function(root){
       var tileDir=path.join(root,dirOf('tile','tiles'));
       if(!fs.existsSync(tileDir))return;
       readDir(tileDir).forEach(function(f){
         if(!f.endsWith('.json'))return;
-        pending++;tileSeen++;
+
         var td=JSON.parse(fs.readFileSync(path.join(tileDir,f),'utf8'));
         try{
           // 模块名取自文件名，不再用 realpath 反查源目录（理由见文件顶部的注释）。
@@ -365,10 +366,10 @@ function loadData(callback) {
       }
         var id=f.replace('.json','');
         written['data:tiles/'+id]=1;
-        redisSet('data:tiles/'+id,JSON.stringify(td),function(){console.log('data:tiles/'+id);done();});
+        multi.set('data:tiles/'+id,JSON.stringify(td));
       });
     });
-    if(tileSeen===0)finish();
+    if(!tileList.length)throw Error('没有磁贴，保留现有内容');
 
     /* Load global i18n（同样两个根目录） */
     roots.forEach(function(root){
@@ -381,10 +382,10 @@ function loadData(callback) {
           readDir(modDir).forEach(function(lf){
             var m=lf.match(/^(\w+)\.json$/);if(!m)return;
             var lang=m[1];if(!perLang[lang])perLang[lang]={};
-            try{Object.assign(perLang[lang],JSON.parse(fs.readFileSync(path.join(modDir,lf),'utf8')));}catch(e){console.error('i18n global:',mod,lf,e.message);}
+            try{Object.assign(perLang[lang],JSON.parse(fs.readFileSync(path.join(modDir,lf),'utf8')));}catch(e){throw Error(mod+'/'+lf+': '+e.message);}
           });
         });
-      }catch(e){}
+      }catch(e){throw e;}
     });
 
     /* Load top-level JSON files */
@@ -392,17 +393,11 @@ function loadData(callback) {
     topFiles.forEach(function(f){
       var key=f.replace('.json',''),data=fs.readFileSync(path.join(confDir,f),'utf8');
       written['data:'+key]=1;
-      redisSet('data:'+key,data,function(){
-        console.log('data:'+key);
-        if(key==='links'){
-          var all=JSON.parse(data).concat(mergeDir(confDir,'links'));
-          redisSet('data:'+key,JSON.stringify(all),function(){
-            var j=0;function setL(){if(j>=all.length){return;}
-              var l=all[j++];redisSet('link:'+l.short,l.target,setL);}
-            setL();
-          });
-        }
-      });
+      var obj=JSON.parse(data);
+      if(key==='links') {
+        obj.forEach(function(item){written[linkKeyOf(item.short)]=1;multi.set(linkKeyOf(item.short),item.target);});
+      }
+      multi.set('data:'+key,data);
     });
 
     /* Load static data subdirectories（两个根目录：tile_apps / tile_links / <模块> 都在这里） */
@@ -430,7 +425,7 @@ function loadData(callback) {
           try{
             var lj=JSON.parse(data);
             if(lj&&typeof lj.short==='string'&&typeof lj.target==='string'&&lj.short){
-              var lk=linkKeyOf(lj.short); written[lk]=1; redisSet(lk,lj.target,function(){});
+              var lk=linkKeyOf(lj.short); written[lk]=1; multi.set(lk,lj.target);
             }
           }catch(e){ console.error('link:',df,e.message); }
         }
@@ -442,48 +437,42 @@ function loadData(callback) {
             data=JSON.stringify(obj);
           }catch(e){console.error('home/chars inject:',e.message);}
         }
-        redisSet('data:'+key,data,function(){console.log('data:'+key);});
+        JSON.parse(data);
+        multi.set('data:'+key,data);
       });
       });
     });
 
-    function finish(){
-      var multi=redisClient.multi();
-      var linksDir=path.join(confDir,'links');
-      if(fs.existsSync(linksDir)){
-        var all=mergeDir(confDir,'links');
-        written["data:links"]=1;multi.set('data:links',JSON.stringify(all));
-        console.log('data:links');
-        for(var j=0;j<all.length;j++){multi.set('link:'+all[j].short,all[j].target);}
+    var linksDir=path.join(confDir,'links');
+    if(fs.existsSync(linksDir)){
+      var all=mergeDir(confDir,'links');
+      multi.set('data:links',JSON.stringify(all));
+      for(var j=0;j<all.length;j++){
+        var key=linkKeyOf(all[j].short);
+        written[key]=1;multi.set(key,all[j].target);
       }
-      tileList.sort(function(a,b){return (a.id||'').localeCompare(b.id||'');});
-      if(tileList.length){written["data:tiles"]=1;multi.set('data:tiles',JSON.stringify(tileList));console.log('data:tiles ('+tileList.length+')');}
-      var lk=Object.keys(perLang);
-      for(var k=0;k<lk.length;k++){written["data:i18n_"+lk[k]]=1;multi.set('data:i18n_'+lk[k],JSON.stringify(perLang[lk[k]]));console.log('data:i18n_'+lk[k]);}
-      multi.set('data:loaded','1');
-      multi.del('data:loading');
-      multi.exec().then(function(){
-        // 清理过期键（2026-11-08）：删掉的模块若不清，条目会一直留在 Redis 里被前端读到。
-        // 实测 `data:tile_apps/hexo` 在宿主与仓库里都不存在了，却活了很久。
-        // 射程刻意收窄：只清「目录型」键（data:<dir>/<name> 与 data:i18n_*），
-        // 且必须是本次装载没写过的；data:loading / data:loaded 两个标志永不删。
-        return redisClient.keys('data:*').then(function(keys){
-          var stale=keys.filter(function(k){return isStaleKey(k,written);});
-          if(stale.length){
-            console.log('prune stale: '+stale.join(','));
-            return redisClient.del(stale);
-          }
-        });
-      }).then(function(){
-        console.log('Data load complete');
-        callback(null);
-      })['catch'](function(e){
-        console.error('Batch write failed:',e.message);
-        redisClient.del('data:loading');
-        callback(e);
-      });
     }
-  });
+    tileList.sort(function(a,b){return (a.id||'').localeCompare(b.id||'');});
+    multi.set('data:tiles',JSON.stringify(tileList));
+    for(var lang of Object.keys(perLang)){
+      written['data:i18n_'+lang]=1;
+      multi.set('data:i18n_'+lang,JSON.stringify(perLang[lang]));
+    }
+
+    // 只撤回旧模块数据能证明归属的跳转，外部提供的 link:* 不归这里管。
+    var keys=await redisClient.keys('data:*');
+    var stale=keys.filter(function(k){return isStaleKey(k,written);});
+    for(var oldKey of keys.filter(function(k){return k.startsWith('data:tile_links/');})){
+      var old=JSON.parse(await redisClient.get(oldKey));
+      if(!old || !old.short || typeof old.target!=='string')continue;
+      var linkKey=linkKeyOf(old.short);
+      if(!written[linkKey] && await redisClient.get(linkKey)===old.target)stale.push(linkKey);
+    }
+    if(stale.length)multi.del(stale);
+    multi.del('data:loading');
+    await multi.exec();
+    await redisClient.set('data:loaded','1');
+    console.log('Data load complete');
 }
 
 // ==== Startup ====
@@ -518,7 +507,8 @@ function startServer(){
         var lav=fs.readFileSync('/proc/loadavg','utf8').trim().split(/\s+/);
         var mi=fs.readFileSync('/proc/meminfo','utf8');
         var mt=Number((mi.match(/^MemTotal:\s+(\d+)/m)||[])[1]||0)*1024;
-        var ma=Number((mi.match(/^MemAvailable:\s+(\d+)/m)||[])[1]||0)*1024;
+        var ma=Number((mi.match(/^MemAvailable:\s+(\d+)/m)||[])[1])*1024;
+        if(!mt || !Number.isFinite(ma) || ma>mt || !Number.isFinite(Number(lav[0])))throw Error('无效的 /proc 指标');
         var st=(typeof fs.statfsSync==='function')?fs.statfsSync('/'):null;
         var body=JSON.stringify({generatedAt:new Date().toISOString(),load1:Number(lav[0]),load5:Number(lav[1]),load15:Number(lav[2]),memTotal:mt,memAvailable:ma,memUsed:mt-ma,diskTotal:st?st.blocks*st.bsize:null,diskFree:st?st.bavail*st.bsize:null,uptimeSec:Math.round(os.uptime())});
         res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(body);
@@ -554,8 +544,7 @@ function startServer(){
           res.end(JSON.stringify({error:'Forbidden'}));
           return;
         }
-        redisClient.del('data:loaded').then(function(){
-          loadData(function(err){
+        loadData(function(err){
             if(err){
               res.writeHead(409,{'Content-Type':'application/json'});
               res.end(JSON.stringify({error:err.message}));
@@ -563,10 +552,6 @@ function startServer(){
               res.writeHead(200,{'Content-Type':'application/json'});
               res.end(JSON.stringify({status:'ok'}));
             }
-          });
-        })['catch'](function(e){
-          res.writeHead(500,{'Content-Type':'application/json'});
-          res.end(JSON.stringify({error:e.message}));
         });
       });return;
     }
