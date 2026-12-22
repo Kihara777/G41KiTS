@@ -2,6 +2,26 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-22 (module audit: deployment scope, content loading and accessibility)
+
+**Summary**: Fix shared writes during targeted deployments, lingering redirects, and a module page that returned HTTP 200 but did not run.
+
+- Restrict targeted writes and verify Jobs, images, generations and seeds. Fix lifecycle failures and missing bootstrap files.
+- Test 302 → 404, rejected seeds and recovery with real Redis. Exercise narrow screens, keyboard navigation, focus and recovery in the browser and terminal.
+- Gate deployment on checks, a preview and a backup. Correct the TLS probe and align three languages plus eight selected translations.
+- Read-only VPS review only. No merge or restart; API source changes need a maintenance window and live verification beyond branch CI.
+
+| Commit | Description |
+|------|------|
+| `bc15602` | 对齐入口、模块规范与协调器权限，区分历史评估，检查缺译、死链与选译约定 |
+| `e6e686a` | 首装补齐 nginx 基础文件和公开站点，拒绝错绑部署根目录与未就绪节点 |
+| `cef8559` | 用真实 SNI 检查核心就绪，体检拒绝旧面板、过时快照与尚未观测的副本 |
+| `5d209a6` | 让生产发布依赖同提交检查，核对主机、预演删除、备份，并统一走全量 CLI 和体检 |
+| `d24aa4e` | 撤回已停用模块的短链，批量写入前检查种子，以真实 Redis 回归加载失败与恢复 |
+| `c9d9da0` | 修复安装、启停和升级失败传播，按清单分阶段启动并对账种子投影和实际 API 加载 |
+| `715cc66` | 修复模块页被 CSP 阻断和窄屏关闭键越界，区分快照与实时指标，补浏览器与 PTY 回归 |
+| `3324780` | 限定单模块协调范围，拒绝跨模块写入，使用挂载脚本并验证 Job 结果 |
+
 ## 2026-12-11 (true from-scratch: reinstall passes, 8 empty-cluster bugs fixed)
 
 **Summary**: true from-scratch (uninstall and reinstall) passes — 8 bugs that only surface on an empty cluster
