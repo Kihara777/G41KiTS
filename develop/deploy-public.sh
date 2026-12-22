@@ -36,24 +36,37 @@ fi
 [[ $# == 0 && $GITHUB_ACTIONS == true && $GITHUB_REF == refs/heads/main ]]
 [[ $VPS_USER =~ ^[a-z_][a-z0-9_-]*$ && $VPS_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
 path=${VPS_PATH%/}
-[[ $path =~ ^/[a-zA-Z0-9_/-]+/G41KiTS$ ]]
+[[ $path =~ ^/[a-zA-Z0-9_./-]+$ && $path != *..* ]]
 latest
 umask 077
 work=$(mktemp -d "$RUNNER_TEMP/g41.XXXXXXXX")
-trap '[[ $work == "$RUNNER_TEMP"/g41.???????? ]] && rm -f -- "$work/key"' EXIT
+trap '[[ $work == "$RUNNER_TEMP"/g41.???????? ]] && rm -f -- "$work/key" "$work/known.try"' EXIT
 printf '%s\n' "$VPS_SSH_KEY" > "$work/key"
 unset VPS_SSH_KEY
-ssh-keyscan -T 10 -t ed25519 "$VPS_HOST" > "$work/known"
 # 首次使用前已比对维护机 known_hosts 与 VPS 公钥；换机时用仓库变量指定新指纹。
 expected=${VPS_HOST_FINGERPRINT:-SHA256:md3P3zhGg8pyS/847R0dUQXtB9aMd/RGrVGJ5rGx7F4}
+# 实测域名 keyscan 偶发只收到 banner；只取完整的一把 ed25519 公钥再比对指纹。
+for attempt in 1 2 3 4; do
+  if ssh-keyscan -4 -T 15 -t ed25519 "$VPS_HOST" > "$work/known.try" 2>/dev/null &&
+     [[ $(grep -c '^[^#].*ssh-ed25519 ' "$work/known.try") == 1 ]]; then
+    mv "$work/known.try" "$work/known"; break
+  fi
+  sleep 3
+done
+[[ -s "$work/known" ]] || { echo '无法取得 SSH 主机公钥'; exit 1; }
 [[ $(ssh-keygen -lf "$work/known" | awk '{print $2}' | sort -u) == "$expected" ]] || { echo 'SSH 主机指纹不符'; exit 1; }
 remote=$VPS_USER@$VPS_HOST
-ssh_opts=(-i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$work/known")
-remote_run() { ssh "${ssh_opts[@]}" "$remote" bash -seu -- "$path" "$retired" "$old_hash"; }
-remote_run <<'SH'
+ssh_opts=(-4 -i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$work/known")
+phys=$(ssh "${ssh_opts[@]}" "$remote" bash -seu -- "$path" <<'SH'
 cd "$1"
-[[ $(pwd -P) == "$(readlink -f /opt/g41)" && -f .env && -x g41.sh && -d kits ]]
+p=$(pwd -P)
+[[ -f .env && -x g41.sh && -d kits && $(readlink -f /opt/g41) == "$p" ]] || exit 1
+printf '%s\n' "$p"
 SH
+)
+[[ $phys =~ ^/[a-zA-Z0-9_/-]+/G41KiTS$ ]] || { echo '部署路径不是预期的仓库根'; exit 1; }
+path=$phys
+remote_run() { ssh "${ssh_opts[@]}" "$remote" bash -seu -- "$path" "$retired" "$old_hash"; }
 mkdir "$work/src"
 umask 022  # 公开 webroot 需允许 nginx 读取；key 和工作目录仍为 0600/0700。
 git archive HEAD | tar -xf - -C "$work/src"
