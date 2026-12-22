@@ -26,6 +26,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     File.write('k3s/host/g41-image-build.sh', "#!/bin/sh\necho build >> writes\nexit 1\n")
     File.write('bin/k3s', <<~'SH')
       #!/bin/sh
+      if [ -n "$PROBE" ]; then grep -rhoE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' kits/*/k3s; fi
       if [ -z "$NO_IMAGES" ]; then echo docker.io/g41k3s/reconciler:local; fi
     SH
     File.write('bin/kubectl', <<~'MOCK')
@@ -33,7 +34,20 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       require 'json'
       require 'yaml'
       def log(s) = File.open('writes','a'){|f| f.puts s}
-      if ARGV.include?('--dry-run=client')
+      if ENV['PROBE']
+        ready={metadata:{generation:2},spec:{replicas:1},status:{observedGeneration:ENV['OLD'] ? 1 : 2,updatedReplicas:1,readyReplicas:1,availableReplicas:1}}
+        case ARGV[1]
+        when 'deployments' then puts JSON.generate(items:[ready]*3)
+        when 'deploy' then puts ready.to_json
+        when 'secret' then exit 0
+        when 'pods' then puts JSON.generate(items:[{spec:{containers:[]}}])
+        when 'cm'
+          if ARGV[2]=='g41-content' then puts File.read('cm.json')
+          else print File.read('kits/redis/store/server.js') end
+        when '-n' then exec 'sha256sum','kits/redis/store/server.js'
+        else abort ARGV.inspect
+        end
+      elsif ARGV.include?('--dry-run=client')
         f = ARGV[ARGV.index('-f')+1]
         docs = YAML.load_stream(f == '-' ? STDIN.read : File.read(f)).compact
         if ARGV.any?{|a| a.start_with?('jsonpath=')}
@@ -151,6 +165,34 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       puts "✔ 种子：#{output}"
     end
     seed(cm,true)
+    File.write('cm.json',cm.to_json)
+    File.write('.env',"G41_BACKEND=compose\nG41_DOMAIN=example.org\n")
+    File.write('bin/curl', <<~'MOCK')
+      #!/usr/bin/env ruby
+      require 'json'
+      abort unless ARGV.last.start_with?('https://example.org/') && !ARGV.include?('-sk')
+      route=ARGV.last.delete_prefix('https://example.org')
+      if ARGV.include?('--resolve')
+        abort unless ARGV.include?('example.org:443:127.0.0.1')
+        puts 200
+      elsif ARGV.include?('-w')
+        puts({'/dns-query'=>400,'/'=>200,'/modules.html'=>200}.fetch(route,302))
+      elsif route=='/data/home/modules'
+        puts ENV['STALE'] ? '{"old":true}' : JSON.parse(File.read('cm.json'))['data']['data.home.modules.json']
+      elsif route.start_with?('/data/')
+        puts '{"ok":true}'
+      else
+        f=route=='/' ? '/G41.html' : route.split('?').first
+        puts ENV['INLINE'] && f=='/modules.html' ? '<script>void 0</script>' : File.read('kits/home/webroot'+f)
+      end
+    MOCK
+    FileUtils.chmod(0755,'bin/curl')
+    probe={'PROBE'=>'1'}
+    run('./g41.sh kits core-ready',ok:true,env:probe)
+    run('./g41.sh kits core-ready',env:probe.merge('OLD'=>'1'),match:/未就绪/)
+    run('./g41.sh kits health',ok:true,env:probe)
+    run('./g41.sh kits health',env:probe.merge('INLINE'=>'1'),match:/面板脚本/)
+    run('./g41.sh kits health',env:probe.merge('STALE'=>'1'),match:/不是当前种子/)
     File.write('fake-api.cjs', <<~'JS')
       const fs = require('node:fs'), seed = require('./cm.json').data;
       fs.readdirSync = p => { if(p !== '/seed') throw Error(p); return ['..data', ...Object.keys(seed)] };

@@ -166,18 +166,23 @@ do_init_k3s() {
 kits_core_ready() {
   command -v kubectl >/dev/null 2>&1 || { echo "✘ core: 找不到 kubectl（没能验到）"; return 2; }
   local fail=0 ns=g41
-  kubectl get pods -n cert-manager --no-headers 2>/dev/null | grep -q 'Running' \
-    || { echo "✘ core: cert-manager 没有 Running 的 Pod"; fail=1; }
+  kubectl get deployments cert-manager cert-manager-cainjector cert-manager-webhook -n cert-manager -o json | jq -e '
+    (.items|length)==3 and all(.items[]; .spec.replicas > 0 and .status.readyReplicas == .spec.replicas and .status.observedGeneration == .metadata.generation)' >/dev/null \
+    || { echo "✘ core: cert-manager 未全部就绪"; fail=1; }
   kubectl get secret -n "$ns" g41-tls >/dev/null 2>&1 \
     || { echo "✘ core: Secret g41-tls 不存在"; fail=1; }
-  local d n
+  local d dom
   for d in redis dns nginx hy2; do
-    n=$(kubectl get deploy -n "$ns" "$d" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)
-    [ "$n" = "1" ] || { echo "✘ core: $d 未就绪（ready=${n:-0}）"; fail=1; }
+    kubectl get deploy -n "$ns" "$d" -o json | jq -e '
+      .spec.replicas > 0 and .status.observedGeneration == .metadata.generation and
+      .status.updatedReplicas == .spec.replicas and .status.readyReplicas == .spec.replicas and .status.availableReplicas == .spec.replicas' >/dev/null \
+      || { echo "✘ core: $d 未就绪"; fail=1; }
   done
   # home 不是 Deployment：它的判据是主页 200（内容经 nginx 供给）。
   local code
-  code=$(curl -sk -m 5 -o /dev/null -w '%{http_code}' "https://127.0.0.1/" -H "Host: ${G41_DOMAIN:-dsh.g41.moe}" 2>/dev/null)
+  dom=$(sed -n 's/^G41_DOMAIN=//p' .env | tr -d '"\r') || return 2
+  [[ $dom =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo '✘ core: 缺少有效 G41_DOMAIN'; return 2; }
+  code=$(curl -sS --max-time 10 --resolve "$dom:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$dom/") || code=000
   [ "$code" = "200" ] || { echo "✘ core: 主页 / 返回 $code"; fail=1; }
   if [ "$fail" -eq 0 ]; then
     echo "core ready：cert-manager / g41-tls / redis / home(/) / dns / nginx / hy2"
@@ -1269,7 +1274,7 @@ kits_deploy() {
   echo "== 1/5 validate =="
   if [ -z "$mod" ]; then
     [ -s .gx/nginx.conf ] && [ -s .gx/mime.types ] && [ -d kits/home/webroot ] || { echo '缺少 nginx 基础配置或首页目录，未发布'; return 1; }
-    [ "$(readlink -f /opt/g41)" = "$PWD" ] || { echo '当前目录与 /opt/g41 不符，拒绝跨目录发布'; return 1; }
+    [ "$(readlink -f /opt/g41)" = "$(pwd -P)" ] || { echo '当前目录与 /opt/g41 不符，拒绝跨目录发布'; return 1; }
   fi
   if [ -n "$mod" ]; then node develop/module-plan.mjs only "$mod" || return 1; fi
   G41_CI=0 kits_validate "$mod" || return 1
@@ -1537,11 +1542,16 @@ MAP
     # 上一次我把端点手写进这里，而手写漏掉了 `/data/home/status` —— 那天首页整页打不开，
     # 体检却是绿的。**手写的清单必然漏**，所以改成：取首页 → 取它引用的每个脚本 →
     # 从脚本里抽所有 `/data/…` 字面量。前端加接口时这里自动跟上。
-    local html paths="" js sub
+    local html paths="" js sub npaths=0
     html=$(curl -fsS --max-time 10 "https://$dom/" 2>/dev/null || true)
     if [ -z "$html" ]; then
       echo "  没能验到：首页取不到"; unverified=$((unverified+1))
     else
+      local page
+      page=$(curl -fsS --max-time 10 "https://$dom/modules.html") || page=''
+      if [[ "$html" != *'src="/js/panels.js'* || "$page" != *'src="/js/panels.js'* ]]; then
+        echo '  ⚠ 首页或模块页未引用外部面板脚本'; urls_bad=$((urls_bad+1))
+      fi
       for js in $(printf '%s' "$html" | grep -oE 'src="/[^"]+\.js(\?[^"]*)?"' | sed 's/src="//;s/"$//' | sort -u); do
         # 注意 `|| true`：tiles.js 里一条 /data/ 路径都没有，grep 会返回 1，
         # 而这是 `set -e` 下的赋值语句——不加就是**整个体检无声退出**（本次实测）。
@@ -1549,7 +1559,10 @@ MAP
         paths="$paths $(printf '%s' "$sub" | grep -oE '/data/[A-Za-z0-9_/.?=-]+' | sort -u | tr '\n' ' ' || true)"
       done
       paths=$(printf '%s\n' $paths | sort -u)
-      local npaths; npaths=$(printf '%s\n' "$paths" | grep -c . || true)
+      npaths=$(printf '%s\n' "$paths" | grep -c . || true)
+      if ! grep -Fxq '/data/home/modules' <<<"$paths" || ! grep -Fxq '/data/metrics' <<<"$paths"; then
+        echo '  ⚠ 面板脚本缺少模块或指标接口'; urls_bad=$((urls_bad+1))
+      fi
       if [ "$npaths" -eq 0 ]; then
         # 抽不出来 = 没能验到，不是通过。脚本改了结构、或首页脚本没加载，都会走到这里。
         echo "  没能验到：从首页脚本里抽不出任何 /data/ 路径"; unverified=$((unverified+1))
@@ -1557,7 +1570,7 @@ MAP
         local body
         for p in $paths; do
           if body=$(curl -fsS --max-time 10 "https://$dom$p") && jq -es 'length==1 and (.[0] | (type=="object" or type=="array") and length>0)' <<<"$body" >/dev/null; then
-            if [ "$p" = /data/home/modules ] && ! jq -e --argjson cm "${cmjson:-null}" '. == ($cm.data["data.home.modules.json"] | fromjson)' <<<"$body" >/dev/null; then
+            if [ "$p" = /data/home/modules ] && ! printf '%s\n%s\n' "${cmjson:-null}" "$body" | jq -es 'length==2 and .[1] == (.[0].data["data.home.modules.json"] | fromjson)' >/dev/null; then
               echo '  ⚠ API 返回的模块快照不是当前种子'; urls_bad=$((urls_bad+1)); continue
             fi
             urls_ok=$((urls_ok+1))
