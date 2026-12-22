@@ -82,7 +82,8 @@
   async function loadI18n() {
     const want = lang;
     try {
-      const r = await fetch('/data/i18n_' + want, {cache: 'no-store', signal: AbortSignal.timeout(8000)});
+      const i18nUrl = '/data/' + 'i18n_' + want;
+      const r = await fetch(i18nUrl, {cache: 'no-store', signal: AbortSignal.timeout(8000)});
       if (!r.ok) throw Error('HTTP ' + r.status);
       const data = await r.json();
       if (want !== lang) return false;
