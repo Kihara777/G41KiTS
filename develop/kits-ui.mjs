@@ -12,6 +12,7 @@
  */
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { emitKeypressEvents } from 'node:readline'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -19,9 +20,10 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = process.env.KITSUNOME_DIR ?? join(HERE, '..')
 const once = process.argv.includes('--once')
 const noCluster = process.argv.includes('--no-cluster')
+const interactive = !once && process.stdin.isTTY && process.stdout.isTTY
+const phases = new Set(['Pending', 'Ready', 'MissingLocal', 'Degraded', 'Disabled']) // k3s/crd/module.yaml
 
 const ESC = '\x1b['
-const clear = () => process.stdout.write(ESC + '2J' + ESC + 'H')
 const hideCursor = () => process.stdout.write(ESC + '?25l')
 const showCursor = () => process.stdout.write(ESC + '?25h')
 
@@ -39,11 +41,11 @@ function readModules() {
         version: j.version ?? '',
         content: (j.content ?? []).join(' '),
         pod: j.k3s?.pod ?? '',
-        requires: (j.requires ?? []).join(' '),
+        depends: (j.depends ?? j.requires ?? []).join(' '),
         persist: typeof j.persist === 'string' ? j.persist : (j.persist?.dir ?? ''),
       })
     } catch {
-      out.push({ name: m, kind: '?', version: '', content: '', pod: '', requires: '', persist: '' })
+      out.push({ name: m, kind: '?', invalid: true })
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
@@ -54,11 +56,17 @@ function readCluster() {
   try {
     const out = execFileSync('kubectl', ['get', 'modules', '-n', 'g41', '-o', 'json'], {
       encoding: 'utf8',
+      timeout: 5000,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
-    const items = JSON.parse(out).items ?? []
+    const { items } = JSON.parse(out)
+    if (!Array.isArray(items)) return null
     const map = new Map()
-    for (const it of items) map.set(it.metadata.name, it.status?.phase ?? '?')
+    for (const it of items) {
+      const name = it.metadata.name, phase = it.status?.phase
+      if (!name || map.has(name)) return null
+      map.set(name, phases.has(phase) ? phase : '?')
+    }
     return map
   } catch {
     return null
@@ -88,56 +96,72 @@ function visible() {
 }
 
 function render() {
-  clear()
-  const c = cluster
-  const counts = {}
+  const counts = Object.create(null)
   for (const m of mods) {
     const p = phaseOf(m)
     counts[p] = (counts[p] ?? 0) + 1
   }
-  const lines = []
-  lines.push(`KITS ${mods.length} 个模块  ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(' · ')}`)
-  lines.push('-'.repeat(78))
-  lines.push('    ' + 'MODULE'.padEnd(18) + 'PHASE'.padEnd(14) + 'KIND'.padEnd(10) + 'VERSION')
   const list = visible()
   if (sel >= list.length) sel = Math.max(0, list.length - 1)
-  for (let i = 0; i < list.length; i++) {
-    const m = list[i]
-    const p = phaseOf(m)
-    const mark = i === sel ? '>' : ' '
-    lines.push(
-      `${mark} ${i === sel ? ESC + '7m' : ''}${m.name.padEnd(18)}${p.padEnd(14)}${(m.kind ?? '').padEnd(10)}${(m.version ?? '')}${i === sel ? ESC + '0m' : ''}`
-    )
-  }
-  if (list.length === 0) lines.push(`  （没有匹配的模块${filter ? `：过滤='${filter}'` : ''}）`)
-  lines.push('-'.repeat(78))
+  const lines = [
+    `KITS ${mods.length} 个模块  CR: ${Object.entries(counts).map(([k,v]) => `${k} ${v}`).join(' · ')}`,
+    `排序：${sortByPhase ? 'phase' : '名称'}  ${list.length ? sel+1 : 0}/${list.length}  — 无 CR，? 未知`,
+    '  MODULE            PHASE         KIND      VERSION',
+  ]
+  const footer = []
   if (detail && list[sel]) {
     const m = list[sel]
-    const cr = phaseOf(m)
-    lines.push(`== ${m.name} ==`)
-    lines.push(`  kind=${m.kind}  version=${m.version || '-'}  pod=${m.pod || '-'}  persist=${m.persist || '-'}`)
-    lines.push(`  content=${m.content || '-'}  requires=${m.requires || '-'}`)
-    lines.push(`  CR phase=${cr}`)
+    footer.push(`== ${m.name} ==  CR phase=${phaseOf(m)}`)
+    if (m.invalid) footer.push('! info.json 读取或解析失败')
+    else footer.push(`  kind=${m.kind}  version=${m.version || '-'}  pod=${m.pod || '-'}  persist=${m.persist || '-'}`,
+      `  content=${m.content || '-'}  depends=${m.depends || '-'}`)
   }
-  if (!c && !noCluster) lines.push('! 集群读不到（kubectl 失败）——phase 显示 ?（没能验到，不是 Ready）')
-  if (searchMode) lines.push(`搜索：${searchBuf}▌（回车确认 / Esc 取消）`)
-  else if (filter) lines.push(`过滤中：'${filter}'（/ 改，Esc 清）`)
-  lines.push('[↑↓] 选择  [回车] 详情  [/] 搜索  [p] 按 phase 排序  [r] 刷新  [q] 退出')
-  process.stdout.write(lines.join('\n') + '\n')
+  if (!cluster) footer.push(noCluster ? '未查询集群（--no-cluster）' : '! 集群读不到（kubectl 失败或数据无效，没能验到）')
+  if (searchMode) footer.push(`搜索：${searchBuf}▌（回车确认 / Esc 取消）`)
+  else if (filter) footer.push(`过滤中：'${filter}'（/ 改，Esc 清）`)
+  if (interactive) footer.push('↑↓选择  回车详情  /搜索  p排序  r刷新  q退出')
+
+  // 限制交互帧高度，避免默认 24 行终端把选中项滚出屏幕。管道输出保留所有行且无控制序列。
+  const size = interactive ? Math.max(1, (process.stdout.rows || 24) - lines.length - footer.length) : list.length
+  const first = Math.max(0, sel - size + 1)
+  const selected = lines.length + sel - first
+  for (const [i,m] of list.slice(first, first + size).entries()) {
+    lines.push(`${first+i === sel ? '>' : ' '} ${m.name.padEnd(18)}${phaseOf(m).padEnd(14)}${String(m.kind).padEnd(10)}${m.version ?? ''}`)
+  }
+  if (!list.length) lines.push('没有匹配的模块')
+  const output = lines.concat(footer).map((line, i) => {
+    line = line.replace(/[\x00-\x1f\x7f-\x9f]/g, '?')
+    if (!interactive) return line
+    let width = 0, text = ''
+    for (const ch of line) {
+      width += /[\u2e80-\uffff]/u.test(ch) ? 2 : 1
+      if (width >= (process.stdout.columns || 80)) break
+      text += ch
+    }
+    return i === selected && list.length ? ESC + '7m' + text + ESC + '0m' : text
+  }).join('\n')
+  process.stdout.write(interactive ? ESC + '2J' + ESC + 'H' + output : output + '\n')
 }
 
-if (once) {
+if (!interactive) {
   render()
-  process.exit(0)
-}
-
-if (!process.stdin.isTTY) {
+  // 让重定向的 stdout 排空，避免 process.exit 截断长输出。
+} else {
+  hideCursor()
+  process.on('exit', () => { process.stdin.setRawMode(false); showCursor(); process.stdout.write('\n') })
+  process.stdout.on('resize', render)
+  // readline 跨 data 分包解析方向键，同时支持整块粘贴 /tile + 回车。
+  emitKeypressEvents(process.stdin)
+  process.stdin.setRawMode(true)
+  process.stdin.on('keypress', (text, key) => {
+    if (key.ctrl && key.name === 'c') process.exit(0)
+    if (key.name === 'down') handleKey('\x1b[B')
+    else if (key.name === 'up') handleKey('\x1b[A')
+    else if (key.name === 'escape') handleKey('\x1b')
+    else if (text) handleKey(text)
+  })
   render()
-  process.exit(0)
 }
-
-hideCursor()
-process.on('exit', () => { showCursor(); process.stdout.write('\n') })
 
 function refresh() {
   mods = readModules()
@@ -146,30 +170,15 @@ function refresh() {
   if (sel >= list.length) sel = Math.max(0, list.length - 1)
 }
 
-process.stdin.setRawMode(true)
-process.stdin.resume()
-process.stdin.setEncoding('utf8')
-process.stdin.on('data', (chunk) => {
-  let buf = String(chunk)
-  while (buf.length) {
-    let key
-    const m = buf.match(/^\x1b\[[0-9A-Za-z]/)
-    if (m) { key = m[0]; buf = buf.slice(key.length) }
-    else { key = buf[0]; buf = buf.slice(1) }
-    handleKey(key)
-  }
-})
-
 function handleKey(key) {
   if (searchMode) {
     if (key === '\r' || key === '\n') { filter = searchBuf; searchMode = false; sel = 0; render(); return }
     if (key === '\x1b') { searchMode = false; searchBuf = ''; render(); return }
     if (key === '\x7f' || key === '\b') { searchBuf = searchBuf.slice(0, -1); render(); return }
-    if (key === '\x03') process.exit(0)
     if (key.length === 1 && key >= ' ') { searchBuf += key; render() }
     return
   }
-  if (key === 'q' || key === '\x03') process.exit(0)
+  if (key === 'q') process.exit(0)
   if (key === '\x1b[A') { sel = Math.max(0, sel - 1); render() }
   else if (key === '\x1b[B') { const n = visible().length; sel = Math.min(Math.max(0, n - 1), sel + 1); render() }
   else if (key === '\r' || key === '\n') { detail = !detail; render() }
@@ -178,5 +187,3 @@ function handleKey(key) {
   else if (key === 'p' || key === 'P') { sortByPhase = !sortByPhase; sel = 0; render() }
   else if (key === '\x1b') { if (filter) { filter = ''; sel = 0; render() } }
 }
-
-render()

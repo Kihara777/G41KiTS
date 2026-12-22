@@ -38,6 +38,12 @@ jobs:
       - name: 部署范围与失败传播（隔离集群）
         run: ruby develop/test-deploy.rb
 
+      - name: 终端和浏览器交互（离线数据）
+        run: |
+          python3 develop/test-tui.py
+          npm install --prefix "$RUNNER_TEMP/kits-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          NODE_PATH="$RUNNER_TEMP/kits-browser/node_modules" CHROMIUM="$(command -v google-chrome)" node develop/test-ui.mjs
+
       - name: 类型表（types.json 与 info.json 的 content 类型）
         run: node develop/check-types.mjs
 

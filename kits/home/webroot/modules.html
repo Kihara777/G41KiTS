@@ -6,37 +6,26 @@
 <title>模块状态</title>
 <style>
   :root { color-scheme: dark; }
-  body { font-family: system-ui, sans-serif; margin: 2rem; background: #111; color: #e8e8e8; }
+  body { font-family: system-ui, sans-serif; margin: 1rem auto; padding: 0 .75rem; max-width: 60rem; background: #111; color: #e8e8e8; overflow-wrap: anywhere; }
+  a { color: #bde9ff; }
+  button { min-height: 2.5rem; margin-left: 1rem; padding: .4rem; cursor: pointer; }
   h1 { font-size: 1.3rem; margin-bottom: .25rem; }
-  #meta { color: #888; font-size: .85rem; margin-bottom: 1rem; }
-  table { border-collapse: collapse; width: 100%; max-width: 900px; }
-  th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #2a2a2a; font-size: .9rem; }
+  #meta { color: #bcd; margin-bottom: 1rem; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  th, td { text-align: left; padding: .45rem .2rem; border-bottom: 1px solid #333; font-size: .95rem; }
   th { color: #aaa; font-weight: 600; }
   .Ready { color: #6cc06c; } .Disabled { color: #888; } .Degraded { color: #e08040; }
-  .MissingLocal { color: #e05050; } .Pending { color: #e0c040; } .unk { color: #888; }
+  .MissingLocal { color: #ff8383; } .Pending { color: #e0c040; }
 </style>
 </head>
 <body>
+<a href="/">返回首页</a><button id="refresh" disabled>重新读取快照</button>
 <h1>模块状态</h1>
-<div id="meta">加载中…</div>
-<table>
-  <thead><tr><th>模块</th><th>phase</th><th>kind</th><th>version</th><th>pod</th></tr></thead>
+<div id="meta" role="status">面板未加载，请检查脚本。</div>
+<table hidden aria-label="模块状态快照">
+  <thead><tr><th scope="col">模块</th><th scope="col">CR 阶段</th><th scope="col">声明类型、版本和 Pod</th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
-<script>
-(function () {
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); };
-  fetch('/data/home/modules').then(function (r) { return r.json(); }).then(function (d) {
-    var mods = d.modules || [];
-    document.getElementById('meta').textContent = '生成于 ' + (d.generatedAt || '?') + ' · 共 ' + mods.length + ' 个' + (d.clusterReadable === false ? ' · **集群读不到（phase 为 ?）**' : '');
-    document.getElementById('rows').innerHTML = mods.map(function (m) {
-      var ph = m.phase || (d.clusterReadable === false ? '?' : '—');
-      return '<tr><td>' + esc(m.name) + '</td><td class="' + esc(ph) + '">' + esc(ph) + '</td><td>' + esc(m.kind) + '</td><td>' + esc(m.version) + '</td><td>' + esc(m.pod) + '</td></tr>';
-    }).join('');
-  }).catch(function (e) {
-    document.getElementById('meta').textContent = '读 /data/home/modules 失败：' + e.message + '（不是空列表）';
-  });
-})();
-</script>
+<script src="/js/panels.js"></script>
 </body>
 </html>

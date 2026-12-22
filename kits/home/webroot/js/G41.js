@@ -16,6 +16,7 @@ function endLoading(){
 function revealApp(){
   endLoading();
   var main=dom['g41-view-main'],app=document.getElementById('g41-app');
+  if(app)app.inert=false;
   requestAnimationFrame(function(){
     if(main&&!main.classList.contains('main-entry'))main.classList.add('main-entry');
     if(app)app.style.opacity='1';
@@ -111,6 +112,7 @@ function getCode(cb){
 }
 function applyStatus(code){
   var title=dom['g41-title'],greet=dom['g41-greet'],bgImg=dom['g41-bg-img'],ctrls=document.querySelector('.h-controls');
+  document.getElementById('g41-metrics').hidden=code!==200;
   if(code===200){
     ctrls.style.display='';title.textContent=CHARS.site.title;title.style.color='';
     greet.textContent=CHARS.msgs.home;greet.classList.remove('err');
@@ -129,34 +131,3 @@ function applyStatus(code){
   revealApp();
 }
 function reload(){try{buildTiles();}catch(e){console.error(e);}getCode(applyStatus);}
-
-(function(){
-  var mEl=document.getElementById('g41-metrics');
-  var modal=document.getElementById('g41-metrics-modal');
-  var body=document.getElementById('g41-metrics-body');
-  if(!mEl||!modal||!body) return;
-  function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+'d ':'')+h+'h '+m+'m';}
-  function fmtGb(b){return (b/1073741824).toFixed(1)+' GB';}
-  function memPct(m){return m.memTotal?Math.round(100*m.memUsed/m.memTotal):0;}
-  function diskPct(m){return m.diskTotal?Math.round(100*(1-m.diskFree/m.diskTotal)):0;}
-  function renderMetrics(m){
-    mEl.textContent='load '+m.load1.toFixed(2)+' · mem '+memPct(m)+'% · disk '+diskPct(m)+'% · up '+fmtUp(m.uptimeSec);
-    mEl.hidden=false;
-    body.innerHTML='<table><tbody>'+
-      '<tr><td>load (1/5/15)</td><td>'+m.load1.toFixed(2)+' / '+m.load5.toFixed(2)+' / '+m.load15.toFixed(2)+'</td></tr>'+
-      '<tr><td>memory</td><td>'+fmtGb(m.memUsed)+' / '+fmtGb(m.memTotal)+' ('+memPct(m)+'%)</td></tr>'+
-      '<tr><td>disk</td><td>'+fmtGb(m.diskTotal-m.diskFree)+' / '+fmtGb(m.diskTotal)+' ('+diskPct(m)+'%)</td></tr>'+
-      '<tr><td>uptime</td><td>'+fmtUp(m.uptimeSec)+'</td></tr>'+
-      '</tbody></table><div class="g41-modline">modules: …</div>';
-    fetch('/data/home/modules').then(function(r){return r.json();}).then(function(d){
-      var mods=d.modules||[]; var ready=mods.filter(function(x){return x.phase==='Ready'}).length;
-      var line=body.querySelector('.g41-modline'); if(line) line.textContent='modules: '+ready+' / '+mods.length+' Ready';
-    }).catch(function(){var line=body.querySelector('.g41-modline'); if(line) line.textContent='modules: 读不到 /data/home/modules';});
-  }
-  function load(){fetch('/data/metrics').then(function(r){return r.json();}).then(renderMetrics).catch(function(){mEl.hidden=true;});}
-  mEl.addEventListener('click',function(){modal.hidden=false;body.textContent='加载中…';load();});
-  document.getElementById('g41-metrics-close').addEventListener('click',function(){modal.hidden=true;});
-  document.getElementById('g41-metrics-bg').addEventListener('click',function(){modal.hidden=true;});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')modal.hidden=true;});
-  load();
-})();
