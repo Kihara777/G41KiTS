@@ -238,9 +238,9 @@ kits_help() {
   echo "  kits verify <mod>                           L1 自身 → L2 依赖 → L4 .local"
   echo "  kits health [--self-test]                   站点与用户路径体检"
   echo "  kits content | api-src                      生成 dist/g41-content.yaml / g41-api-src.yaml"
-  echo "  kits reconcile                              触发 reconciler Job（目录 → 集群）"
+  echo "  kits reconcile [mod]                        触发协调器（指定模块只写独立工作负载与 CR）"
   echo "  kits fixture [list|create|remove] [name]    验收夹具按需生成/移除（不常驻生产）"
-  echo "  kits deploy [--dry-run] [--no-build] [mod]  一条命令：validate → (缺镜像则 build) → content → api-src → apply → reconcile"
+  echo "  kits deploy [--dry-run] [--no-build] [mod]  指定模块仅独立工作负载和 CR；无参数全量发布"
   echo "  kits ui [--once] [--no-cluster]            终端模块面板（↑↓ 选择 / 回车详情 / r 刷新 / q 退出）"
   echo "  kits core-ready                             core 六条就绪判据"
   echo "  kits export <mod> | remote <url> | pack     出包、远程安装、归档"
@@ -255,6 +255,8 @@ kits_help() {
 #       service/both 有 k3s/；site 有非空 layout。
 kits_validate() {
   local only="${1:-}" rc=0 d m kind t name
+  node develop/module-plan.mjs validate "$only" || return 1
+  if [ "${G41_CI:-}" = 1 ]; then echo 'CI 模式：跳过私有文件和集群检查'; elif ! command -v kubectl >/dev/null; then echo '本机无 kubectl：未验集群清单及挂载追溯'; fi
   [ -f kits/types.json ] || { echo "没能验到：kits/types.json 不存在"; return 2; }
   if [ -n "$only" ] && [ ! -d "kits/$only" ]; then
     echo "ERROR: module '$only' not found"; return 1
@@ -272,7 +274,7 @@ kits_validate() {
     while IFS= read -r name; do
       [ -n "$name" ] || continue
       # CI 模式（G41_CI=1）没有 .local（gitignored）；那是预期，不是失败。
-      if [ -z "${G41_CI:-}" ] && [ ! -e "$d/.local/$name" ]; then
+      if [ "${G41_CI:-}" != 1 ] && [ ! -f "state/disabled/$m" ] && [ ! -e "$d/.local/$name" ]; then
         echo "✘ $m: MissingLocal——声明了 .local/$name，但文件不存在"; rc=1
       fi
     done < <(jq -r '.local[]? | (.file // .dir // empty)' "$d/info.json" 2>/dev/null)
@@ -287,7 +289,7 @@ kits_validate() {
     esac
     # workload：k3s/*.yaml 必须能被 kubectl 客户端解析。schema 错要到 apply 才炸，
     # 而那时 Pod 已经起不来——在这里挡掉。没有 kubectl 时静默跳过（本地无集群）。
-    if [ -d "$d/k3s" ] && command -v kubectl >/dev/null 2>&1 && [ -z "${G41_CI:-}" ]; then
+    if [ -d "$d/k3s" ] && command -v kubectl >/dev/null 2>&1 && [ "${G41_CI:-}" != 1 ]; then
       local wf
       # hostPath 追溯：必须指向 local 的 to（/opt/g41/<persist>/<to>），
       # 或 types.json 里非 content 类型的 target（webroot/blc_template 等 core 固定路径）。
@@ -322,7 +324,7 @@ kits_validate() {
         # core（kind 空）：hostPath 是 init 管的固定路径（如 /opt/g41/.rd），不属模块标准——不追。
         [ -n "$kind" ] || continue
         local hp p a ok
-        hp=$(kubectl create --dry-run=client -o json -f "$wf" 2>/dev/null | jq -r '.. | .hostPath?.path? // empty' 2>/dev/null)
+        hp=$(kubectl create --dry-run=client --validate=false -o json -f "$wf" | jq -r '.. | .hostPath?.path? // empty') || { echo "✘ $wf: 无法解析挂载"; rc=1; continue; }
         for p in $hp; do
           ok=""
           for a in $allowed; do
@@ -356,6 +358,7 @@ kits_verify() {
   local md="kits/$m"
   [ -n "$m" ] || { echo "ERROR: module name required"; return 1; }
   [ -d "$md" ] || { echo "ERROR: module '$m' not found"; return 1; }
+  kits_validate "$m" || return 1
   echo "Verify: $m"
 
   # L1 — Self-check: declared files/dirs must exist
@@ -403,7 +406,7 @@ kits_verify() {
   if [ -f "$md/info.json" ]; then
     local deps=$(jq -r '.depends[]?' "$md/info.json" 2>/dev/null)
     for dep in $deps; do
-      [ "$dep" = "$(kit_core)" ] && continue
+      [ "$dep" = core ] && continue
       if [ ! -d "kits/$dep" ]; then
         echo "  ERR: dependency '$dep' not found in kits/ and not installed"; errors=$((errors+1))
       fi
@@ -1319,19 +1322,24 @@ kits_status() {
 #   2. 写在文档里的恢复路径（见 AGENTS.md「镜像重建」）
 # 缺这两样时，镜像没了只会在 apply 之后以 ImagePullBackOff 的形式出现。
 kits_images() {
-  local verify=""
+  local verify="" only=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --verify) verify="1";;
       -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) ;;
+      *) [ -z "$only" ] && [ -n "$1" ] || return 1; only="$1";;
     esac
     shift
   done
 
   # 仓库侧：清单引用了哪些 tag
   # reconciler 的 Job 不在 kits/ 下；它也是 g41k3s/ 镜像，必须一起校验。
-  local refs; refs=$( { grep -rhoE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' kits/*/k3s/*.yaml 2>/dev/null; grep -rhoE 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' k3s/reconciler/*.yaml 2>/dev/null; } | sort -u || true)
+  local refs dirs=(kits/*/k3s)
+  if [ -n "$only" ]; then
+    node develop/module-plan.mjs only "$only" || return 1
+    dirs=("kits/$only/k3s")
+  fi
+  refs=$(grep -rhoE --include='*.yaml' --include='*.yml' 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' "${dirs[@]}" k3s/reconciler/job.yaml | sort -u) || return 2
   if [ -z "$refs" ]; then
     echo "ERROR: 清单里没有任何 g41k3s/ 镜像引用 —— 没能验到"; return 2
   fi
@@ -1348,10 +1356,10 @@ kits_images() {
     return 2
   fi
 
-  local have; have=$($ctr -n k8s.io images ls 2>/dev/null | awk '{print $1}' | sed 's|^docker.io/||' | sort -u || true)
+  local have; have=$($ctr -n k8s.io images ls | awk '{print $1}' | sed 's|^docker.io/||' | sort -u) || { echo '无法读 containerd'; return 2; }
   local missing="" m
   for m in $refs; do
-    echo "$have" | grep -qx "$m" || missing="$missing $m"
+    grep -Fqx "$m" <<< "$have" || missing="$missing $m"
   done
 
   if [ -z "$missing" ]; then
@@ -1382,13 +1390,13 @@ kits_images() {
 # 顺序同 deploy.yml 的 Apply 段：validate → 镜像（缺则构建）→ content → api-src → apply → reconcile。
 # 每步报结果，任一步失败就停（不静默通过）。
 kits_deploy() {
-  local dry="" nobuild="" mod=""
+  local dry="" nobuild="" mod="" rc=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) dry="1";;
       --no-build) nobuild="1";;
       -*) echo "ERROR: unknown flag $1"; return 1;;
-      *) mod="$1";;
+      *) [ -z "$mod" ] && [ -n "$1" ] || { echo '只允许一个非空模块名'; return 1; }; mod="$1";;
     esac
     shift
   done
@@ -1397,39 +1405,35 @@ kits_deploy() {
     echo "ERROR: backend=$be —— kits deploy 只实现 k3s 路径"; return 2
   fi
   echo "== 1/5 validate =="
-  if ! kits_validate "$mod"; then echo "validate 失败，停"; return 1; fi
+  if [ -n "$mod" ]; then node develop/module-plan.mjs only "$mod" || return 1; fi
+  G41_CI=0 kits_validate "$mod" || return 1
   echo "== 2/5 images =="
-  if ! kits_images --verify >/dev/null 2>&1; then
-    if [ -n "$nobuild" ]; then echo "镜像缺失且 --no-build，停"; return 1; fi
-    echo "镜像缺失 → 构建"
-    if [ -n "$mod" ]; then
-      ./k3s/host/g41-image-build.sh "$mod" >/dev/null 2>&1 || { echo "构建失败"; return 1; }
-    else
-      ./k3s/host/g41-image-build.sh >/dev/null 2>&1 || { echo "构建失败"; return 1; }
-    fi
+  kits_images --verify ${mod:+"$mod"} || rc=$?
+  if [ "$rc" != 0 ]; then
+    if [ "$rc" != 1 ] || [ -n "$nobuild$dry" ]; then return "$rc"; fi
+    ./k3s/host/g41-image-build.sh ${mod:+"$mod"} || return 1
+    kits_images --verify ${mod:+"$mod"} || return $?
   fi
-  if [ -n "$dry" ]; then echo "dry-run：不 apply（validate/images 已过）"; return 0; fi
+  if [ -n "$dry" ]; then echo "dry-run：${mod:-全量}，不构建、不写入"; return 0; fi
+  if [ -n "$mod" ]; then
+    kits_reconcile "$mod" || return $?
+    echo "已协调 $mod 的工作负载与 CR；未改共享内容、站点、API 或 webroot"
+    return 0
+  fi
   echo "== 3/5 content =="
   kits_content || return 1
   echo "== 4/5 api-src =="
   kits_api_src || return 1
   # webroot 走 hostPath（不是 ConfigMap）——v2 下没人铺它；从仓库铺到 .wr/<target>
-  local wtarget; wtarget=$(jq -r '.webroot.target // empty' kits/home/info.json 2>/dev/null)
-  if [ -n "$wtarget" ] && [ -d kits/home/webroot ]; then
-    mkdir -p ".wr/$wtarget" 2>/dev/null && cp -a kits/home/webroot/. ".wr/$wtarget/" 2>/dev/null || echo "  （webroot 同步失败：.wr/$wtarget）"
-  fi
+  local wtarget; wtarget=$(jq -er '.webroot.target' kits/home/info.json) || return 1
+  [[ "$wtarget" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
+  mkdir -p ".wr/$wtarget" && cp -a kits/home/webroot/. ".wr/$wtarget/" || return 1
   echo "== 5/5 apply + reconcile =="
   kubectl apply -f dist/g41-content.yaml >/dev/null || return 1
   kubectl apply -f dist/g41-api-src.yaml >/dev/null || return 1
-  if [ -n "$mod" ]; then
-    kubectl apply -f "kits/$mod/k3s/" >/dev/null 2>&1 || { echo "ERROR: 模块 $mod 的清单 apply 失败"; return 1; }
-    ./g41.sh kits reconcile "$mod" || return 1
-    echo "deploy 完成（单模块 $mod：content → api-src → apply → reconcile --only $mod）"
-  else
-    ./g41.sh k3s apply --all >/dev/null || return 1
-    ./g41.sh kits reconcile || return 1
-    echo "deploy 完成（content → api-src → apply → reconcile）"
-  fi
+  ./g41.sh k3s apply --all || return 1
+  kits_reconcile || return $?
+  echo '已全量应用配置与清单'
 }
 
 # kits fixture [list|create|remove] [name]：验收夹具按需生成（不常驻生产）。
@@ -1464,26 +1468,35 @@ kits_fixture() {
 }
 
 kits_reconcile() {
-  local mod="${1:-}"
+  local mod="${1:-}" manifest sha previous rc=0
+  if [ $# -gt 0 ]; then
+    [ $# -eq 1 ] && [ -n "$mod" ] || { echo '用法：kits reconcile [mod]'; return 1; }
+    node develop/module-plan.mjs only "$mod" || return 1
+  fi
   [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— reconcile 只实现 k3s 路径（没能验到）"; return 2; }
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
   # grep -c 读完输入：pipefail 下 grep -q 提前退出会让管道带 SIGPIPE(141)。
-  if ! k3s ctr images ls 2>/dev/null | grep -c 'g41k3s/reconciler:local' >/dev/null; then
+  if ! k3s ctr -n k8s.io images ls | awk '{print $1}' | grep -Ec '^(docker.io/)?g41k3s/reconciler:local$' >/dev/null; then
     echo "ERROR: g41k3s/reconciler:local 不在本机 containerd（没能验到）"
     echo "       构建：nerdctl --address /run/k3s/containerd/containerd.sock -n k8s.io build -f k3s/reconciler/Dockerfile -t g41k3s/reconciler:local ."
     return 2
   fi
-  kubectl delete job kits-reconciler -n g41 --ignore-not-found >/dev/null 2>&1
-  if [ -n "$mod" ]; then
-    # --only <mod>：Job 的 command 不可改，生成临时 yaml 注入参数
-    sed "s|\"--apply\"|\"--apply\", \"--only\", \"$mod\"|" k3s/reconciler/job.yaml > /tmp/kits-reconciler-job.yaml
-    kubectl apply -f /tmp/kits-reconciler-job.yaml >/dev/null 2>&1 || { echo "ERROR: Job apply 失败"; return 1; }
-  else
-    kubectl apply -f k3s/reconciler/job.yaml >/dev/null 2>&1 || { echo "ERROR: Job apply 失败"; return 1; }
+  sha=$(sha256sum develop/reconcile.mjs | cut -d' ' -f1) || return 1
+  manifest=$(kubectl create --dry-run=client --validate=false -f k3s/reconciler/job.yaml -o json |
+    jq -ce --arg mod "$mod" --arg sha "$sha" '
+      .spec.template.spec.containers[0] |= (
+        select(.command == ["node","/opt/g41/develop/reconcile.mjs","--apply"])
+        | .command += (if $mod == "" then [] else ["--only",$mod] end)
+        | .env += [{name:"KITS_RECONCILER_SHA256",value:$sha}]) | select(.spec.template.spec.containers|length==1)') || return 1
+  previous=$(kubectl get job kits-reconciler -n g41 --ignore-not-found -o json) || return 2
+  if [ -n "$previous" ]; then
+    jq -e 'any(.status.conditions[]?; (.type=="Complete" or .type=="Failed") and .status=="True")' <<<"$previous" >/dev/null || { echo '已有协调任务在运行，未中断'; return 1; }
+    kubectl delete job kits-reconciler -n g41 --wait=true || return 1
   fi
-  echo "reconcile 中…"
-  kubectl wait --for=condition=complete job/kits-reconciler -n g41 --timeout=120s 2>&1 | tail -1
-  kubectl logs -n g41 job/kits-reconciler --tail=5 2>&1 | tail -5
+  kubectl create -f - <<<"$manifest" || return 1
+  kubectl wait --for=condition=complete job/kits-reconciler -n g41 --timeout=120s || rc=$?
+  kubectl logs -n g41 job/kits-reconciler --tail=20 || return 1
+  return "$rc"
 }
 
 kits_disable() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * KITS reconciler — 离线骨架（k3s）
+ * KITS reconciler — 默认只读；--render 离线，--apply 写集群。
  *
  * 只读：读 `kits/types.json` 与 `kits/<module>/info.json`，算出每个模块的 desired 清单：
  *   - content：要写进 `g41-content` 的文件
@@ -9,15 +9,16 @@
  *   - local：宿主机上必须存在的 `.local` 文件
  *   - persist：运行目录
  *
- * **不连集群、不写 ConfigMap、不 apply。** 输出到 stdout 或 `dist/reconcile-report.json`。
+ * --apply --only <mod> 只写独立 workload 与目标 CR，不生成共享配置、不 prune。
  * 退出码：0 全部可渲染 / 1 有阻塞 / 2 没能验到（types.json 或 kits/ 读不到）。
  *
- * 这是骨架：content 的 Redis 键名规则还没接（那一步在 `kits content` 里），
- * 现在只清单「哪些文件属于哪个类型」，供下一层渲染。
+ * 内容种子由 kits content 独立生成。
  */
 import { readFileSync, readdirSync, existsSync, statSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
+import { createHash } from "node:crypto";
+import { plan } from './module-plan.mjs';
 
 const ROOT = process.cwd();
 const KITS = join(ROOT, "kits");
@@ -181,11 +182,13 @@ function orderByRequires(report) {
   const out = [];
   const seen = new Set();
   const visit = (m, stack) => {
-    if (seen.has(m.name) || stack.has(m.name)) return;
+    if (stack.has(m.name)) throw new Error(`requires 环：${[...stack, m.name].join(' → ')}`);
+    if (seen.has(m.name)) return;
     stack.add(m.name);
     for (const dep of Array.isArray(m.requires) ? m.requires : []) {
       const d = byName.get(dep);
-      if (d) visit(d, stack);
+      if (!d || (!m.disabled && d.disabled)) throw new Error(`${m.name}: requires ${dep} 缺失或禁用`);
+      visit(d, stack);
     }
     stack.delete(m.name);
     seen.add(m.name);
@@ -200,7 +203,7 @@ function renderWorkload(report) {
   for (const mod of orderByRequires(report)) {
     if (mod.disabled) continue;
     if ((mod.workload?.files ?? []).length === 0) continue;
-    out.push({ name: mod.name, yaml: mod.workload.files.map((f) => readFileSync(join(KITS, mod.name, "k3s", f), "utf8")).join("---\n") });
+    out.push({ name: mod.name, yaml: mod.workload.files.map((f) => readFileSync(join(KITS, mod.name, "k3s", f), "utf8")).join("\n---\n") });
   }
   return out;
 }
@@ -208,7 +211,7 @@ function renderWorkload(report) {
 function renderStatus(report) {
   return report.map((mod) => ({
     name: mod.name,
-    phase: mod.disabled ? "Disabled" : (mod.conflict ? "Degraded" : (mod.blocked ? "MissingLocal" : (mod.kind ? "Ready" : "Pending"))),
+    phase: mod.disabled ? "Disabled" : (mod.conflict ? "Degraded" : (mod.blocked ? "MissingLocal" : "Pending")),
     contentKeys: contentKeys(mod).map((k) => k.key),
     workload: mod.workload?.files ?? [],
   }));
@@ -235,53 +238,78 @@ function renderAll(report) {
  * 把渲染结果写进集群：site ConfigMap、workload、Module CR 的 status。
  * 只在 `--apply` 下调用；需要 kubectl 在 PATH 里（Job 镜像已装）。
  */
-function applyAll(report, dir) {
-  // Job 里没有 kubeconfig：用 in-cluster 的 token / CA / server。
-  const SA = "/var/run/secrets/kubernetes.io/serviceaccount";
-  const auth = [];
-  if (existsSync(join(SA, "token"))) {
-    auth.push(`--server=https://${process.env.KUBERNETES_SERVICE_HOST}:${process.env.KUBERNETES_SERVICE_PORT}`);
-    auth.push(`--token=${readFileSync(join(SA, "token"), "utf8").trim()}`);
-    auth.push(`--certificate-authority=${join(SA, "ca.crt")}`);
+function applyAll(report, only) {
+  // kubectl 自行读取 Pod 的 ServiceAccount，凭据不进入参数和错误栈。
+  const kubectl = (args, input) => execFileSync("kubectl", args, {
+    input, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"],
+  });
+  const site = only ? {} : renderSite(report);
+  const workload = renderWorkload(report);
+  if (only) {
+    // 目录名不是对象所有权：拒绝夹带共享配置、别人的 Service 或 Deployment。
+    const format = 'jsonpath={.kind}{"/"}{.metadata.namespace}{"/"}{.metadata.name}{"\\n"}';
+    const objects = kubectl(['create','--dry-run=client','--validate=false','-o',format,'-f','-'], workload[0].yaml).trimEnd().split('\n');
+    const id = `g41/${only.replaceAll('_','-')}`;
+    if (new Set(objects).size !== objects.length || !objects.includes(`Deployment/${id}`) ||
+        objects.some(o => o !== `Deployment/${id}` && o !== `Service/${id}`)) {
+      throw new Error(`${only}: 清单不属于单个同名 Deployment/Service，改用全量部署`);
+    }
   }
-  const kubectl = (args, input) =>
-    execFileSync("kubectl", [...auth, ...args], { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
-  for (const layout of ["zones", "upstreams", "servers", "locations"]) {
-    const file = join(dir, `nginx-conf-${layout}.yaml`);
-    if (existsSync(file)) kubectl(["apply", "-f", file]);
+  const existing = JSON.parse(kubectl(["get", "modules.kits.g41.moe", "-n", "g41", "-o", "json"])).items;
+  const byName = new Map(existing.map((i) => [i.metadata.name, i]));
+  for (const [layout, entries] of Object.entries(site)) {
+    kubectl(["apply", "-f", "-"], configMapYaml(`nginx-conf-${layout}`, entries));
   }
-  for (const w of renderWorkload(report)) kubectl(["apply", "-f", "-"], w.yaml);
+  for (const w of workload) kubectl(["apply", "-f", "-"], w.yaml);
+  const deployments = () => new Map(JSON.parse(kubectl(["get", "deployments", "-n", "g41", "-o", "json"])).items.map(d => [d.metadata.name, d]));
+  let live = deployments();
+  function phaseFor(mod) {
+    if (mod.disabled) return "Disabled";
+    if (!mod.workload.files.length) return "Ready";
+    const d = live.get(mod.k3sPod || mod.name.replaceAll('_', '-'));
+    if (!d) return "Degraded";
+    const n = d.spec.replicas ?? 1;
+    const s = d.status ?? {};
+    return n > 0 && s.observedGeneration === d.metadata.generation && s.updatedReplicas === n && s.availableReplicas === n && s.readyReplicas === n ? "Ready" : "Degraded";
+  }
   // —— Module CR：只写变化的部分 ——
   // 30 个模块逐个 apply+patch 是 60 次 API 调用，慢 API 下占 Job 的大头。
   // 先 list 一次：spec 没变就不 apply，phase 没变就不 patch。
-  let existing = [];
-  try {
-    existing = JSON.parse(kubectl(["get", "modules.kits.g41.moe", "-n", "g41", "-o", "json"])).items ?? [];
-  } catch { existing = []; }
-  const byName = new Map(existing.map((i) => [i.metadata.name, i]));
   const wanted = new Set(report.filter((m) => m.kind).map((m) => m.name.replace(/_/g, "-")));
   for (const mod of report) {
-    if (!mod.kind) continue;
+    if (only && phaseFor(mod) === 'Degraded') {
+      try {
+        kubectl(['rollout','status',`deployment/${only.replaceAll('_','-')}`,'-n','g41','--timeout=60s']);
+        live = deployments();
+      } catch { process.exitCode = 1; }
+    }
+    if (!mod.kind) {
+      if (only && phaseFor(mod) !== 'Ready') process.exitCode = 1;
+      continue;
+    }
     const crName = mod.name.replace(/_/g, "-");
     const version = mod.version ?? "0.0.0";
     const cur = byName.get(crName);
     const needApply = !cur || cur.spec?.version !== version || cur.spec?.kind !== mod.kind;
+    let generation = cur?.metadata.generation;
     if (needApply) {
       const manifest = {
         apiVersion: "kits.g41.moe/v1alpha1",
         kind: "Module",
-        metadata: { name: crName, namespace: "g41" },
+        metadata: { name: crName, namespace: "g41", labels: { "app.kubernetes.io/managed-by": "kits-reconciler" } },
         spec: { version, kind: mod.kind },
       };
-      kubectl(["apply", "-f", "-"], JSON.stringify(manifest));
+      generation = JSON.parse(kubectl(["apply", "-f", "-", "-o", "json"], JSON.stringify(manifest))).metadata.generation;
     }
-    const phase = mod.disabled ? "Disabled" : (mod.conflict ? "Degraded" : (mod.blocked ? "MissingLocal" : "Ready"));
-    if (phase !== cur?.status?.phase || needApply) {
+    const phase = phaseFor(mod);
+    if (only && phase !== 'Ready') process.exitCode = 1;
+    if (phase !== 'Ready' || only) console.log(`${crName}: ${phase}`);
+    if (phase !== cur?.status?.phase || needApply || cur.status?.observedGeneration !== generation) {
       const now = new Date().toISOString();
       kubectl(["patch", "module", crName, "-n", "g41", "--subresource=status", "--type=merge",
         "-p", JSON.stringify({ status: {
           phase,
-          observedGeneration: 1,
+          observedGeneration: generation,
           conditions: [{
             type: "Ready",
             status: phase === "Ready" ? "True" : "False",
@@ -295,13 +323,21 @@ function applyAll(report, dir) {
 
   // prune：不属于当前 report 的 Module（旧下划线名、已退役模块）删掉。
   // 没有这一步，「删了仓库文件」与「集群里还留着」在 kubectl 里看起来一样。
-  for (const item of existing) {
-    if (!wanted.has(item.metadata.name)) kubectl(["delete", "modules.kits.g41.moe", item.metadata.name, "-n", "g41", "--ignore-not-found"]);
+  if (!only) for (const item of existing) {
+    if (item.metadata.labels?.['app.kubernetes.io/managed-by'] === 'kits-reconciler' && !wanted.has(item.metadata.name)) kubectl(["delete", "modules.kits.g41.moe", item.metadata.name, "-n", "g41", "--ignore-not-found"]);
   }
+  console.log(`applied: ${only || 'all'}（workload ${workload.length}，site ConfigMap ${Object.keys(site).length}，CR 范围 ${wanted.size}）`);
 }
 
 function main() {
   const argv = process.argv.slice(2);
+  const expected = process.env.KITS_RECONCILER_SHA256;
+  if (expected && createHash('sha256').update(readFileSync(process.argv[1])).digest('hex') !== expected) throw new Error('协调器版本不一致，拒绝写入');
+  const oi = argv.indexOf('--only');
+  const only = oi < 0 ? null : argv[oi+1];
+  if (argv.includes('--apply') && (argv.length !== (oi < 0 ? 1 : 3) || argv[0] !== '--apply' || oi > 1)) throw new Error('用法: --apply [--only <mod>]');
+  if (oi >= 0 && (!argv.includes('--apply') || !only || !/^[a-z0-9][a-z0-9_-]*$/.test(only))) throw new Error('缺少或无效的 --only 模块名');
+  if (argv.includes('--apply')) plan(only, only ? 'only' : 'validate');
   const disabled = new Set();
   // 标记目录：kits disable 写 state/disabled/<m>，enable 删它。
   // 命令行 --disable 仍保留（临时/一次性用）。
@@ -327,6 +363,7 @@ function main() {
   let blocked = 0;
 
   for (const name of modules) {
+    if (only && name !== only) continue;
     const moduleDir = join(KITS, name);
     const info = readJSON(join(moduleDir, "info.json"));
     if (!info) {
@@ -350,7 +387,8 @@ function main() {
     const local = collectLocal(moduleDir, info.local);
     const workload = collectWorkload(moduleDir);
 
-    if (local.missing.length > 0) blocked += 1;
+    if (local.missing.length > 0 && !disabled.has(name)) blocked += 1;
+    if (content.some(c => !c.exists || !c.files?.length)) blocked += 1;
 
     report.push({
       name,
@@ -438,15 +476,10 @@ function k3sPortsVolumes(file) {
   }
 
   if (process.argv.includes("--apply")) {
-    // --only <mod>：只应用指定模块（kits deploy <mod> 用）——其余模块不写 CR/status
-    const oi = process.argv.indexOf("--only");
-    const only = oi >= 0 ? process.argv[oi + 1] : null;
-    const scoped = only ? report.filter((m) => m.name === only) : report;
-    if (only && scoped.length === 0) { console.error(`ERROR: --only 的模块 '${only}' 不存在`); process.exit(2); }
-    const r = renderAll(scoped);
-    applyAll(scoped, r.dir);
-    console.log(`applied: ${r.dir}（content 键 ${r.content}，site 文件 ${r.site}）`);
-    process.exit(blocked > 0 ? 1 : 0);
+    if (blocked) throw new Error(`拒绝写入：${blocked} 项阻塞（检查 info.json、content、.local 和 Pod 冲突）`);
+    if (only && (!report[0]?.workload?.files.length || report[0].disabled || report[0].k3sPod)) throw new Error(`${only} 不存在、禁用、无独立工作负载或属于 Pod 组，拒绝单模块应用`);
+    applyAll(report, only);
+    return;
   }
 
   if (process.argv.includes("--render")) {

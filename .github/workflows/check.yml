@@ -35,6 +35,9 @@ jobs:
       - name: 跑模块自检
         run: bash develop/check-modules.sh
 
+      - name: 部署范围与失败传播（隔离集群）
+        run: ruby develop/test-deploy.rb
+
       - name: 类型表（types.json 与 info.json 的 content 类型）
         run: node develop/check-types.mjs
 

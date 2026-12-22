@@ -63,7 +63,7 @@ failed=""
 
 # reconciler 不在 kits/ 下：Dockerfile 在 k3s/reconciler/，上下文是仓库根。
 # 它也是 g41k3s/ 镜像，kits install 的 4/4 依赖它；漏掉它会让 install 返回 2。
-if [ -f "$REPO/k3s/reconciler/Dockerfile" ]; then
+if [ "$#" -eq 0 ] && [ -f "$REPO/k3s/reconciler/Dockerfile" ]; then
   log "BUILD reconciler -> g41k3s/reconciler:local"
   if ( cd "$REPO" && nerdctl \
         --address "$CONTAINERD_SOCK" --namespace "$NS" \
@@ -76,7 +76,6 @@ if [ -f "$REPO/k3s/reconciler/Dockerfile" ]; then
   fi
 fi
 
-failed=""
 built=""
 
 for m in $mods; do

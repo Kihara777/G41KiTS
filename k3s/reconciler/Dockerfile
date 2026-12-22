@@ -5,5 +5,6 @@ FROM node:24-alpine
 # --apply 需要 kubectl；alpine 的 community 仓库里有。
 RUN apk add --no-cache kubectl
 WORKDIR /app
-COPY develop/reconcile.mjs /app/reconcile.mjs
-CMD ["node", "/app/reconcile.mjs", "--apply"]
+# 只提供运行时；Job 使用与发布内容同版的只读挂载脚本。
+WORKDIR /opt/g41
+CMD ["node", "develop/reconcile.mjs", "--apply"]
