@@ -25,4 +25,4 @@ The page footer references fictional in-universe entities from Dolls' Frontline,
 
 ## License
 
-All other code and configuration in this repository is licensed under the MIT License. See [LICENSE](../LICENSE) for details.
+All other code and configuration in this repository is licensed under the MITNC-1.0 License (MIT + NO CLAUDE License). See [LICENSE](../LICENSE) for details.
