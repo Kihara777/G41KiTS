@@ -12,9 +12,11 @@
 - The branch phase used read-only VPS checks. Merge and Pod replacement belong to a separately approved maintenance window; branch CI is not live acceptance.
 - The deploy script resolves the /opt/g41 alias, retries host-key collection and bounds SSH timeouts. Full reconciliation fails only for changed or regressed workloads; pre-existing Degraded workloads warn.
 - `/admin/reload` now rejects requests with HTTP 503 when `RELOAD_SECRET` is missing instead of skipping authentication; the four-language docs state the key and Pod recreation requirements.
+- The backup guard now requires 20% of the filesystem free after the backup instead of 2 GiB, avoiding kubelet image reclamation at 85%; three tags reclaimed in testing were rebuilt.
 
 | Commit | Description |
 |------|------|
+| `e14ce8a` | 发布备份要求备份后至少保留 20% 空闲，防止 85% 时 kubelet 回收清单镜像 |
 | `4b0194c` | API 重载端点缺少 RELOAD_SECRET 时拒绝而不是跳过鉴权，补真实 Redis 反例和四语说明 |
 | `8c786d0` | 全量协调不再被存量 Degraded 工作负载卡住，只对本次变更或回退的未就绪判失败 |
 | `5e3f36f` | 发布脚本兼容 /opt/g41 物理根，给主机指纹采集和 SSH 增加重试与超时 |
