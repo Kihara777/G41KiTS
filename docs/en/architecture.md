@@ -4,7 +4,7 @@
 One picture of **how a module travels from declaration to production, which pipeline carries it, what the
 single source for each pipeline is, and where the checks live.**
 
-Field-level detail is in [kits-spec.md](kits-spec.md); the migration story is in
+Field-level detail is in [the module guide](kits-module-guide.md); the migration story is in
 [k3s-migration.md](k3s-migration.md).
 
 ## In one sentence
@@ -92,13 +92,13 @@ produces "materialised successfully but cannot be read".
 ```
 git push
    │
-   ├─ GitHub Actions: check.yml (21 gate checks, never touches production)
+   ├─ GitHub Actions: check.yml (checks only, never touches production)
    └─ GitHub Actions: deploy.yml
         ├─ guard: HEAD == origin/main? (otherwise refuse — a backlogged old run must not roll production back)
-        ├─ rsync to the deploy host
-        ├─ kits content → apply g41-content
-        ├─ kits api-src → apply g41-api-src
-        └─ k3s apply --all
+        ├─ Checks on this commit → SSH host key → rsync preview → full file backup → sync
+        ├─ kits deploy --no-build: kits validate → kits images --verify
+        ├─ kits content + kits api-src + webroot + CRD/RBAC/nginx-main
+        └─ kits reconcile → kits content → kits reload → kits health
 ```
 
 Images are not on this path: **self-built images live only in the deploy host's containerd** and are built
@@ -108,14 +108,15 @@ with `/opt/g41/k3s/host/g41-image-build.sh` (no argument = every deployed module
 
 | Command | What it does | When to use it |
 |---------|--------------|----------------|
-| `kits install <m>` | verify → build image → refresh seed/source → bundle → apply (installs dependencies) | install one module |
-| `kits uninstall <m>` | delete objects + drop the module from the seed (refuses while others depend on it) | remove one module |
-| `kits update <m> --to <v> --build` | bump version + build + bundle | upgrade |
-| `kits rollback <m>` | go back to an older bundle in `dist/` | emergency rollback (**cluster only — fix the repo too**) |
+| `kits install <m>` | verify dependencies, export and build the target if needed, then deploy in full | install a module, not an isolated update |
+| `kits uninstall <m>` | disable: withdraw content/site, scale independent Deployment to zero, keep data | non-core modules without dependants or shared Pods |
+| `kits deploy [<m>]` | full by default; with a module, only its independent workload and CR | [playbook](deploy-playbook.md) |
+| `kits upgrade <m> --to <v>` | record previous version, update declaration and image reference | upgrade independent self-built images |
+| `kits rollback <m>` | restore the version recorded by `kits upgrade` and reconcile | does not restore source or data |
 | `kits status [--cluster]` | ledger: version / pod group / image / content keys | "what is installed right now" |
 | `kits health` | five checks | "does production match the repository" |
 | `kits images --verify` | are the manifest-referenced tags present in containerd | before applying |
-| `kits remote <url>` | install one manifest from a remote URL | external extensions |
+| `kits remote <url>` | preview a remote manifest; only apply with `--apply` | check external extensions |
 
 `kits add` / `kits del` are retired (exit 2) — their original host-assembly path has no consumers
 in k3s mode. Use `kits install` / `kits disable` (uninstall = disable).
@@ -124,7 +125,7 @@ in k3s mode. Use `kits install` / `kits disable` (uninstall = disable).
 
 | Check | Location | What runs | Failure means |
 |-------|----------|-----------|---------------|
-| 21 gate checks | GitHub Actions (every push) | syntax, manifest schema, byte-exact content round-trip, image tag matching version, ConfigMap reference closure, README and health self-tests | this commit should not merge |
+| Repository checks | GitHub Actions (every push) | syntax, manifest schema, byte-exact content round-trip, image tag matching version, ConfigMap reference closure, README and health self-tests | this commit should not merge |
 | 32 loader self-tests | inside the container (`G41_FS_SELFTEST=1`) | seed key parsing, map-driven behaviour, stale-key pruning, readDir filtering | the loader logic is broken |
 | 5 production checks | deploy host, every six hours (`g41-health.timer`) | image presence, drift, content seed matching the repo key by key, api source matching, site returning 200 | production diverged from the repository; **notified only on state change** |
 | Three-state rule | every check | 0 pass / 1 failure / 2 could not verify | 2 is not a pass |
@@ -137,4 +138,4 @@ in k3s mode. Use `kits install` / `kits disable` (uninstall = disable).
    stops recognising them. "The provider decides the destination" holds only outside the key namespace.
 3. **No image registry**: images live only in the deploy host's containerd. They can be rebuilt from git, but
    there is no remote copy.
-4. **`kits add all` is slow**: 25 modules each run verify + export, so it takes minutes.
+4. **CRs are not live probes**: phase reflects the last reconciliation. Check the Deployment and endpoint separately.

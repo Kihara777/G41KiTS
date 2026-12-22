@@ -1,47 +1,45 @@
 # 部署手册（改代码 → 生效）
 
-中文
+中文 | [English](../en/deploy-playbook.md) | [日本語](../ja/deploy-playbook.md) | [偽中国語](../pcn/deploy-playbook.md)
 
-改完一个模块、想让改动生效时，照这份走。一条命令是 `./g41.sh kits deploy`；**它做的每一步在下面都有解释与坑**。
+在部署机的仓库根目录操作。先确认 `/opt/g41` 指向这份仓库、`./g41.sh backend get` 为 `k3s`，并准备好 `.env` 和各模块私有输入。首次初始化见 [README](../../README.md)。
 
-## 一条命令
+## 选范围
 
 ```bash
-./g41.sh kits deploy              # 全量：validate → (缺镜像则 build) → content → api-src → apply → reconcile
-./g41.sh kits deploy <module>     # 只校验一个模块（validate 带参数），其余步骤全量
-./g41.sh kits deploy --dry-run    # 只 validate + images 检查，不 apply
-./g41.sh kits deploy --no-build   # 镜像缺失时停，不自动构建
+./g41.sh kits deploy --dry-run       # 全量预检，不构建、不发布；缺镜像也非零
+./g41.sh kits deploy blc --dry-run   # 单模块预检，不能证明 Job 会成功
+./g41.sh kits deploy blc             # 仅独立工作负载与该模块 CR
+./g41.sh kits deploy                 # 全量，含共享内容、站点、API、webroot
+./g41.sh kits deploy --no-build      # 全量但不自动构建；缺镜像即停
 ```
 
-它串起来的是 CD（`.github/workflows/deploy.yml`）的 Apply 段，顺序一致：
-`validate → content → api-src → images --verify → k3s apply --all → kits reconcile`。
+**改磁贴、翻译、nginx 片段、API 或静态文件，必须走全量。** `kits deploy <m>` 和 `kits reconcile <m>` 不写共享资源，不清理别的 CR；Job 要求 `g41` 下同名 Deployment，可带同名 Service（对象名把 `_` 换成 `-`）。无独立工作负载、共享 Pod（aria2/bt）、已禁用或声明 `requires` 的模块不能单独发布。`kits install <m>` 会处理依赖、共享配置和全量协调，不能拿来做隔离更新。
 
-## 步骤与每步的坑
+`kits install <m> --dry-run` 不构建、不发布。安装先去重检查依赖链，只导出目标工作负载包，实际发布只做一次全量协调。
 
-1. **validate**：`kits validate`（`--dry-run` 也跑它）。
-   - 坑：`hostPath` 追溯按 **pod 组** 聚合——同 `k3s.pod` 的模块（如 download 组的 aria2+bt）可以挂彼此的 persist 目录（`.tr`、`.ad`）。
-   - 坑：core（`kind` 空）的 hostPath（`/opt/g41/.rd` 等）是 init 管的固定路径，**不追**。
-   - 坑：`MissingLocal` 是阻塞判据——`.local` 文件缺了 validate 就失败（`--dry-run` 也失败）。
-2. **images**：缺镜像就构建（不是 `--no-build` 时）。
-   - 坑：自建镜像（`g41k3s/<m>:<ver>`）只在部署机的 containerd 里，没有 registry；`kits images --verify` 退出 1 = 缺 tag。
-   - 坑：**带参数**跑 `g41-image-build.sh <m>` 只遍历 `kits/` 下的模块；`reconciler` 不在 `kits/` 里——要重建它必须**不带参数**跑全量。
-3. **content / api-src**：生成 `dist/g41-content.yaml`、`dist/g41-api-src.yaml`。
-4. **apply**：`kubectl apply -f` 两个 ConfigMap → `./g41.sh k3s apply --all` → `./g41.sh kits reconcile`（Job 写 CR 与 status）。
-5. **verify**：`./g41.sh kits status <m> --cluster` 看 CR 与 Deployment；`./g41.sh kits health` 五项体检。
+## 步骤与验收
 
-## CD（push 即部署）
+1. `kits validate` 校验声明和输入。`MissingLocal` 会拦住部署；CI 跳过私有输入不能代替现场验证。`hostPath` 按 `k3s.pod` 组追溯 `persist`、`local[].to`、`k3s.hostPath` 和类型表的固定目标；无 `kind` 的基础路径例外。客户端解析不等于服务端 schema 验证。
+2. `kits images --verify` 核对本机 containerd。缺镜像时默认按范围构建后复查。单模块构建不会补 `g41k3s/reconciler:local`；缺它时在部署机运行 `./k3s/host/g41-image-build.sh`（无参数），再预检。已有 tag 不证明包含刚改的代码。
+3. 全量：`kits content`、`kits api-src` 生成 `dist/g41-content.yaml`、`dist/g41-api-src.yaml`，从 `kits/home/webroot/` 复制到 `.wr/` 下的目标目录，应用两份 ConfigMap，再 应用 CRD、RBAC、nginx-main 与 `./g41.sh kits reconcile`。单模块跳过共享步骤，直接触发定向 Job。多步操作不是事务，失败时先查已写入的资源。
+4. `./g41.sh kits status blc --cluster` 对照声明和集群。CR phase 是最近协调时的观测；滚动中可能为 `Degraded`。另查 `kubectl -n g41 rollout status deployment/blc`、实际端点与 `./g41.sh kits health`。必要时 `./g41.sh kits reconcile blc` 重新观测，这条命令会写入，不是查询。
 
-`.github/workflows/deploy.yml`：push main → 只部署最新 main（**旧提交的 run 直接红，不倒退生产**）→ rsync → `validate`（闸门）→ content → api-src → images --verify → apply → reconcile。
+本地全量部署在协调后再次发布内容，等待挂载投影和 API 重载确认。`kits install --dry-run` 与 `kits deploy --dry-run` 不同：前者仍可在本地生成目标包。
 
-坑：
-- **rsync 排除 `state/`**：`kits disable` 写的 `state/disabled/<m>` 不走 CD，要在部署机上自己跑。
-- **私有内容不走 CD**：`.env`、`kits/*/.local` 用 `./deploy-local.sh` 手动推。
-- **CD 不跑 build**：自建镜像要在部署机上先有（缺了 `images --verify` 会拦下来）。
-- **只部署最新 main**：Actions 排队很久时，针对旧提交的 run 会主动失败——这是保护，不是故障。
+## CD 与私有状态
+
+推送 `main` 触发 `.github/workflows/deploy.yml`：检查提交仍等于远端 `main`，rsync 公开文件，在部署机全量发布。旧提交被拒绝是保护。CD 不替你构建缺失镜像。`.env`、`kits/*/.local/` 另用 `./deploy-local.sh` 同步；`state/` 不随 CD 传送，启停与版本记录需在部署机管理。
+
+CD 串行执行同提交检查、SSH 指纹核验、rsync 预演、备份和 `kits deploy --no-build`，最后跑 `kits health`。换机时经独立渠道核实 `VPS_HOST_FINGERPRINT`。除核过哈希的旧 tracker Service 外，预演有删除就停。每次备份都需要一份完整目录的空间另加 2 GiB 余量；审核后手工轮转。备份含私有文件，不是数据库一致性快照。
+
+API 通过 `subPath` 挂载。源码变更后，旧 Pod 仍可能运行旧代码，发布会报错，不会自动重启。维护窗口内先确认备份、Secret 与恢复方案，经批准更新 Pod，再重试并核对 `/data/home/modules`、三语与短链。`--no-apply` 不改回退记录。
 
 ## 常见问题
 
-- **validate 说 hostPath 追溯不到**：把该路径加进模块的 `local[].to`、`persist.dir`、`k3s.hostPath`，或确认它属于同 pod 组的另一个模块。
-- **kits deploy 说 backend=compose**：`kits deploy` 只走 k3s 路径；`./g41.sh backend k3s`。
-- **装完页面没变**：先 `./g41.sh kits content` 再 reconcile（内容种子由 `g41-content` 供给，不看宿主目录）。
-- **镜像 tag 缺失**：`./g41.sh kits images --verify` 看缺哪个，然后在部署机上跑 `./k3s/host/g41-image-build.sh`。
+- **页面没变**：`kits content` 只生成文件。全量发布后核对 `g41-content`、Pod 挂载和实际 `/data/tiles`；必要时用 `./g41.sh kits reload` 重载内容。API 源码变更还需确认运行的进程已重新加载。
+- **想停一个模块**：`kits disable <m>`（`kits uninstall` 同义）拒绝核心、共享 Pod 和仍被依赖的模块。禁用撤回站点与内容，独立 Deployment 缩到 0，不清持久化；`kits enable <m>` 不用旧备份覆盖新数据。
+- **回退**：`kits upgrade <m> --to <版本>` 记录上一版。`kits rollback <m>` 读 `state/versions/<m>.prev`，不能任意指定 `--to`，也不恢复历史源码或数据。
+- **查状态**：`./g41.sh kits ui`，`/` 搜索，回车确认，Esc 取消或清过滤，`p` 切换排序，`r` 刷新，`q` 退出。非交互用 `./g41.sh kits ui --once`。
+
+`kits upgrade --no-apply` 仍会写 `info.json` 和自建镜像引用。实际升级与回滚只支持独立自建镜像，拒绝共享 Pod；回滚不重建，需事先保有旧镜像。

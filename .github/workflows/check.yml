@@ -12,6 +12,7 @@ on:
   push:
     branches: ['**']
   pull_request:
+  workflow_call:
 
 jobs:
   check:
@@ -36,7 +37,10 @@ jobs:
         run: bash develop/check-modules.sh
 
       - name: 部署范围与失败传播（隔离集群）
-        run: ruby develop/test-deploy.rb
+        run: |
+          bash -n develop/deploy-public.sh
+          bash develop/deploy-public.sh --self-test
+          ruby develop/test-deploy.rb
 
       - name: 临时 Redis 实测内容装载、短链撤回与失败恢复
         run: |
@@ -62,7 +66,9 @@ jobs:
         run: node develop/check-maintenance-log.mjs
 
       - name: 文档同步检查（zh ↔ en/ja/pcn 章节/命令对齐）
-        run: node develop/check-doc-sync.mjs
+        run: |
+          node develop/check-doc-sync.mjs --self-test
+          node develop/check-doc-sync.mjs
 
       - name: 模块校验（content/.local/site/workload）
         run: ./g41.sh kits validate

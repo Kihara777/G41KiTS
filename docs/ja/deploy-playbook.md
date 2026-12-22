@@ -1,48 +1,45 @@
 # デプロイ手順（コード変更 → 反映）
 
-> 中国語版が正本：[deploy-playbook.md](../zh/deploy-playbook.md)。
-> 本ページは全文翻訳；章構成とコマンドは中国語版と揃える。
+[中文](../zh/deploy-playbook.md) | [English](../en/deploy-playbook.md) | 日本語 | [偽中国語](../pcn/deploy-playbook.md)
 
-モジュールを変更して反映したいとき、この手順に従う。一本のコマンドは `./g41.sh kits deploy`；**それが行う各段は下で説明と罠を付ける**。
+配備機のリポジトリ直下で作業する。`/opt/g41` の参照先がこの作業ツリーで、`./g41.sh backend get` が `k3s` を返し、`.env` と非公開入力が揃っていることを確認する。初期設定は [README](../README.ja.md) 参照。
 
-## 一本のコマンド
+## 範囲を選ぶ
 
 ```bash
-./g41.sh kits deploy              # 全体：validate → (イメージ欠落なら build) → content → api-src → apply → reconcile
-./g41.sh kits deploy <module>     # モジュール一個だけ validate（validate に引数）；他の段は全体
-./g41.sh kits deploy --dry-run    # validate + images チェックのみ、apply しない
-./g41.sh kits deploy --no-build   # イメージ欠落時に止める、自動構築しない
+./g41.sh kits deploy --dry-run       # 全体の事前検査。構築・書込なし。イメージ不足も失敗
+./g41.sh kits deploy blc --dry-run   # 単体の事前検査。Job 成功の保証ではない
+./g41.sh kits deploy blc             # 独立ワークロードと対象 CR のみ
+./g41.sh kits deploy                 # 全体。共有内容、サイト、API、webroot を含む
+./g41.sh kits deploy --no-build      # 全体。イメージ不足なら構築せず停止
 ```
 
-CD（`.github/workflows/deploy.yml`）の Apply 段と同じ順で繋ぐ：
-`validate → content → api-src → images --verify → k3s apply --all → kits reconcile`。
+**タイル・翻訳・nginx 断片・API・静的ファイルの変更は全体配備が必要。** `kits deploy <m>` と `kits reconcile <m>` は共有資源を書き換えず、他の CR を削除しない。Job は `g41` 内に同名 Deployment を要求し、同名 Service も許可する（`_` は `-` に置換）。独立したワークロードがない、Pod を共有する（aria2/bt）、無効化済み、または `requires` がある場合は単独配備できない。`kits install <m>` は依存と共有設定を処理し全体を調整するため、単独更新ではない。
 
-## 段と各段の罠
+`kits install <m> --dry-run` は構築も配備もしない。導入時は依存の重複を除いて検査し、対象ワークロードのみ出力、配備時の全体調整は一回。
 
-1. **validate**：`kits validate`（`--dry-run` でも走る）。
-   - 罠：`hostPath` 遡及は **pod グループ**単位で集計——同じ `k3s.pod` のモジュール（download の aria2+bt 等）は互いの persist ディレクトリ（`.tr`、`.ad`）を掛けられる。
-   - 罠：core（`kind` 空）の hostPath（`/opt/g41/.rd` 等）は init 管理の固定パス、**追わない**。
-   - 罠：`MissingLocal` は阻塞判定——`.local` が欠ければ validate 失敗（`--dry-run` も失敗）。
-2. **images**：欠落なら構築（`--no-build` でないとき）。
-   - 罠：自建イメージ（`g41k3s/<m>:<ver>`）はデプロイ機の containerd にだけあり、registry は無い；`kits images --verify` exit 1 = tag 欠落。
-   - 罠：**引数付き**で `g41-image-build.sh <m>` を走らせると `kits/` 下のモジュールだけ走査する；`reconciler` は `kits/` に無い——再建するには**引数なし**で全体を走らせる。
-3. **content / api-src**：`dist/g41-content.yaml`、`dist/g41-api-src.yaml` を生成。
-4. **apply**：`kubectl apply -f` 2 つの ConfigMap → `./g41.sh k3s apply --all` → `./g41.sh kits reconcile`（Job が CR と status を書く）。
-5. **verify**：`./g41.sh kits status <m> --cluster` で CR と Deployment；`./g41.sh kits health` で五項目体检。
+## 手順と確認
 
-## CD（push 即デプロイ）
+1. `kits validate` で宣言と入力を検査。`MissingLocal` は配備を阻止する。CI は非公開入力を省くため現地検証の代わりにならない。`hostPath` は `k3s.pod` 単位で `persist`、`local[].to`、`k3s.hostPath` と型の固定宛先に照合する。`kind` なしの基礎パスは例外。クライアントでの解析はサーバーでのスキーマ検証ではない。
+2. `kits images --verify` で現地の containerd を確認。不足時は既定で指定範囲を構築後に再検査する。単体構築では `g41k3s/reconciler:local` を補えない。不足時は現地で `./k3s/host/g41-image-build.sh` を引数なしで実行し再検査する。タグの存在は変更反映の証拠ではない。
+3. 全体配備：`kits content` と `kits api-src` が `dist/g41-content.yaml` と `dist/g41-api-src.yaml` を生成。`kits/home/webroot/` を `.wr/` 下の宛先に複写し、両 ConfigMap を適用してから CRD、RBAC、nginx-main の適用 と `./g41.sh kits reconcile` を実行。単体配備では共有手順を省き対象限定 Job を起動。処理は不可分ではないので失敗時は書込済みの資源を確認する。
+4. `./g41.sh kits status blc --cluster` で宣言と実機を比較。CR phase は直近の調整時の観測値で、更新中は `Degraded` の場合もある。`kubectl -n g41 rollout status deployment/blc` と実際の接続先、`./g41.sh kits health` も確認する。再観測用の `./g41.sh kits reconcile blc` は書込を伴う。
 
-`.github/workflows/deploy.yml`：push main → 最新 main だけデプロイ（**旧コミットの run は赤で失敗、本番を巻き戻さない**）→ rsync → `validate`（ゲート）→ content → api-src → images --verify → apply → reconcile。
+CLI の全体配備では調整後に内容を再配備し、投影と API 再読込を確認。`kits deploy --dry-run` と異なり `kits install --dry-run` ではローカル出力があり得る。
 
-罠：
-- **rsync は `state/` を除外**：`kits disable` が書く `state/disabled/<m>` は CD に乗らない、デプロイ機で自分で走らせる。
-- **私有内容は CD に乗らない**：`.env`、`kits/*/.local` は `./deploy-local.sh` で手動 push。
-- **CD は build しない**：自建イメージはデプロイ機に先にあること（無ければ `images --verify` が止める）。
-- **最新 main だけデプロイ**：Actions の待ちが長いとき、旧コミット向け run は能動的に失敗する——保護であって故障ではない。
+## CD と非公開状態
+
+`main` への push で `.github/workflows/deploy.yml` が起動。リモートの `main` と照合し、公開物を rsync して全体配備する。古いコミットの拒否は保護動作。CD は不足イメージを構築しない。`.env` と `kits/*/.local/` は `./deploy-local.sh` で別途同期。`state/` は CD 対象外のため、有効・無効と版の履歴は配備機で管理する。
+
+CD は同じコミットの検査、SSH 指紋の確認、rsync 予行、全体の退避、`kits deploy --no-build`、`kits health` を順に実行する。移転時は `VPS_HOST_FINGERPRINT` を別経路で照合する。ハッシュを確認した古い tracker Service 以外の削除予定があれば停止。毎回、全体の複写分と 2 GiB の余裕が必要。確認して手動で世代管理する。非公開ファイルも含み、データベースの整合性は保証しない。
+
+API は `subPath` を使う。旧 Pod に古いコードが残れば配備は失敗し、自動再起動しない。承認済み保守時間内に退避先、Secret、復旧手順を確認して Pod を更新し、再試行後に `/data/home/modules`、三言語と短縮リンクを確認する。`--no-apply` は復元履歴を変更しない。
 
 ## よくある質問
 
-- **validate が hostPath 遡及できないと言う**：そのパスをモジュールの `local[].to`、`persist.dir`、`k3s.hostPath` に足すか、同じ pod グループの別モジュールのものか確認。
-- **kits deploy が backend=compose と言う**：`kits deploy` は k3s 経路だけ；`./g41.sh backend k3s`。
-- **導入後ページが変わらない**：先に `./g41.sh kits content` で reconcile（内容種子は `g41-content` が供給、宿主ディレクトリは見ない）。
-- **イメージ tag 欠落**：`./g41.sh kits images --verify` でどれを見て、デプロイ機で `./k3s/host/g41-image-build.sh`。
+- **ページが変わらない**：`kits content` は書類生成のみ。全体配備後に `g41-content`、Pod のマウント、`/data/tiles` を確認。必要なら `./g41.sh kits reload` で内容を再読込。API ソース変更時は稼働中のプロセスが新コードを読んだかも確認する。
+- **停止したい**：`kits disable <m>`（`kits uninstall` と同義）は core、共有 Pod、逆依存がある場合を拒否する。サイトと内容を撤回し、独立 Deployment を 0 に縮小、永続データは保持する。`kits enable <m>` は古いバックアップで新しいデータを上書きしない。
+- **切り戻し**：`kits upgrade <m> --to <版>` が直前の版を記録。`kits rollback <m>` は `state/versions/<m>.prev` を読み、任意の `--to` は指定不可。旧ソースやデータは戻らない。
+- **状態を見る**：`./g41.sh kits ui`、`/` 検索、Enter 確定、Esc 取消・絞込解除、`p` 並替、`r` 再読込、`q` 終了。非対話時は `./g41.sh kits ui --once`。
+
+`kits upgrade --no-apply` でも `info.json` と自前イメージ参照は変更される。実際の更新・切り戻しは独立した自前イメージのみで、共有 Pod は不可。切り戻しでは再構築しないため旧イメージを残す。

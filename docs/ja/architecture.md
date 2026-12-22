@@ -91,13 +91,13 @@ loader の書き側も読み側もこの表を使う——片側だけ変える�
 ```
 git push
    │
-   ├─ GitHub Actions: check.yml（ゲート 21 項、本番には触れない）
+   ├─ GitHub Actions: check.yml（検査のみ、本番には触れない）
    └─ GitHub Actions: deploy.yml
         ├─ ガード：HEAD == origin/main か（異なれば拒否——滞留した古い run が本番を巻き戻さないため）
-        ├─ 配備機へ rsync
-        ├─ kits content → apply g41-content
-        ├─ kits api-src → apply g41-api-src
-        └─ k3s apply --all
+        ├─ 同一コミットの検査 → SSH 指紋確認 → rsync 予行 → 全体バックアップ → 同期
+        ├─ kits deploy --no-build: kits validate → kits images --verify
+        ├─ kits content + kits api-src + webroot + CRD/RBAC/nginx-main
+        └─ kits reconcile → kits content → kits reload → kits health
 ```
 
 イメージはこの線上に無い：**自前イメージは配備機の containerd にしか無く**、
@@ -107,14 +107,15 @@ git push
 
 | コマンド | 何をするか | いつ使うか |
 |----------|-----------|-----------|
-| `kits install <m>` | 検証 → イメージ構築 → シード/ソース更新 → バンドル → apply（依存も導入） | モジュールを一つ入れる |
-| `kits uninstall <m>` | オブジェクト削除 + シードから除外（逆依存があれば拒否） | モジュールを一つ外す |
-| `kits update <m> --to <v> --build` | バージョン変更 + ビルド + バンドル | 更新 |
-| `kits rollback <m>` | `dist/` にある旧バンドルへ戻す | 障害時の切り戻し（**クラスタのみ。リポジトリも直す**） |
+| `kits install <m>` | 依存を検査し必要時に対象を出力・構築してから全体配備 | モジュール導入、単独更新ではない |
+| `kits uninstall <m>` | 無効化と同じ。内容とサイトを撤回し独立 Deployment を 0 に縮小、データ保持 | core・逆依存・共有 Pod を除く |
+| `kits deploy [<m>]` | 引数なしは全体、指定時は独立ワークロードと対象 CR のみ | [配備手順](deploy-playbook.md) |
+| `kits upgrade <m> --to <v>` | 直前の版を記録し宣言とイメージ参照を更新 | 独立した自前イメージの更新 |
+| `kits rollback <m>` | `kits upgrade` 記録の直前の版に戻して再調整 | ソースやデータの復元ではない |
 | `kits status [--cluster]` | 台帳：バージョン / Pod グループ / イメージ / コンテンツキー | 「いま何が入っているか」 |
 | `kits health` | 五項目の点検 | 「本番とリポジトリが一致しているか」 |
 | `kits images --verify` | マニフェスト参照のタグが containerd にあるか | apply の前に |
-| `kits remote <url>` | 外部 URL からマニフェストを一つ導入 | 外部拡張の導入 |
+| `kits remote <url>` | 外部マニフェストを確認し、明示的な `--apply` でのみ適用 | 外部拡張の確認 |
 
 `kits add` / `kits del` は退役（終了コード 2）——元のホスト組み立て経路は k3s に消費者が無い。
 `kits install` / `kits disable`（アンインストール = 無効化）を使う。
@@ -123,7 +124,7 @@ git push
 
 | 判定 | 場所 | 何を実行するか | 失敗の意味 |
 |------|------|----------------|-----------|
-| ゲート 21 項 | GitHub Actions（push ごと） | 構文、マニフェスト schema、内容シードのバイト一致復元、イメージタグとバージョンの一致、ConfigMap 参照の閉包、README と点検の自己テスト | このコミットは統合すべきでない |
+| リポジトリ検査 | GitHub Actions（push ごと） | 構文、マニフェスト schema、内容シードのバイト一致復元、イメージタグとバージョンの一致、ConfigMap 参照の閉包、README と点検の自己テスト | このコミットは統合すべきでない |
 | loader 自己テスト 32 項 | コンテナ内（`G41_FS_SELFTEST=1`） | シードキー解析、マップ駆動、期限切れキー判定、readDir の絞り込み | loader のロジックが壊れている |
 | 本番点検 5 項 | 配備機、6 時間ごと（`g41-health.timer`） | イメージの存在、drift、内容シードとリポジトリのキー単位一致、api ソースの一致、サイトが 200 | 本番とリポジトリが分岐；**状態が変わったときだけ通知** |
 | 三状態の規約 | すべての判定 | 0 通過 / 1 失敗 / 2 検証できなかった | 2 は通過ではない |
@@ -135,4 +136,4 @@ git push
 2. **`dir` は Redis のキー名前空間でもある**：`tile_apps` の `dir` を変えるとキー名も変わり、
    フロントエンドが認識しなくなる。「provider が決めた場所へ」はキー空間の外でのみ成立する。
 3. **イメージレジストリが無い**：配備機の containerd にしか無い。git から再構築できるが遠隔複製は無い。
-4. **`kits add all` は遅い**：25 モジュールがそれぞれ verify + export を走るため分単位。
+4. **CR は常時監視ではない**：phase は直近の調整時の観測値。Deployment とエンドポイントを別途確認する。

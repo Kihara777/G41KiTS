@@ -1,48 +1,45 @@
 # Deployment playbook (code change → live)
 
-> The Chinese page is authoritative: [deploy-playbook.md](../zh/deploy-playbook.md).
-> This page is the full translation; sections and commands mirror the Chinese page.
+[中文](../zh/deploy-playbook.md) | English | [日本語](../ja/deploy-playbook.md) | [偽中国語](../pcn/deploy-playbook.md)
 
-Follow this when you changed a module and want it live. The one command is `./g41.sh kits deploy`; **every step it does is explained below with its pitfalls**.
+Run from the deployment checkout. Confirm `/opt/g41` points there, `./g41.sh backend get` reports `k3s`, and `.env` and private module inputs are present. For first-time setup see the [README](../README.en.md).
 
-## One command
+## Choose the scope
 
 ```bash
-./g41.sh kits deploy              # full: validate → (build if image missing) → content → api-src → apply → reconcile
-./g41.sh kits deploy <module>     # validate only one module (validate with arg); other steps full
-./g41.sh kits deploy --dry-run    # validate + images check only, no apply
-./g41.sh kits deploy --no-build   # stop if an image is missing, don't auto-build
+./g41.sh kits deploy --dry-run       # full preflight, no build or write; missing images fail
+./g41.sh kits deploy blc --dry-run   # scoped preflight, not proof the Job will succeed
+./g41.sh kits deploy blc             # only the independent workload and its CR
+./g41.sh kits deploy                 # full: includes content, sites, API and webroot
+./g41.sh kits deploy --no-build      # full, stop on missing images instead of building
 ```
 
-It chains the CD (`.github/workflows/deploy.yml`) Apply section in the same order:
-`validate → content → api-src → images --verify → k3s apply --all → kits reconcile`.
+**Use a full deploy for tiles, translations, nginx fragments, API or static files.** `kits deploy <m>` and `kits reconcile <m>` do not write shared resources or prune other CRs. The Job requires a same-name Deployment in `g41`, optionally with a same-name Service (`_` becomes `-`). Modules with no independent workload, a shared Pod (aria2/bt), a disabled marker or `requires` cannot deploy alone. `kits install <m>` handles dependencies, shared config and full reconciliation; it is not isolated.
 
-## Steps and pitfalls
+`kits install <m> --dry-run` neither builds nor publishes. Installation deduplicates and checks dependencies, exports only the target workload bundle and performs one full reconciliation when publishing.
 
-1. **validate**: `kits validate` (`--dry-run` runs it too).
-   - Pitfall: `hostPath` traceability aggregates by **pod group** — modules sharing `k3s.pod` (e.g. aria2+bt in download) may mount each other's persist dirs (`.tr`, `.ad`).
-   - Pitfall: core (`kind` empty) hostPaths (`/opt/g41/.rd` etc.) are init-managed fixed paths — **not traced**.
-   - Pitfall: `MissingLocal` is a blocking check — a missing `.local` file fails validate (`--dry-run` too).
-2. **images**: build when missing (unless `--no-build`).
-   - Pitfall: self-built images (`g41k3s/<m>:<ver>`) live only in the deployment host's containerd, no registry; `kits images --verify` exit 1 = a tag is missing.
-   - Pitfall: running `g41-image-build.sh <m>` **with arguments** only iterates modules under `kits/`; `reconciler` is not in `kits/` — rebuilding it requires running the script **without arguments**.
-3. **content / api-src**: generate `dist/g41-content.yaml`, `dist/g41-api-src.yaml`.
-4. **apply**: `kubectl apply -f` the two ConfigMaps → `./g41.sh k3s apply --all` → `./g41.sh kits reconcile` (the Job writes CR and status).
-5. **verify**: `./g41.sh kits status <m> --cluster` for CR and Deployment; `./g41.sh kits health` for the five checks.
+## Steps and acceptance
 
-## CD (push = deploy)
+1. `kits validate` checks declarations and inputs. `MissingLocal` blocks deployment; CI skips private inputs and cannot verify the host. `hostPath` checks use the `k3s.pod` group's `persist`, `local[].to`, `k3s.hostPath` and fixed type targets, except for base paths without `kind`. Client parsing is not server-side schema validation.
+2. `kits images --verify` checks local containerd. Missing images trigger a scoped build and recheck by default. A single-module build does not provide `g41k3s/reconciler:local`; if missing, run `./k3s/host/g41-image-build.sh` without arguments on the host, then repeat preflight. An existing tag does not prove it contains your changes.
+3. Full deploy: `kits content` and `kits api-src` generate `dist/g41-content.yaml` and `dist/g41-api-src.yaml`. Copy `kits/home/webroot/` to its target under `.wr/`, apply both ConfigMaps, then run apply CRD, RBAC and nginx-main and `./g41.sh kits reconcile`. A single-module deploy skips the shared steps and runs a targeted Job. These changes are not atomic: on failure check what was already written.
+4. Compare declarations with live resources using `./g41.sh kits status blc --cluster`. CR phase reflects the last reconciliation and may be `Degraded` during rollout. Also check `kubectl -n g41 rollout status deployment/blc`, the endpoint and `./g41.sh kits health`. `./g41.sh kits reconcile blc` can refresh the observation but writes resources.
 
-`.github/workflows/deploy.yml`: push main → only the latest main deploys (**an old-commit run fails red, never rolls production back**) → rsync → `validate` (gate) → content → api-src → images --verify → apply → reconcile.
+Full CLI deployment republishes content after reconciliation and checks projection and API reload. Unlike `kits deploy --dry-run`, `kits install --dry-run` can still export a local bundle.
 
-Pitfalls:
-- **rsync excludes `state/`**: `state/disabled/<m>` written by `kits disable` does not travel with CD; run it on the deployment host.
-- **Private content is not in CD**: `.env`, `kits/*/.local` are pushed by `./deploy-local.sh` manually.
-- **CD does not build**: self-built images must already exist on the host (`images --verify` stops the deploy if missing).
-- **Only the latest main deploys**: when Actions queues long, runs for old commits fail on purpose — that is protection, not a fault.
+## CD and private state
+
+Pushing to `main` triggers `.github/workflows/deploy.yml`: compare the commit with remote `main`, rsync public files, then deploy in full. Refusing stale commits is intentional. CD does not build missing images. Sync `.env` and `kits/*/.local/` separately with `./deploy-local.sh`. CD excludes `state/`; manage enablement and version records on the host.
+
+CD serializes checks on this commit, SSH host verification, an rsync preview, a backup and `kits deploy --no-build`, followed by `kits health`. Verify `VPS_HOST_FINGERPRINT` independently when switching hosts. Any planned deletion except the hash-checked obsolete tracker Service blocks the sync. Allow space for a full tree plus 2 GiB of headroom on each run. Review and rotate backups manually. They contain private files and are not database snapshots.
+
+The API uses a `subPath` mount. If the old Pod still serves old code, deployment fails without restarting it. During an approved maintenance window, check backups, the Secret and recovery plan before replacing the Pod. Retry and verify `/data/home/modules`, translations and short links. `--no-apply` leaves rollback history unchanged.
 
 ## FAQ
 
-- **validate says a hostPath cannot be traced**: add the path to the module's `local[].to`, `persist.dir`, or `k3s.hostPath`, or confirm it belongs to another module in the same pod group.
-- **kits deploy says backend=compose**: `kits deploy` is k3s-only; `./g41.sh backend k3s`.
-- **page unchanged after install**: run `./g41.sh kits content` then reconcile (content seed is served from `g41-content`, not the host dir).
-- **image tag missing**: `./g41.sh kits images --verify` shows which; then run `./k3s/host/g41-image-build.sh` on the deployment host.
+- **Page unchanged**: `kits content` only generates a file. After full deployment check `g41-content`, the Pod mount and `/data/tiles`; use `./g41.sh kits reload` to reload content if needed. For API source edits verify the running process reloaded the code too.
+- **Stop a module**: `kits disable <m>` (alias `kits uninstall`) refuses core, shared Pods and modules still required by others. It withdraws site and content, scales an independent Deployment to zero and retains data. `kits enable <m>` does not overwrite newer data with backups.
+- **Rollback**: `kits upgrade <m> --to <version>` records the previous version. `kits rollback <m>` reads `state/versions/<m>.prev`; no arbitrary `--to`, no restoration of old sources or data.
+- **Inspect state**: `./g41.sh kits ui`; `/` search, Enter confirm, Esc cancel or clear filter, `p` toggle sort, `r` refresh, `q` quit. For noninteractive use run `./g41.sh kits ui --once`.
+
+`kits upgrade --no-apply` still edits `info.json` and self-built image references. Live upgrade and rollback support only independent self-built images, not shared Pods. Rollback does not rebuild; retain the previous image.

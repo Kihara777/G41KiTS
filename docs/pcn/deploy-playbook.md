@@ -1,0 +1,45 @@
+# 配備手順（原稿変更 → 反映）
+
+[中文](../zh/deploy-playbook.md) | [English](../en/deploy-playbook.md) | [日本語](../ja/deploy-playbook.md) | 偽中国語
+
+於配備機倉庫直下操作。事前確認 `/opt/g41` 指向此倉庫、`./g41.sh backend get` 返回 `k3s`、`.env` 與各部品私有入力完備。初期設定参照 [README（日本語）](../README.ja.md)。
+
+## 選択範囲
+
+```bash
+./g41.sh kits deploy --dry-run       # 全体の事前検査。構築・書込なし。イメージ不足も失敗
+./g41.sh kits deploy blc --dry-run   # 単体の事前検査。Job 成功の保証ではない
+./g41.sh kits deploy blc             # 独立ワークロードと対象 CR のみ
+./g41.sh kits deploy                 # 全体。共有内容、サイト、API、webroot を含む
+./g41.sh kits deploy --no-build      # 全体。イメージ不足なら構築せず停止
+```
+
+**磁貼、翻訳、nginx 断片、API、静的書類変更必要全体配備**。`kits deploy <m>` 與 `kits reconcile <m>` 不改共有資源、不削他 CR。Job 要求 `g41` 内同名 Deployment、任意同名 Service（`_` 置換為 `-`）。無独立負荷、共有 Pod（aria2/bt）、無効化済、又宣言 `requires` 時拒否単独配備。`kits install <m>` 処理依存與共有設定、全体調整、非単独更新。
+
+`kits install <m> --dry-run` 不構築、不配備。導入時去重検査依存、只輸出対象 workload 包、実配備時全体調整一回。
+
+## 手順與確認
+
+1. `kits validate` 検査宣言與入力。`MissingLocal` 阻止配備。CI 省略私有入力、不可代替現地検査。`hostPath` 依 `k3s.pod` 群追溯 `persist`、`local[].to`、`k3s.hostPath` 與型固定宛先。無 `kind` 基礎経路例外。依頼側解析非伺服器側 schema 検証。
+2. `kits images --verify` 確認本地 containerd。不足時既定構築指定範囲後再検査。単体構築不補 `g41k3s/reconciler:local`。不足時於配備機無引数実行 `./k3s/host/g41-image-build.sh`、再検査。標識存在不証明原稿変更反映。
+3. 全体配備：`kits content` 與 `kits api-src` 生成 `dist/g41-content.yaml`、`dist/g41-api-src.yaml`。複写 `kits/home/webroot/` 至 `.wr/` 下宛先、適用両 ConfigMap、実行 適用 CRD、RBAC、nginx-main 與 `./g41.sh kits reconcile`。単体配備省略共有手順、起動対象限定 Job。処理非不可分、失敗時先確認書込済資源。
+4. `./g41.sh kits status blc --cluster` 比較宣言與現場。CR phase 表示最近調整時観測、更新中可能 `Degraded`。別途確認 `kubectl -n g41 rollout status deployment/blc`、実際接続先與 `./g41.sh kits health`。`./g41.sh kits reconcile blc` 可再観測、但伴随書込。
+
+CLI 全体配備於調整後再配備内容、確認投影與 API 再読。異於 `kits deploy --dry-run`、`kits install --dry-run` 仍可輸出本地包。
+
+## CD 與私有状態
+
+推送 `main` 起動 `.github/workflows/deploy.yml`。照合遠隔 `main`、rsync 公開物、全体配備。拒否旧提交乃保護。CD 不構築不足影像。別途以 `./deploy-local.sh` 同期 `.env` 與 `kits/*/.local/`。`state/` 排除於 CD 外、啓停與版記録於配備機管理。
+
+CD 順次実行同一版検査、SSH 指紋確認、rsync 予行、全体退避、`kits deploy --no-build`、`kits health`。移転時別経路照合 `VPS_HOST_FINGERPRINT`。除照合済旧 tracker Service 外、有削除予定即停止。毎回必要全体複写分與余裕 2 GiB。確認後手動世代管理。含非公開資料、非資料庫整合保証。
+
+API 使用 `subPath`。旧 Pod 残存旧版時配備失敗、不自動再起動。承認済保守時間内確認退避先、Secret、復旧手順、更新 Pod。再試行後確認 `/data/home/modules`、三言語與短縮連結。`--no-apply` 不変更復元履歴。
+
+## 常見質問
+
+- **頁面未変**：`kits content` 只生成書類。全体配備後確認 `g41-content`、Pod 掛載與 `/data/tiles`。必要時 `./g41.sh kits reload` 再読内容。API 原稿変更時別途確認稼働工程再読新原稿。
+- **停止部品**：`kits disable <m>`（同義 `kits uninstall`）拒否 core、共有 Pod、仍有逆依存之部品。撤回站点與内容、独立 Deployment 縮小至 0、永続資料保持。`kits enable <m>` 不以旧備份上書新資料。
+- **復帰**：`kits upgrade <m> --to <版>` 記録直前版。`kits rollback <m>` 読取 `state/versions/<m>.prev`、拒否任意 `--to`、不復元旧原稿與資料。
+- **状態確認**：`./g41.sh kits ui`、`/` 検索、Enter 確定、Esc 取消・解除、`p` 順序変更、`r` 再読、`q` 終了。非対話時 `./g41.sh kits ui --once`。
+
+`kits upgrade --no-apply` 仍変更 `info.json` 與自建影像参照。実更新與復帰限独立自建影像、拒否共有 Pod。復帰不再構築、事前保留旧影像。

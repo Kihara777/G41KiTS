@@ -12,71 +12,26 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+concurrency:
+  group: g41-production
+  cancel-in-progress: false
+
 jobs:
+  checks:
+    uses: ./.github/workflows/check.yml
   deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      # 2026-11-12 加：只在「这次 run 的提交就是当前 main」时部署。
-      #
-      # 起因：Actions 排队四个多小时，期间积压了多个 run。队列恢复后如果按顺序执行，
-      # 一个针对**旧提交**的 run 会 checkout 旧树再 rsync --delete —— **把生产拉回旧版本**，
-      # 而且看起来像一次正常的部署。
-      #
-      # 宁可红，也不要把线上改回旧代码：红是可见的，倒退是安静的。
-      - name: 只部署最新的 main
-        run: |
-          git fetch --depth=1 origin main
-          LOCAL=$(git rev-parse HEAD)
-          REMOTE=$(git rev-parse origin/main)
-          echo "本次 run: $LOCAL"
-          echo "origin/main: $REMOTE"
-          if [ "$LOCAL" != "$REMOTE" ]; then
-            echo "::error::这个 run 针对 $LOCAL，而 origin/main 已是 $REMOTE —— 跳过部署，避免把生产拉回旧版本"
-            exit 1
-          fi
-
-      - name: Sync public content over SSH (rsync)
-        uses: easingthemes/ssh-deploy@v6
-        with:
-          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
-          REMOTE_HOST: ${{ secrets.VPS_HOST }}
-          REMOTE_USER: ${{ secrets.VPS_USER }}
-          TARGET: ${{ secrets.VPS_PATH }}
-          ARGS: "-rlgoDz --delete --exclude=.git --exclude=.*/ --exclude=.env --exclude=.local.sh --exclude=*.bak --exclude=G41KiTS_*.tar.gz --exclude=.deepseek --exclude=state/"
-          EXCLUDE: ""
-
-      - name: Apply on VPS (nginx conf + workloads)
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            cd ${{ secrets.VPS_PATH }}
-            ./g41.sh k3s conf
-            # 内容种子必须由仓库现生成再应用（2026-11-09）：
-            # `g41-content` 此前是我手工 apply 的，全新部署不会带上它，
-            # 而 tile/i18n 的内容解析已经只靠它。顺序在 workloads 之前——
-            # redis 的清单引用这张 ConfigMap，先有内容再有消费者。
-            ./g41.sh kits validate || { echo "validate 失败，拒绝 apply"; exit 1; }
-            # webroot（home 的 G41 静态）走 hostPath——v2 下没人铺它；从仓库铺到 .wr/G41
-            if [ -d kits/home/webroot ]; then mkdir -p .wr/G41 && cp -a kits/home/webroot/. .wr/G41/; fi
-            ./g41.sh kits content
-            kubectl apply -f dist/g41-content.yaml
-            # api 源码同样由仓库现生成（2026-11-09）：它原先挂在宿主机单文件上，
-            # 靠人手工 cp——而实测两者 inode 不同源，改仓库不等于改运行的那份。
-            ./g41.sh kits api-src
-            kubectl apply -f dist/g41-api-src.yaml
-            # 2026-12-10：改名 g41k8s → g41k3s 时，CD 在镜像重建前 apply，
-            # download/redis 立刻 ImagePullBackOff。闸门：缺 tag 就停，不 apply。
-            ./g41.sh kits images --verify || { echo "镜像缺失，拒绝 apply"; exit 1; }
-            ./g41.sh k3s apply --all
-            # v2：CR 的 spec/status 由 reconciler 写；apply 之后跑一次，
-            # 否则改 info.json（version/kind）不会反映到 CR。
-            ./g41.sh kits reconcile
-            # content 的 ConfigMap 改了，redis 不会自己重载——这里补一次 /admin/reload
-            # （没有 RELOAD_SECRET 时不需要凭据；reload 失败只提示，不挡部署）
-            kubectl -n g41 exec deploy/redis -c api -- wget -q -O - --post-data='{}' http://127.0.0.1:5800/admin/reload \
-              || echo "reload 失败（content 已 apply 但 redis 未重载）"
+      - name: 审查同步范围、备份、按 main 最新版本发布并验证
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PATH: ${{ secrets.VPS_PATH }}
+          VPS_HOST_FINGERPRINT: ${{ vars.VPS_HOST_FINGERPRINT }}
+        run: bash develop/deploy-public.sh
