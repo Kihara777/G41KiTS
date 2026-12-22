@@ -31,6 +31,23 @@ if [[ ${1:-} == --self-test ]]; then
   preview
   if review "$tmp/plan"; then echo '未能拒绝额外删除'; exit 1; fi
   echo '通过：现场数据受保护，额外删除被拒绝'
+  here=$(cd "$(dirname "$0")" && pwd)
+  bfix=$tmp/repo
+  mkdir -p "$bfix/.wr/G41" "$bfix/.wr/huge" "$bfix/.rd" "$bfix/.gx" "$bfix/state" "$bfix/dist" "$bfix/kits/m"
+  printf '#!/bin/sh\n' > "$bfix/g41.sh"; chmod +x "$bfix/g41.sh"
+  echo hi > "$bfix/.env"; echo nginx > "$bfix/.gx/nginx.conf"; echo rdb > "$bfix/.rd/dump.rdb"
+  echo panel > "$bfix/.wr/G41/panels.js"; echo big > "$bfix/.wr/huge/big"
+  echo marker > "$bfix/state/marker"; echo out > "$bfix/dist/out"; echo code > "$bfix/kits/m/info.json"
+  cat > "$tmp/kubectl" <<'K'
+#!/bin/sh
+printf '%s\n' '{"items":[]}'
+K
+  chmod +x "$tmp/kubectl"
+  PATH="$tmp:$PATH" bash "$here/backup-deploy.sh" "$bfix" kits/redis/k3s/tracker-service.yaml dummy > "$tmp/backup.out"
+  bdir=$(ls -d "$bfix".bak.* | head -1)
+  [ -d "$bdir" ] && [ -f "$bdir/tree/.wr/G41/panels.js" ] && [ ! -e "$bdir/tree/.wr/huge" ]
+  [ -f "$bdir/tree/.rd/dump.rdb" ] && [ -f "$bdir/tree/cm.json" ] && [ -f "$bdir/tree/state/marker" ] && [ -f "$bdir/tree/dist/out" ]
+  echo '通过：精简备份只收发布影响面（不含大运行时目录）'
   exit 0
 fi
 [[ $# == 0 && $GITHUB_ACTIONS == true && $GITHUB_REF == refs/heads/main ]]
@@ -67,6 +84,7 @@ SH
 [[ $phys =~ ^/[a-zA-Z0-9_/-]+/G41KiTS$ ]] || { echo '部署路径不是预期的仓库根'; exit 1; }
 path=$phys
 remote_run() { ssh "${ssh_opts[@]}" "$remote" bash -seu -- "$path" "$retired" "$old_hash"; }
+remote_script() { local script=$1; shift; ssh "${ssh_opts[@]}" "$remote" bash -seu -- "$@" < "$script"; }
 mkdir "$work/src"
 umask 022  # 公开 webroot 需允许 nginx 读取；key 和工作目录仍为 0600/0700。
 git archive HEAD | tar -xf - -C "$work/src"
@@ -76,24 +94,7 @@ sync_public() {
 sync_public --dry-run --delete > "$work/plan"
 wc -l < "$work/plan"
 review "$work/plan"
-remote_run <<'SH'
-cd "$1"
-if [[ -e $2 || -L $2 ]]; then
-  [[ ! -L $2 && -f $2 && $(sha256sum "$2" | cut -d' ' -f1) == "$3" ]] || { echo '待撤清单已变化'; exit 1; }
-fi
-umask 077
-# 完整文件快照，不声称是在线数据库的一致性备份。备份后至少留 20% 空闲：
-# 磁盘到 85% 会触发 kubelet 镜像回收（实测删掉清单需要的 tag），2 GiB 不够。
-need=$(du -sk . | cut -f1)
-total=$(df -Pk . | awk 'END{print $2}')
-free=$(df -Pk . | awk 'END{print $4}')
-reserve=$(( total / 5 ))
-((free > need + reserve)) || { echo "空间不足：备份后须留 20% 空闲，请审核并轮转旧备份"; exit 1; }
-backup=$(mktemp -d "$1.bak.XXXXXXXX")
-cp -a --reflink=auto . "$backup/tree"
-test -x "$backup/tree/g41.sh"
-echo "完整文件备份：$backup/tree"
-SH
+remote_script "$(dirname "$0")/backup-deploy.sh" "$path" "$retired" "$old_hash"
 latest
 # 实际同步不使用 --delete，防止预演之后的新文件遭删除。
 sync_public
@@ -105,6 +106,6 @@ if [[ -e $2 || -L $2 ]]; then
   mv -n -- "$2" state/retired/"$3.yaml"
   [[ ! -e $2 ]]
 fi
-./g41.sh kits deploy --no-build
+./g41.sh kits deploy --no-build --replace-api
 ./g41.sh kits health
 SH

@@ -14,7 +14,7 @@
 ./g41.sh kits deploy --no-build      # 全体。イメージ不足なら構築せず停止
 ```
 
-**タイル・翻訳・nginx 断片・API・静的ファイルの変更は全体配備が必要。** `kits deploy <m>` と `kits reconcile <m>` は共有資源を書き換えず、他の CR を削除しない。Job は `g41` 内に同名 Deployment を要求し、同名 Service も許可する（`_` は `-` に置換）。独立したワークロードがない、Pod を共有する（aria2/bt）、無効化済み、または `requires` がある場合は単独配備できない。`kits install <m>` は依存と共有設定を処理し全体を調整するため、単独更新ではない。
+**タイル・翻訳・nginx 断片・API・静的ファイルの変更は全体配備が必要。** `kits deploy <m>` と `kits reconcile <m>` は共有資源を書き換えず、他の CR を削除しない。Job は `g41` 内に同名 Deployment を要求し、同名 Service も許可する（`_` は `-` に置換）。独立したワークロードがない、Pod を共有する（aria2/bt）、無効化済み、または `requires` がある場合は単独配備できない。`kits install <m>` は依存と共有設定を処理し全体を調整するため、単独更新ではない。全体配備に `--replace-api` を付けると、`kits_api_loaded` が旧 Pod の旧 API ソースを検出したとき安全に置換する（0 に縮小 → 旧 Pod の終了を待つ → 1 に戻す、ソース・Redis・内容再読込を確認）。その間 API は一時的に利用不可。`./g41.sh kits replace-api` を手動実行してもよい。
 
 `kits install <m> --dry-run` は構築も配備もしない。導入時は依存の重複を除いて検査し、対象ワークロードのみ出力、配備時の全体調整は一回。
 
@@ -23,7 +23,7 @@
 1. `kits validate` で宣言と入力を検査。`MissingLocal` は配備を阻止する。CI は非公開入力を省くため現地検証の代わりにならない。`hostPath` は `k3s.pod` 単位で `persist`、`local[].to`、`k3s.hostPath` と型の固定宛先に照合する。`kind` なしの基礎パスは例外。クライアントでの解析はサーバーでのスキーマ検証ではない。
 2. `kits images --verify` で現地の containerd を確認。不足時は既定で指定範囲を構築後に再検査する。単体構築では `g41k3s/reconciler:local` を補えない。不足時は現地で `./k3s/host/g41-image-build.sh` を引数なしで実行し再検査する。タグの存在は変更反映の証拠ではない。
 3. 全体配備：`kits content` と `kits api-src` が `dist/g41-content.yaml` と `dist/g41-api-src.yaml` を生成。`kits/home/webroot/` を `.wr/` 下の宛先に複写し、両 ConfigMap を適用してから CRD、RBAC、nginx-main の適用 と `./g41.sh kits reconcile` を実行。単体配備では共有手順を省き対象限定 Job を起動。処理は不可分ではないので失敗時は書込済みの資源を確認する。
-4. `./g41.sh kits status blc --cluster` で宣言と実機を比較。CR phase は直近の調整時の観測値で、更新中は `Degraded` の場合もある。`kubectl -n g41 rollout status deployment/blc` と実際の接続先、`./g41.sh kits health` も確認する。再観測用の `./g41.sh kits reconcile blc` は書込を伴う。
+4. `./g41.sh kits status blc --cluster` で宣言と実機を比較。CR phase は直近の調整時の観測値で、更新中は `Degraded` の場合もある。`kubectl -n g41 rollout status deployment/blc` と実際の接続先、`./g41.sh kits health` も確認する。再観測用の `./g41.sh kits reconcile blc` は書込を伴う。`kits health` は有効な Deployment の準備完了も検査し、未準備なら失敗する。長期の未準備を明示的に受け入れる場合は Deployment 名を一行ずつ `state/health-allow-degraded` に書く。体検は免除数を表示する。
 
 CLI の全体配備では調整後に内容を再配備し、投影と API 再読込を確認。`kits deploy --dry-run` と異なり `kits install --dry-run` ではローカル出力があり得る。
 
@@ -31,9 +31,9 @@ CLI の全体配備では調整後に内容を再配備し、投影と API 再�
 
 `main` への push で `.github/workflows/deploy.yml` が起動。リモートの `main` と照合し、公開物を rsync して全体配備する。古いコミットの拒否は保護動作。CD は不足イメージを構築しない。`.env` と `kits/*/.local/` は `./deploy-local.sh` で別途同期。`state/` は CD 対象外のため、有効・無効と版の履歴は配備機で管理する。
 
-CD は同じコミットの検査、SSH 指紋の確認、rsync 予行、全体の退避、`kits deploy --no-build`、`kits health` を順に実行する。移転時は `VPS_HOST_FINGERPRINT` を別経路で照合する。ハッシュを確認した古い tracker Service 以外の削除予定があれば停止。毎回、全体の複写分に加え、退避後もファイルシステムの空きを 20% 以上保つ（85% で kubelet がイメージを回収する）。確認して手動で世代管理する。非公開ファイルも含み、データベースの整合性は保証しない。
+CD は同じコミットの検査、SSH 指紋の確認、rsync 予行、軽量退避、`kits deploy --no-build --replace-api`、`kits health` を順に実行する。移転時は `VPS_HOST_FINGERPRINT` を別経路で照合する。ハッシュを確認した古い tracker Service 以外の削除予定があれば停止。退避は配備の影響範囲（公開ツリー、`state`、`dist`、`.env`、`.gx`、`.wr/G41`、`.rd` と 7 個の ConfigMap）のみで、ツリー全体は複写しない。退避前にファイルシステムの空きを 20% 以上保ち、失敗した退避は削除される。復旧演習は `develop/restore-drill.sh <退避ディレクトリ>`。非公開ファイルも含み、データベースの整合性は保証しない。
 
-API は `subPath` を使う。旧 Pod に古いコードが残れば配備は失敗し、自動再起動しない。承認済み保守時間内に退避先、Secret、復旧手順を確認して Pod を更新し、再試行後に `/data/home/modules`、三言語と短縮リンクを確認する。`--no-apply` は復元履歴を変更しない。
+API は `subPath` を使うため、ConfigMap の更新は稼働中のコンテナに届かない。`--replace-api` なしでは API ソース変更時に `kits_api_loaded` が失敗する。フラグ付き、または `kits replace-api` の手動実行で 0→1 の置換を行う（短時間停止）。保守前に退避先、Secret、復旧手順を確認し、完了後に `/data/home/modules`、三言語と短縮リンクを確認する。`--no-apply` は復元履歴を変更しない。
 
 ## よくある質問
 

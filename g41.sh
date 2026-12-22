@@ -272,11 +272,12 @@ kits_help() {
   echo "  kits status [mod] [--cluster]               状态（--cluster 读 Module CR 与集群对象）"
   echo "  kits validate [mod]                         v2 字段与 .local 校验（MissingLocal 失败）"
   echo "  kits verify <mod>                           L1 自身 → L2 依赖 → L4 .local"
-  echo "  kits health [--self-test]                   站点与用户路径体检"
+  echo "  kits health [--self-test]                   五项一致性与站点体检 + 工作负载就绪（豁免：state/health-allow-degraded）"
   echo "  kits content | api-src                      生成 dist/g41-content.yaml / g41-api-src.yaml"
   echo "  kits reconcile [mod]                        触发协调器（指定模块只写独立工作负载与 CR）"
   echo "  kits fixture [list|create|remove] [name]    验收夹具按需生成/移除（不常驻生产）"
-  echo "  kits deploy [--dry-run] [--no-build] [mod]  指定模块仅独立工作负载和 CR；无参数全量发布"
+  echo "  kits deploy [--dry-run] [--no-build] [--replace-api] [mod]  指定模块仅独立工作负载和 CR；无参数全量发布"
+  echo "  kits replace-api                            缩 0→1 安全替换 Redis/API Pod（新源码、Redis、重载校验；短暂不可用）"
   echo "  kits ui [--once] [--no-cluster]            终端模块面板（↑↓ 选择 / 回车详情 / r 刷新 / q 退出）"
   echo "  kits core-ready                             core 六条就绪判据"
   echo "  kits export <mod> | remote <url> | pack     出包、远程安装、归档"
@@ -502,6 +503,15 @@ k3s_link_root() {
   [ "$(readlink -f "$G41K3S_ROOT")" = "$(pwd -P)" ] || { echo "$G41K3S_ROOT 不指向当前仓库，拒绝重绑"; return 1; }
 }
 
+# 从 .env 只挑出指定键，写入 600 临时文件，供 kubectl create secret --from-env-file 使用。
+secret_subset_file() {
+  local out=$1 re=$2
+  umask 077
+  : > "$out" || return 1
+  grep -E "^($re)=" .env >> "$out" || true
+  [ -s "$out" ]
+}
+
 k3s_apply_base() {
   # 前置校验：REDIS_PASSWORD 缺失会导致**静默半失效**（k3s secretKeyRef 缺键时
   # 注入空串，redis 以 --requirepass "" 启动、api 无法认证 → /data/* 502 而 pod
@@ -519,12 +529,18 @@ k3s_apply_base() {
   kubectl create namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null || return 1
   kubectl apply -f k3s/crd/ || return 1
   kubectl apply -f k3s/rbac/ || return 1
-  # secret: whole .env as g41-env (declarative, idempotent, self-updating)
-  #   - namespace g41: workloads (redis/api/nginx/hy2/…)
-  #   - namespace cert-manager: ClusterIssuer 的 apiKeySecretRef 要求 Secret
-  #     与 cert-manager 部署同命名空间
-  kubectl create secret generic g41-env --from-env-file=.env \
-    --namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f - || return 1
+  # secret: 只注入工作负载实际引用的键，不再把整份 .env 复制进所有 namespace。
+  #   - namespace g41: redis/api 读取 REDIS_PASSWORD、G41_DOMAIN、RELOAD_SECRET
+  #   - namespace cert-manager: ClusterIssuer 的 apiKeySecretRef 只读 CF_Key
+  local envfile
+  envfile=$(mktemp)
+  chmod 600 "$envfile"
+  if ! secret_subset_file "$envfile" 'REDIS_PASSWORD|G41_DOMAIN|RELOAD_SECRET'; then
+    rm -f "$envfile"; echo 'ERROR: .env 缺少 g41 命名空间所需的 REDIS_PASSWORD'; return 1
+  fi
+  kubectl create secret generic g41-env --from-env-file="$envfile" \
+    --namespace g41 --dry-run=client -o yaml | kubectl apply --validate=false -f - || { rm -f "$envfile"; return 1; }
+  rm -f "$envfile"
   # ClusterIssuer + Certificate rendered from .env (domains are deployment-specific)
   local dns="" d
   source .env || return 1
@@ -540,7 +556,13 @@ k3s_apply_base() {
   fi
   # cert-manager namespace 的 g41-env：ClusterIssuer 的 CF_Key 从这里读。
   # 只在 namespace 创建后执行。
-  kubectl create secret generic g41-env --from-env-file=.env --namespace cert-manager --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null || return 1
+  envfile=$(mktemp)
+  chmod 600 "$envfile"
+  if ! secret_subset_file "$envfile" 'CF_Key'; then
+    rm -f "$envfile"; echo 'ERROR: .env 缺少 CF_Key'; return 1
+  fi
+  kubectl create secret generic g41-env --from-env-file="$envfile" --namespace cert-manager --dry-run=client -o yaml | kubectl apply --validate=false -f - >/dev/null || { rm -f "$envfile"; return 1; }
+  rm -f "$envfile"
   if kubectl get pods -n cert-manager -l app.kubernetes.io/name=webhook --no-headers 2>/dev/null | grep -q Running; then
     printf 'apiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata:\n  name: g41-issuer\nspec:\n  acme:\n    server: https://acme-v02.api.letsencrypt.org/directory\n    email: %s\n    privateKeySecretRef:\n      name: g41-issuer-key\n    solvers:\n    - dns01:\n        cloudflare:\n          email: %s\n          apiKeySecretRef:\n            name: g41-env\n            key: CF_Key\n        cnameStrategy: Follow\n' "$ACME_EMAIL" "$CF_Email" | kubectl apply --validate=false -f -
     printf 'apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: g41-tls\n  namespace: g41\nspec:\n  secretName: g41-tls\n  issuerRef:\n    name: g41-issuer\n    kind: ClusterIssuer\n  dnsNames:\n%b' "$dns" | kubectl apply --validate=false -f -
@@ -832,6 +854,35 @@ kits_api_loaded() {
   expected=$(sha256sum kits/redis/store/server.js | cut -d' ' -f1) || return 1
   actual=$(kubectl exec -n g41 deploy/redis -c api -- sha256sum /app/server.js | cut -d' ' -f1) || return 2
   [ "$actual" = "$expected" ] || { echo 'API subPath 仍为旧源码。未自动重启；请评估维护窗口。'; return 1; }
+}
+
+# API 源码经 subPath 挂载，ConfigMap 更新不会进入已运行容器；这个命令做一次
+# 缩 0 → 等旧 Pod 完全退出 → 拉 1 的替换（避免 RollingUpdate 双写 hostPath），
+# 再核对新源码、Redis 可用并重载内容。会短暂中断 API，须在维护窗口使用。
+kits_rollout_api() {
+  [ "$(backend_get)" = k3s ] || { echo '需要 k3s 后端'; return 2; }
+  command -v kubectl >/dev/null 2>&1 || { echo '没能验到：找不到 kubectl'; return 2; }
+  local old pods i
+  old=$(kubectl -n g41 get pods -l app=redis -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  echo "替换 Redis/API Pod：缩 0 → 等旧 Pod 退出 → 拉 1（期间 API 短暂不可用）"
+  kubectl -n g41 scale deployment/redis --replicas=0 || return 1
+  pods="$old"
+  for i in $(seq 1 60); do
+    pods=$(kubectl -n g41 get pods -l app=redis --no-headers 2>/dev/null || true)
+    [ -z "$pods" ] && break
+    sleep 2
+  done
+  if [ -n "$pods" ]; then
+    echo '旧 Pod 未在时限内退出，拒绝拉回新 Pod'
+    kubectl -n g41 scale deployment/redis --replicas=1 >/dev/null 2>&1 || true
+    return 1
+  fi
+  kubectl -n g41 scale deployment/redis --replicas=1 || return 1
+  kubectl -n g41 rollout status deployment/redis --timeout=180s || return 1
+  kits_api_loaded || return 1
+  kubectl -n g41 exec deploy/redis -c redis -- sh -ec 'export REDISCLI_AUTH="$REDIS_PASSWORD"; test "$(redis-cli PING)" = PONG' || return 1
+  kits_reload || return 1
+  echo 'Redis/API Pod 已替换：新源码运行、Redis 可达并已重载内容'
 }
 
 kits_publish_content() {
@@ -1287,16 +1338,18 @@ kits_images() {
 # 顺序同 deploy.yml 的 Apply 段：validate → 镜像（缺则构建）→ content → api-src → apply → reconcile。
 # 每步报结果，任一步失败就停（不静默通过）。
 kits_deploy() {
-  local dry="" nobuild="" mod="" rc=0
+  local dry="" nobuild="" replace_api="" mod="" rc=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) dry="1";;
       --no-build) nobuild="1";;
+      --replace-api) replace_api="1";;
       -*) echo "ERROR: unknown flag $1"; return 1;;
       *) [ -z "$mod" ] && [ -n "$1" ] || { echo '只允许一个非空模块名'; return 1; }; mod="$1";;
     esac
     shift
   done
+  if [ -n "$replace_api" ] && [ -n "$mod" ]; then echo '--replace-api 只用于全量部署'; return 1; fi
   local be; be=$(backend_get)
   if [ "$be" != "k3s" ]; then
     echo "ERROR: backend=$be —— kits deploy 只实现 k3s 路径"; return 2
@@ -1336,7 +1389,13 @@ kits_deploy() {
     --dry-run=client -o yaml | kubectl apply -f - || return 1
   kits_reconcile || return $?
   kits_publish_content || return 1
-  kits_api_loaded || return 1
+  if ! kits_api_loaded; then
+    if [ -n "$replace_api" ]; then
+      kits_rollout_api || return $?
+    else
+      return 1
+    fi
+  fi
   echo '已全量应用配置、清单并刷新内容'
 }
 
@@ -1641,6 +1700,35 @@ MAP
   fi
 
   echo
+  echo "=== 6/6 工作负载就绪 ==="
+  if ! command -v kubectl >/dev/null 2>&1; then
+    echo "  没能验到：找不到 kubectl"; unverified=$((unverified+1))
+  else
+    local dejson bad name exempt=0 bad_n=0
+    if ! dejson=$(kubectl get deployments -n g41 -o json 2>/dev/null); then
+      echo "  没能验到：读不到 Deployments"; unverified=$((unverified+1))
+    elif ! bad=$(jq -r '.items[] | select((.spec.replicas // 1) > 0) | select((.status.observedGeneration == .metadata.generation and .status.updatedReplicas == .spec.replicas and .status.readyReplicas == .spec.replicas and .status.availableReplicas == .spec.replicas) | not) | .metadata.name' <<<"$dejson" 2>&1); then
+      echo "  没能验到：Deployments JSON 无效"; unverified=$((unverified+1))
+    else
+      for name in $bad; do
+        if [ -f state/health-allow-degraded ] && grep -Fxq -- "$name" state/health-allow-degraded; then
+          exempt=$((exempt+1))
+        else
+          echo "  ⚠ 工作负载未就绪：$name"
+          bad_n=$((bad_n+1))
+        fi
+      done
+      if [ "$bad_n" -gt 0 ]; then
+        failed=$((failed+1))
+      elif [ "$exempt" -gt 0 ]; then
+        echo "  全部就绪（$exempt 个未就绪工作负载由 state/health-allow-degraded 声明豁免）"
+      else
+        echo "  所有启用工作负载均已就绪"
+      fi
+    fi
+  fi
+
+  echo
   if [ "$failed" -gt 0 ]; then
     echo "体检：**失败 $failed 项**（其中没能验到 $unverified 项）"
     return 1
@@ -1649,7 +1737,7 @@ MAP
     echo "体检：没有失败，但 **$unverified 项没能验到** —— 这不是通过"
     return 2
   fi
-  echo "体检：五项全部通过"
+  echo "体检：六项全部通过"
   return 0
 }
 
@@ -2086,6 +2174,7 @@ main() {
         rollback) shift 2; kits_rollback "$@";;
         enable) shift 2; kits_enable "$@";;
         reconcile) shift 2; kits_reconcile "$@";;
+        replace-api|rollout-api) shift 2; kits_rollout_api "$@";;
         ui) shift 2; node develop/kits-ui.mjs "$@";;
         deploy) shift 2; kits_deploy "$@";;
         fixture) shift 2; kits_fixture "$@";;

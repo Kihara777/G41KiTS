@@ -14,7 +14,7 @@
 ./g41.sh kits deploy --no-build      # 全量但不自动构建；缺镜像即停
 ```
 
-**改磁贴、翻译、nginx 片段、API 或静态文件，必须走全量。** `kits deploy <m>` 和 `kits reconcile <m>` 不写共享资源，不清理别的 CR；Job 要求 `g41` 下同名 Deployment，可带同名 Service（对象名把 `_` 换成 `-`）。无独立工作负载、共享 Pod（aria2/bt）、已禁用或声明 `requires` 的模块不能单独发布。`kits install <m>` 会处理依赖、共享配置和全量协调，不能拿来做隔离更新。
+**改磁贴、翻译、nginx 片段、API 或静态文件，必须走全量。** `kits deploy <m>` 和 `kits reconcile <m>` 不写共享资源，不清理别的 CR；Job 要求 `g41` 下同名 Deployment，可带同名 Service（对象名把 `_` 换成 `-`）。无独立工作负载、共享 Pod（aria2/bt）、已禁用或声明 `requires` 的模块不能单独发布。`kits install <m>` 会处理依赖、共享配置和全量协调，不能拿来做隔离更新。全量部署可加 `--replace-api`：若 `kits_api_loaded` 发现旧 Pod 仍运行旧 API 源码，就自动安全替换（缩 0 → 等旧 Pod 退出 → 拉 1，核对源码、Redis 与内容重载）；期间 API 短暂不可用。也可手动运行 `./g41.sh kits replace-api`。
 
 `kits install <m> --dry-run` 不构建、不发布。安装先去重检查依赖链，只导出目标工作负载包，实际发布只做一次全量协调。
 
@@ -23,7 +23,7 @@
 1. `kits validate` 校验声明和输入。`MissingLocal` 会拦住部署；CI 跳过私有输入不能代替现场验证。`hostPath` 按 `k3s.pod` 组追溯 `persist`、`local[].to`、`k3s.hostPath` 和类型表的固定目标；无 `kind` 的基础路径例外。客户端解析不等于服务端 schema 验证。
 2. `kits images --verify` 核对本机 containerd。缺镜像时默认按范围构建后复查。单模块构建不会补 `g41k3s/reconciler:local`；缺它时在部署机运行 `./k3s/host/g41-image-build.sh`（无参数），再预检。已有 tag 不证明包含刚改的代码。
 3. 全量：`kits content`、`kits api-src` 生成 `dist/g41-content.yaml`、`dist/g41-api-src.yaml`，从 `kits/home/webroot/` 复制到 `.wr/` 下的目标目录，应用两份 ConfigMap，再 应用 CRD、RBAC、nginx-main 与 `./g41.sh kits reconcile`。单模块跳过共享步骤，直接触发定向 Job。多步操作不是事务，失败时先查已写入的资源。
-4. `./g41.sh kits status blc --cluster` 对照声明和集群。CR phase 是最近协调时的观测；滚动中可能为 `Degraded`。另查 `kubectl -n g41 rollout status deployment/blc`、实际端点与 `./g41.sh kits health`。必要时 `./g41.sh kits reconcile blc` 重新观测，这条命令会写入，不是查询。
+4. `./g41.sh kits status blc --cluster` 对照声明和集群。CR phase 是最近协调时的观测；滚动中可能为 `Degraded`。另查 `kubectl -n g41 rollout status deployment/blc`、实际端点与 `./g41.sh kits health`。必要时 `./g41.sh kits reconcile blc` 重新观测，这条命令会写入，不是查询。`kits health` 还检查启用 Deployment 的就绪；未就绪即失败。确需接受长期未就绪时，把 Deployment 名逐行写进 `state/health-allow-degraded`，体检仍会显示豁免数量。
 
 本地全量部署在协调后再次发布内容，等待挂载投影和 API 重载确认。`kits install --dry-run` 与 `kits deploy --dry-run` 不同：前者仍可在本地生成目标包。
 
@@ -31,9 +31,9 @@
 
 推送 `main` 触发 `.github/workflows/deploy.yml`：检查提交仍等于远端 `main`，rsync 公开文件，在部署机全量发布。旧提交被拒绝是保护。CD 不替你构建缺失镜像。`.env`、`kits/*/.local/` 另用 `./deploy-local.sh` 同步；`state/` 不随 CD 传送，启停与版本记录需在部署机管理。
 
-CD 串行执行同提交检查、SSH 指纹核验、rsync 预演、备份和 `kits deploy --no-build`，最后跑 `kits health`。换机时经独立渠道核实 `VPS_HOST_FINGERPRINT`。除核过哈希的旧 tracker Service 外，预演有删除就停。每次备份需要一份完整目录的空间，且备份后至少保留文件系统 20% 的空闲（防止 kubelet 在 85% 时回收镜像）；审核后手工轮转。备份含私有文件，不是数据库一致性快照。
+CD 串行执行同提交检查、SSH 指纹核验、rsync 预演、精简备份和 `kits deploy --no-build --replace-api`，最后跑 `kits health`。换机时经独立渠道核实 `VPS_HOST_FINGERPRINT`。除核过哈希的旧 tracker Service 外，预演有删除就停。备份只收发布影响面（公开树、`state`、`dist`、`.env`、`.gx`、`.wr/G41`、`.rd` 与 7 个 ConfigMap），不再整树复制；备份前须保留文件系统 20% 空闲，失败会删掉半成品。恢复演练用 `develop/restore-drill.sh <备份目录>`。备份含私有文件，不是数据库一致性快照。
 
-API 通过 `subPath` 挂载。源码变更后，旧 Pod 仍可能运行旧代码，发布会报错，不会自动重启。维护窗口内先确认备份、Secret 与恢复方案，经批准更新 Pod，再重试并核对 `/data/home/modules`、三语与短链。`--no-apply` 不改回退记录。
+API 通过 `subPath` 挂载，ConfigMap 更新不会进入已运行容器。不带 `--replace-api` 时，源码变更会让 `kits_api_loaded` 失败；带参数时或手动 `kits replace-api` 会做缩 0→1 替换（短暂中断）。维护前确认备份、Secret 与恢复方案，完成后核对 `/data/home/modules`、三语与短链。`--no-apply` 不改回退记录。
 
 ## 常见问题
 

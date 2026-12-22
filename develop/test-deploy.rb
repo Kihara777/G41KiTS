@@ -37,7 +37,9 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       if ENV['PROBE']
         ready={metadata:{generation:2},spec:{replicas:1},status:{observedGeneration:ENV['OLD'] ? 1 : 2,updatedReplicas:1,readyReplicas:1,availableReplicas:1}}
         case ARGV[1]
-        when 'deployments' then puts JSON.generate(items:[ready]*3)
+        when 'deployments'
+          bad=ready.merge(metadata:{name:'broken',generation:2},status:{observedGeneration:2,updatedReplicas:1,readyReplicas:0,availableReplicas:0})
+          puts JSON.generate(items: ENV['DEGRADED'] ? [bad] : [ready]*3)
         when 'deploy' then puts ready.to_json
         when 'secret' then exit 0
         when 'pods' then puts JSON.generate(items:[{spec:{containers:[]}}])
@@ -112,6 +114,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits deploy ajar',ok:true,writes:one)
     run('./g41.sh kits deploy ajar',env:{'FAIL_WAIT'=>'1'},writes:one,match:/logs ok/)
     run('./g41.sh kits deploy ajar',env:{'NOT_READY'=>'1'},writes:one.map{|l| l.sub('Ready','Degraded')})
+    run('./g41.sh kits deploy ajar --replace-api',match:/只用于全量部署/)
     run('./g41.sh kits deploy ajar',env:{'ACTIVE'=>'1'},match:/已有协调任务/)
     run('./g41.sh kits deploy ajar --dry-run',ok:true)
     run('./g41.sh kits deploy ajar --dry-run',env:{'NO_IMAGES'=>'1'})
@@ -124,8 +127,18 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('node develop/reconcile.mjs --apply',match:/阻塞/)
     abort '单模块污染共享目录' if File.exist?('dist') || File.exist?('.wr')
     # 不执行 init 的宿主调优；只在临时目录运行它的公开文件准备和根路径保护。
-    helpers=File.read('g41.sh').scan(/^(?:kits_prepare_core|kits_webroot|k3s_link_root)\(\) \{.*?^\}/m).join("\n")
+    helpers=File.read('g41.sh').scan(/^(?:kits_prepare_core|kits_webroot|k3s_link_root|secret_subset_file)\(\) \{.*?^\}/m).join("\n")
     abort unless system('bash','-eo','pipefail','-c',helpers+"\n"+<<~'SH')
+      cp .env .env.save
+      printf 'REDIS_PASSWORD=s1\nG41_DOMAIN=example.org\nRELOAD_SECRET=s2\nCF_Key=cf\nEXTRA_KEY=no\n' >> .env
+      secret_subset_file out.g41 'REDIS_PASSWORD|G41_DOMAIN|RELOAD_SECRET'
+      cut -d= -f1 out.g41 | sort > out.keys
+      [ "$(tr '\n' ' ' < out.keys)" = 'G41_DOMAIN REDIS_PASSWORD RELOAD_SECRET ' ]
+      if secret_subset_file out.none 'NO_SUCH_KEY'; then exit 1; fi
+      secret_subset_file out.cf 'CF_Key'
+      [ "$(cat out.cf)" = 'CF_Key=cf' ]
+      mv .env.save .env
+      rm -f out.g41 out.keys out.none out.cf
       G41K3S_ROOT="$PWD/mount"
       k3s_link_root
       cd mount
@@ -141,6 +154,40 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       test "$(readlink -f "$G41K3S_ROOT")" = "$(dirname "$(pwd -P)")"
     SH
     puts '✔ 初始化公开文件、保留现有配置、拒绝错目录重绑'
+    rollout_fn=File.read('g41.sh').match(/^kits_rollout_api\(\) \{.*?^\}/m).to_s
+    abort '未能提取 kits_rollout_api' if rollout_fn.empty?
+    abort unless system('bash','-eo','pipefail','-c', rollout_fn+"\n"+<<~'SH')
+      backend_get() { echo k3s; }
+      kits_api_loaded() { [ -f .redis-up ]; }
+      kits_reload() { echo reload >> rollout.log; }
+      sleep() { :; }
+      mkdir -p rollout-bin
+      cat > rollout-bin/kubectl <<'K'
+      #!/bin/sh
+      printf '%s\n' "$*" >> rollout.log
+      case "$*" in
+        *"get pods -l app=redis --no-headers"*) if [ -f .redis-up ] || [ "${STUCK:-}" = 1 ]; then echo redis-1; fi;;
+        *"get pods -l app=redis -o jsonpath="*) echo redis-1;;
+        *"scale deployment/redis --replicas=0"*) rm -f .redis-up;;
+        *"scale deployment/redis --replicas=1"*) touch .redis-up;;
+      esac
+      K
+      chmod +x rollout-bin/kubectl
+      PATH="$PWD/rollout-bin:$PATH"
+      : > rollout.log; touch .redis-up
+      kits_rollout_api
+      grep -Fq -- '-n g41 scale deployment/redis --replicas=0' rollout.log
+      grep -Fq -- '-n g41 scale deployment/redis --replicas=1' rollout.log
+      grep -Fq -- '-n g41 rollout status deployment/redis --timeout=180s' rollout.log
+      grep -Fq -- 'exec deploy/redis -c redis -- sh -ec' rollout.log
+      [ "$(tail -1 rollout.log)" = 'reload' ]
+      [ -f .redis-up ]
+      : > rollout.log
+      export STUCK=1
+      if kits_rollout_api; then exit 1; fi
+      [ "$(tail -1 rollout.log)" = '-n g41 scale deployment/redis --replicas=1' ]
+    SH
+    puts '✔ API 替换：0→1 顺序、重载，以及旧 Pod 不退时回拉并失败'
     File.write('kits/ajar/k3s/foreign.yaml',File.read('kits/tracker/k3s/service.yaml'))
     run('node develop/reconcile.mjs --apply --only ajar',match:/清单不属于/)
     File.delete('kits/ajar/k3s/foreign.yaml')
@@ -215,6 +262,10 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits health',ok:true,env:probe)
     run('./g41.sh kits health',env:probe.merge('INLINE'=>'1'),match:/面板脚本/)
     run('./g41.sh kits health',env:probe.merge('STALE'=>'1'),match:/不是当前种子/)
+    run('./g41.sh kits health',env:probe.merge('DEGRADED'=>'1'),match:/工作负载未就绪：broken/)
+    FileUtils.mkdir_p('state'); File.write('state/health-allow-degraded',"broken\n")
+    run('./g41.sh kits health',ok:true,env:probe.merge('DEGRADED'=>'1'),match:/声明豁免/)
+    FileUtils.rm_f('state/health-allow-degraded')
     File.write('fake-api.cjs', <<~'JS')
       const fs = require('node:fs'), seed = require('./cm.json').data;
       fs.readdirSync = p => { if(p !== '/seed') throw Error(p); return ['..data', ...Object.keys(seed)] };
