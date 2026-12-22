@@ -257,11 +257,17 @@ function applyAll(report, only) {
   }
   const existing = JSON.parse(kubectl(["get", "modules.kits.g41.moe", "-n", "g41", "-o", "json"])).items;
   const byName = new Map(existing.map((i) => [i.metadata.name, i]));
+  const deployments = () => new Map(JSON.parse(kubectl(["get", "deployments", "-n", "g41", "-o", "json"])).items.map(d => [d.metadata.name, d]));
+  const allReady = (d) => {
+    const n = d.spec.replicas ?? 1, s = d.status ?? {};
+    return n > 0 && s.observedGeneration === d.metadata.generation && s.updatedReplicas === n && s.availableReplicas === n && s.readyReplicas === n;
+  };
+  // 存量未就绪只记录，不阻塞其他模块的发布；本次新建/变更/回退的必须就绪。
+  const before = deployments();
   for (const [layout, entries] of Object.entries(site)) {
     kubectl(["apply", "-f", "-"], configMapYaml(`nginx-conf-${layout}`, entries));
   }
   for (const w of workload) kubectl(["apply", "-f", "-"], w.yaml);
-  const deployments = () => new Map(JSON.parse(kubectl(["get", "deployments", "-n", "g41", "-o", "json"])).items.map(d => [d.metadata.name, d]));
   let live = deployments();
   for (const m of report.filter(m => m.disabled && m.workload.files.length)) {
     const name = m.name.replaceAll('_','-');
@@ -273,9 +279,7 @@ function applyAll(report, only) {
     if (!mod.workload.files.length) return "Ready";
     const d = live.get(mod.k3sPod || mod.name.replaceAll('_', '-'));
     if (!d) return "Degraded";
-    const n = d.spec.replicas ?? 1;
-    const s = d.status ?? {};
-    return n > 0 && s.observedGeneration === d.metadata.generation && s.updatedReplicas === n && s.availableReplicas === n && s.readyReplicas === n ? "Ready" : "Degraded";
+    return allReady(d) ? "Ready" : "Degraded";
   }
   // —— Module CR：只写变化的部分 ——
   // 30 个模块逐个 apply+patch 是 60 次 API 调用，慢 API 下占 Job 的大头。
@@ -285,14 +289,21 @@ function applyAll(report, only) {
   const waited = new Set();
   for (const mod of report) {
     const deployment = mod.k3sPod || mod.name.replaceAll('_','-');
-    if (phaseFor(mod) === 'Degraded' && !waited.has(deployment) && Date.now() < deadline) {
-      waited.add(deployment);
-      try {
-        kubectl(['rollout','status',`deployment/${deployment}`,'-n','g41',`--timeout=${Math.max(1,Math.ceil((deadline-Date.now())/1000))}s`]);
-        live = deployments();
-      } catch (error) { console.error(`${deployment}: ${error.message}`); process.exitCode = 1; }
+    if (phaseFor(mod) === 'Degraded') {
+      const was = before.get(deployment), now = live.get(deployment);
+      const must = only || !now || !was || now.metadata.generation !== was.metadata.generation || allReady(was);
+      if (must && !waited.has(deployment) && Date.now() < deadline) {
+        waited.add(deployment);
+        try {
+          kubectl(['rollout','status',`deployment/${deployment}`,'-n','g41',`--timeout=${Math.max(1,Math.ceil((deadline-Date.now())/1000))}s`]);
+          live = deployments();
+        } catch (error) { console.error(`${deployment}: ${error.message}`); }
+      }
+      if (phaseFor(mod) === 'Degraded') {
+        console.error(`${deployment}: Degraded${must ? '' : '（非本次引入，不阻塞全量发布）'}`);
+        if (must) process.exitCode = 1;
+      }
     }
-    if (phaseFor(mod) === 'Degraded') { console.error(`${deployment}: Degraded`); process.exitCode = 1; }
     if (!mod.kind) {
       if (only && phaseFor(mod) !== 'Ready') process.exitCode = 1;
       continue;

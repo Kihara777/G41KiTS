@@ -71,6 +71,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         log "Job #{args.join(' ')}"
         exec(job['env'].to_h{|e| [e['name'],e['value']]}, node, 'develop/reconcile.mjs', *args)
       elsif ARGV[0] == 'apply'
+        File.write('.applied','1')
         YAML.load_stream(STDIN.read).compact.each do |obj|
           log "#{obj['kind']} #{obj.dig('metadata','name')}"
           puts JSON.generate(metadata:{generation:7}) if obj['kind']=='Module'
@@ -78,9 +79,11 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       elsif ARGV[0] == 'get' && ARGV[1]=='job'
         puts '{"status":{"active":1}}' if ENV['ACTIVE']
       elsif ARGV[0] == 'get' && ARGV[1]=='deployments'
-        n = ENV['NOT_READY'] ? 0 : 1
+        after = ENV['NOT_READY'] && File.exist?('.applied')
+        n = (ENV['PREEXISTING'] || after) ? 0 : 1
+        gen = after ? 2 : 1
         names = Dir['kits/*/k3s/deployment.yaml'].map{|f| YAML.load_file(f).dig('metadata','name')}
-        puts JSON.generate(items:names.map{|m| {metadata:{name:m,generation:2},spec:{replicas:1},status:{observedGeneration:2,updatedReplicas:1,readyReplicas:n,availableReplicas:n}}})
+        puts JSON.generate(items:names.map{|m| {metadata:{name:m,generation:gen},spec:{replicas:1},status:{observedGeneration:gen,updatedReplicas:1,readyReplicas:n,availableReplicas:n}}})
       elsif ARGV[0]=='get'
         puts JSON.generate(items:[{metadata:{name:'neighbor',labels:{'app.kubernetes.io/managed-by'=>'kits-reconciler'}}}])
       elsif ARGV[0]=='patch' && ARGV[1]=='deployment'
@@ -99,6 +102,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     FileUtils.chmod(0755, %w[bin/kubectl bin/k3s k3s/host/g41-image-build.sh])
     def run(cmd, ok: false, env: {}, writes: [], match: nil)
       File.write('writes', '')
+      FileUtils.rm_f('.applied')
       output, status = Open3.capture2e(env, *cmd.split)
       actual = File.readlines('writes',chomp:true)
       abort "#{cmd} exit=#{status.exitstatus} writes=#{actual}\n#{output}" unless status.success? == ok && actual == writes && (!match || output.match?(match))
@@ -239,14 +243,20 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     end
     FileUtils.touch('state/disabled/ajar')
     File.write('writes','')
+    FileUtils.rm_f('.applied')
     output, status = Open3.capture2e('node','develop/reconcile.mjs','--apply')
     actual = File.readlines('writes',chomp:true)
     abort "#{output}\n#{actual}" unless status.success? && actual.include?('scale ajar 0') && !actual.include?('Deployment ajar') &&
       actual.include?('patch ajar Disabled 7') && actual.include?('delete neighbor') && actual.count('Service tracker') == 1
     puts '✔ 全量协调：停用目标只缩容、CR Disabled，tracker Service 唯一，回收受管旧 CR'
+    FileUtils.rm_f('.applied')
     output, status = Open3.capture2e({'NOT_READY'=>'1'},'node','develop/reconcile.mjs','--apply')
     abort output if status.success? || !output.include?('Degraded')
     puts '✔ 全量有未就绪工作负载：拒绝成功'
+    FileUtils.rm_f('.applied')
+    output, status = Open3.capture2e({'PREEXISTING'=>'1'},'node','develop/reconcile.mjs','--apply')
+    abort output unless status.success? && output.include?('非本次引入')
+    puts '✔ 存量未就绪只记录，不阻塞其他模块'
     f = 'kits/tile_flake/info.json'
     File.write(f,JSON.parse(File.read(f)).merge('requires'=>['tile_flake']).to_json)
     run('./g41.sh kits validate tile_flake',match:/依赖环/)

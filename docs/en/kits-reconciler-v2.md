@@ -43,7 +43,7 @@ The `kits-reconciler` ServiceAccount is bound in `g41`. These are permissions, n
 
 Host steps in `kits deploy` generate and apply `g41-content` and `g41-api-src` using `kits content` and `kits api-src`. The full Job writes `nginx-conf-{zones,upstreams,servers,locations}`, workloads and CRs. Scoped `kits reconcile <m>` passes `--only <m>` and only writes the same-name independent Deployment, optional same-name Service and target CR, without touching shared resources or pruning other CRs.
 
-`MissingLocal` or conflicts can stop the Job before writes, leaving the previous CR unchanged. Phase is a snapshot: `Disabled` when disabled; enabled modules without workloads may be `Ready`. Workloads require current Deployment generation and updated, available and ready replica counts; otherwise `Degraded`. No endpoint wait or proof that the page changed.
+`MissingLocal` or conflicts can stop the Job before writes, leaving the previous CR unchanged. Phase is a snapshot: `Disabled` when disabled; enabled modules without workloads may be `Ready`. Workloads require current Deployment generation and updated, available and ready replica counts; otherwise `Degraded`. No endpoint wait or proof that the page changed. A full reconcile fails when a workload it created or changed, or one that regressed from `Ready`, is not ready; pre-existing `Degraded` workloads warn without blocking other modules.
 
 ## 5. Acceptance scenarios
 
