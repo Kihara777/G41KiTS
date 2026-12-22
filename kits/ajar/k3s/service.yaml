@@ -12,12 +12,17 @@ metadata:
     app.kubernetes.io/part-of: g41
     app.kubernetes.io/name: ajar
 spec:
+  # **临时的 NodePort**：UDP 链路的最后一环还没接（hy2 占着 UDP 443、masquerade 去
+  # g41.moe，nginx 没有 stream 配置）。在它接好之前，把两个 UDP 口用 NodePort 直接
+  # 暴露出来让本机的 hatch 能连上 —— 「能用就先用」。
+  # 等 UDP 那条链路通了，这两个 nodePort 就该去掉。
+  type: NodePort
   selector:
     app: ajar
   ports:
     # 页面与静态资源 —— nginx 的 http 块反代它
     - { name: http, port: 8543, targetPort: http }
     # WebTransport —— nginx 的 stream 块转发（浏览器那条隧道）
-    - { name: wt, port: 8544, targetPort: wt, protocol: UDP }
+    - { name: wt, port: 8544, targetPort: wt, protocol: UDP, nodePort: 30544 }
     # 主机端点 —— 同上（hatch 连上来的那条）
-    - { name: host, port: 8545, targetPort: host, protocol: UDP }
+    - { name: host, port: 8545, targetPort: host, protocol: UDP, nodePort: 30545 }
