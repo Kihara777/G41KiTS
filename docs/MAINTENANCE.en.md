@@ -9,10 +9,13 @@
 - Restrict targeted writes and verify Jobs, images, generations and seeds. Fix lifecycle failures and missing bootstrap files.
 - Test 302 → 404, rejected seeds and recovery with real Redis. Exercise narrow screens, keyboard navigation, focus and recovery in the browser and terminal.
 - Gate deployment on checks, a preview and a backup. Correct the TLS probe and align three languages plus eight selected translations.
-- Read-only VPS review only. No merge or restart; API source changes need a maintenance window and live verification beyond branch CI.
+- The branch phase used read-only VPS checks. Merge and Pod replacement belong to a separately approved maintenance window; branch CI is not live acceptance.
+- The deploy script resolves the /opt/g41 alias, retries host-key collection and bounds SSH timeouts. Full reconciliation fails only for changed or regressed workloads; pre-existing Degraded workloads warn.
 
 | Commit | Description |
 |------|------|
+| `8c786d0` | 全量协调不再被存量 Degraded 工作负载卡住，只对本次变更或回退的未就绪判失败 |
+| `5e3f36f` | 发布脚本兼容 /opt/g41 物理根，给主机指纹采集和 SSH 增加重试与超时 |
 | `bc15602` | 对齐入口、模块规范与协调器权限，区分历史评估，检查缺译、死链与选译约定 |
 | `e6e686a` | 首装补齐 nginx 基础文件和公开站点，拒绝错绑部署根目录与未就绪节点 |
 | `cef8559` | 用真实 SNI 检查核心就绪，体检拒绝旧面板、过时快照与尚未观测的副本 |
