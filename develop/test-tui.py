@@ -41,17 +41,22 @@ with tempfile.TemporaryDirectory() as tmp:
         folder = root / 'kits' / name
         folder.mkdir(parents=True)
         (folder / 'info.json').write_text('{"kind":"service","depends":["db"]}')
+    (root / 'state' / 'disabled').mkdir(parents=True)
+    (root / 'state' / 'disabled' / 'demo_c').write_text('')
     fake = root / 'kubectl'
     fake.write_text(f'#!{sys.executable}\nfrom pathlib import Path\nprint(Path(__file__).with_name("response").read_text())\n')
     fake.chmod(0o700)
     response = root / 'response'
     response.write_text(json.dumps({'items': [
-        {'metadata': {'name': 'demo-' + name}, 'status': {'phase': phase}}
+        {'metadata': {'name': 'demo-' + name}, 'status': {'phase': phase, 'conditions': [{
+            'type': 'Ready', 'status': 'True' if phase == 'Ready' else 'False',
+            'message': f'demo-{name}: {phase}' + ('（ready 0/1, available 0/1）' if name == 'b' else '')}]}}
         for name, phase in [('a', 'Ready'), ('b', 'Degraded'), ('c', 'Pending'), ('d', None)]
     ]}))
     env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'], KITSUNOME_DIR=tmp)
     once = subprocess.check_output([*command, '--once', '--no-cluster'], env=env, text=True)
     assert '\x1b' not in once and '? 14' in once and 'other9' in once and 'Ready' not in once
+    assert re.search(r'demo_c\s+disabled\s+\?', once)
 
     master, slave = pty.openpty()
     termios.tcsetwinsize(slave, (12, 80))
@@ -59,18 +64,20 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         first = frame(None, '> demo_a')
         assert '— 10' in first and '? 1' in first and 'Ready 1' in first
+        assert re.search(r'demo_c\s+disabled\s+Pending', first)
         filtered = frame(b'/DEMO\r', '过滤中')
         assert 'other' not in filtered and filtered.index('demo_a') < filtered.index('demo_b')
         sorted_rows = frame(b'p', '排序：phase')
         assert sorted_rows.index('demo_b') < sorted_rows.index('demo_c') < sorted_rows.index('demo_a')
-        assert re.search(r'demo_d\s+\?', sorted_rows)
-        print('通过：12×80 PTY，搜索 /DEMO，名称 → phase：', re.findall(r'demo_\w +\S+', sorted_rows))
+        assert re.search(r'demo_d\s+enabled\s+\?', sorted_rows)
+        print('通过：12×80 PTY，搜索 /DEMO，名称 → phase：', re.findall(r'demo_\w +(?:enabled|disabled) +\S+', sorted_rows))
         frame(b'p', '排序：名称')
         os.write(master, b'\x1b[')
         assert not select.select([master], [], [], 0.05)[0], '分包方向键被提前处理'
         frame(b'B', '> demo_b')
         detail = frame(b'\r', '== demo_b ==')
-        assert 'depends=db' in detail and 'CR phase=Degraded' in detail
+        assert 'depends=db' in detail and 'CR phase=Degraded' in detail and 'state=enabled' in detail
+        assert '原因=demo-b: Degraded（ready 0/1, available 0/1）' in detail
         frame(b'\x1b', '1/14')
         frame(b'\x1b[B' * 13, '> other9')
         frame(b'/zzz\r', '没有匹配')

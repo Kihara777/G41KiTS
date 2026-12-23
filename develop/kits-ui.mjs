@@ -37,6 +37,7 @@ function readModules() {
       const j = JSON.parse(readFileSync(f, 'utf8'))
       out.push({
         name: m,
+        disabled: existsSync(join(REPO, 'state', 'disabled', m)),
         kind: j.kind ?? 'core',
         version: j.version ?? '',
         content: (j.content ?? []).join(' '),
@@ -65,7 +66,8 @@ function readCluster() {
     for (const it of items) {
       const name = it.metadata.name, phase = it.status?.phase
       if (!name || map.has(name)) return null
-      map.set(name, phases.has(phase) ? phase : '?')
+      const message = typeof it.status?.conditions?.[0]?.message === 'string' ? it.status.conditions[0].message : ''
+      map.set(name, { phase: phases.has(phase) ? phase : '?', message: phase === 'Ready' ? '' : message })
     }
     return map
   } catch {
@@ -82,7 +84,8 @@ let sortByPhase = false
 let searchMode = false
 let searchBuf = ''
 
-const phaseOf = (m) => (cluster ? (cluster.get(m.name.replaceAll('_', '-')) ?? '—') : '?')
+const phaseOf = (m) => (cluster ? (cluster.get(m.name.replaceAll('_', '-'))?.phase ?? '—') : '?')
+const stateOf = (m) => (m.disabled ? 'disabled' : 'enabled')
 
 function visible() {
   let list = mods.filter((m) => !filter || m.name.toLowerCase().includes(filter.toLowerCase()))
@@ -106,14 +109,16 @@ function render() {
   const lines = [
     `KITS ${mods.length} 个模块  CR: ${Object.entries(counts).map(([k,v]) => `${k} ${v}`).join(' · ')}`,
     `排序：${sortByPhase ? 'phase' : '名称'}  ${list.length ? sel+1 : 0}/${list.length}  — 无 CR，? 未知`,
-    '  MODULE            PHASE         KIND      VERSION',
+    '  MODULE            STATE    PHASE         KIND      VERSION',
   ]
   const footer = []
   if (detail && list[sel]) {
     const m = list[sel]
+    const cl = cluster?.get(m.name.replaceAll('_', '-'))
     footer.push(`== ${m.name} ==  CR phase=${phaseOf(m)}`)
+    if (cl?.message) footer.push(`  原因=${cl.message}`)
     if (m.invalid) footer.push('! info.json 读取或解析失败')
-    else footer.push(`  kind=${m.kind}  version=${m.version || '-'}  pod=${m.pod || '-'}  persist=${m.persist || '-'}`,
+    else footer.push(`  state=${stateOf(m)}  kind=${m.kind}  version=${m.version || '-'}  pod=${m.pod || '-'}  persist=${m.persist || '-'}`,
       `  content=${m.content || '-'}  depends=${m.depends || '-'}`)
   }
   if (!cluster) footer.push(noCluster ? '未查询集群（--no-cluster）' : '! 集群读不到（kubectl 失败或数据无效，没能验到）')
@@ -126,7 +131,7 @@ function render() {
   const first = Math.max(0, sel - size + 1)
   const selected = lines.length + sel - first
   for (const [i,m] of list.slice(first, first + size).entries()) {
-    lines.push(`${first+i === sel ? '>' : ' '} ${m.name.padEnd(18)}${phaseOf(m).padEnd(14)}${String(m.kind).padEnd(10)}${m.version ?? ''}`)
+    lines.push(`${first+i === sel ? '>' : ' '} ${m.name.padEnd(18)}${stateOf(m).padEnd(9)}${phaseOf(m).padEnd(14)}${String(m.kind).padEnd(10)}${m.version ?? ''}`)
   }
   if (!list.length) lines.push('没有匹配的模块')
   const output = lines.concat(footer).map((line, i) => {
