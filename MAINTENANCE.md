@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-24（展示信息与 NixKits 磁贴）
+
+**摘要**：NixKits 磁贴同步当前清单并加 DSH 插件索引提示；修掉磁贴/README 的过时文案，三语同步。
+
+- NixKits 磁贴：输入名改 `nixkits`；软件 10、插件（DSH）3、补丁 7、技能 16；去废弃/死链；加索引提示（「插件 → 发现 → 添加索引源」填 `https://kihara777.github.io/NixKits/index.json`）及声明式片段。
+- 其他：`tile_apps` 去 blog/Hexo、`home` 栈换 DSH/Ajar；DNS IPv6 前缀 2600→2400 与说明；`link_dx11` 名称、vcredist 链接更新。
+- 同步 `tile_flake`/`tile_links`/`tile_mail` 简介、三语文档与 README；重生成 `kits content`，自检 24 项与浏览器回归通过。
+
+| 提交 | 说明 |
+|------|------|
+| `a6edee0` | 展示信息更新：NixKits 磁贴同步当前清单并加 DSH 插件索引提示，清理过时文案 |
+
 ## 2026-12-24（加载环与预览按钮）
 
 **摘要**：启动环改成「进场→转一整圈→退场」的 4.6s 循环；主页头部 `模块` 旁加 `加载` 按钮，点击常驻显示加载界面并在下方给 `返回`（Esc 亦可退出）。

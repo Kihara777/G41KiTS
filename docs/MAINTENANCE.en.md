@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (displayed info and the NixKits tile)
+
+**Summary**: The NixKits tile mirrors the current package/plugin/patch/skill list and adds a DSH plugin-index hint; stale tile/README text is fixed in all three languages.
+
+- NixKits tile: input renamed `nixkits`; 10 packages, 3 DSH plugins, 7 patches, 16 skills; deprecated/dead entries removed; index hint ("Plugins → Discover → Add index source" → `https://kihara777.github.io/NixKits/index.json`) plus declarative snippet.
+- Other fixes: `tile_apps` drops blog/Hexo and `home` swaps Hexo for DSH/Ajar; DNS IPv6 prefix 2600→2400 and proxy note; `link_dx11` label and vcredist URL updated.
+- Updated `tile_flake`/`tile_links`/`tile_mail` descriptions, three-language docs and README; regenerated `kits content`; 24 checks and browser regression pass.
+
+| Commit | Description |
+|------|------|
+| `a6edee0` | 展示信息更新：NixKits 磁贴同步当前清单并加 DSH 插件索引提示，清理过时文案 |
+
 ## 2026-12-24 (boot ring and preview button)
 
 **Summary**: The boot ring is now a 4.6 s enter → one full turn → exit cycle; a `Load` button beside `Modules` shows the loading screen persistently with a `Back` button below (Esc also exits).

@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-24（表示情報と NixKits タイル）
+
+**概要**：NixKits タイルを現在一覧に同期し DSH プラグイン索引の案内を追加。タイルと README の古い文言を三言語で修正した。
+
+- NixKits タイル：入力名を `nixkits` に変更。ソフトウェア 10、プラグイン（DSH）3、パッチ 7、スキル 16。廃止・リンク切れを除去し、索引案内（「プラグイン → 発見 → 索引ソース追加」に `https://kihara777.github.io/NixKits/index.json`）と宣言例を追加。
+- その他：`tile_apps` の blog/Hexo を除去、`home` は Hexo を DSH/Ajar に置換。DNS の IPv6 接頭辞 2600→2400 と説明、`link_dx11` の名称、vcredist のリンクを更新。
+- `tile_flake`/`tile_links`/`tile_mail` の説明、三言語ドキュメント、README を同期。`kits content` を再生成し、自検 24 項とブラウザ回帰が通過。
+
+| コミット | 説明 |
+|------|------|
+| `a6edee0` | 展示信息更新：NixKits 磁贴同步当前清单并加 DSH 插件索引提示，清理过时文案 |
+
 ## 2026-12-24（起動リングとプレビューボタン）
 
 **概要**：起動リングを「進場→1 周→退場」の 4.6 秒周期に変更。ヘッダーの `Modules` の隣に `Load` ボタンを追加し、読み込み画面を常時表示して下に `Back` を置く（Esc でも終了）。
