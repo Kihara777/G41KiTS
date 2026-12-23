@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (boot ring and preview button)
+
+**Summary**: The boot ring is now a 4.6 s enter → one full turn → exit cycle; a `Load` button beside `Modules` shows the loading screen persistently with a `Back` button below (Esc also exits).
+
+- Ring: each dot fades in, rotates exactly once by 360° (`g41-travel`), fades out and is fully hidden at cycle end (`g41-life` 80%–88%); delays 0/.08/.16/.24/.32 s keep the chain.
+- The preview button rebuilds the same loading layer (`is-preview`, main view `inert`, `#g41-loading-back` below), with ja/zh/en labels; `test-ui` asserts the phase keyframes, button position, and focus return.
+- The three-language home docs are updated.
+
+| Commit | Description |
+|------|------|
+| `7ee7708` | 加载环改为进场→转一整圈→退场，头部加加载界面预览与返回按钮 |
+
 ## 2026-12-24 (stricter module declaration validation)
 
 **Summary**: `kits validate` now rejects bad `persist`, `local.to`, and missing `site-only`/`inject` structure before enable/disable or runtime failures.
