@@ -109,7 +109,7 @@ EOF
 | 模块 | 说明 | 文档 |
 |------|------|------|
 | apps | 应用列表磁贴 — 全部服务的首页入口 | [docs/zh/tile_apps.md](docs/zh/tile_apps.md) |
-| links | 短链接系统，通过 Redis API 代理 | [docs/zh/tile_links.md](docs/zh/tile_links.md) |
+| links | 外部软件下载链接磁贴 — 常用工具官方下载 | [docs/zh/tile_links.md](docs/zh/tile_links.md) |
 | shortlinks | 动态短链接，通过 Redis API 代理 | [docs/zh/shortlinks.md](docs/zh/shortlinks.md) |
 
 ## 外部工具链接
@@ -129,7 +129,7 @@ EOF
 
 | 模块 | 说明 | 文档 |
 |------|------|------|
-| flake | 个人 Nix flake 仓库 — 自定义包、overlay、NixOS 模块 | [docs/zh/tile_flake.md](docs/zh/tile_flake.md) |
+| flake | 个人 Nix flake 仓库 — 软件、补丁、NixOS 模块、DSH 插件与 AI 编码助手的技能合集 | [docs/zh/tile_flake.md](docs/zh/tile_flake.md) |
 | bilibili | Bilibili 个人主页 — 虚拟主播介绍 | [docs/zh/tile_bilibili.md](docs/zh/tile_bilibili.md) |
 | mail | MailKits — Cloudflare Email Workers 透明邮件代理 | [docs/zh/tile_mail.md](docs/zh/tile_mail.md) |
 | kihara777 | GitHub 个人主页 — 项目、贡献与联系方式 | [docs/zh/tile_kihara777.md](docs/zh/tile_kihara777.md) |

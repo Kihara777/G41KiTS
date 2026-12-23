@@ -4,35 +4,146 @@
   "label": "tile_flake",
   "type": "guide",
   "sections": [
-    {"p": "flake_desc"},
-    {"p": "<a href=\"https://github.com/Kihara777/NixKits\" style=\"color:var(--wp-amber)\">github.com/Kihara777/NixKits</a>"},
-    {"h": "flake_h"},
-    {"pre": "{ inputs.nix-kits.url = \"github:Kihara777/NixKits\"; }"},
-    {"pre": "nixpkgs.overlays = [ inputs.nix-kits.overlays.default ];"},
-    {"h": "flake_h2"},
-    {"p": "flake_item_blender_mcp"},
-    {"p": "flake_item_codewhale"},
-    {"p": "flake_item_dsh"},
-    {"p": "flake_item_godot_ai"},
-    {"p": "flake_item_kitsfmt"},
-    {"p": "flake_item_mcp_searxng"},
-    {"p": "flake_item_obs"},
-    {"p": "flake_item_opencode"},
-    {"p": "flake_item_ruyi"},
-    {"h": "flake_h3"},
-    {"p": "flake_item_llama"},
-    {"p": "flake_item_rcc"},
-    {"p": "flake_item_comfyui"},
-    {"p": "flake_item_efl_cross_fix"},
-    {"p": "flake_item_breeze_black"},
-    {"p": "flake_item_codewhale_sudo"},
-    {"h": "flake_h4"},
-    {"p": "flake_item_skill_updates"},
-    {"p": "flake_item_skill_installer"},
-    {"p": "flake_item_skill_nixos"},
-    {"p": "flake_item_skill_recover"},
-    {"p": "flake_item_skill_pseudocn"},
-    {"p": "flake_item_skill_maintenance"},
-    {"p": "flake_item_skill_docs"}
+    {
+      "p": "flake_desc"
+    },
+    {
+      "p": "<a href=\"https://github.com/Kihara777/NixKits\" style=\"color:var(--wp-amber)\">github.com/Kihara777/NixKits</a>"
+    },
+    {
+      "h": "flake_h"
+    },
+    {
+      "pre": "{ inputs.nixkits.url = \"github:Kihara777/NixKits\"; }"
+    },
+    {
+      "pre": "nixpkgs.overlays = [ inputs.nixkits.overlays.default ];"
+    },
+    {
+      "h": "flake_h2"
+    },
+    {
+      "p": "flake_item_bili_agent"
+    },
+    {
+      "p": "flake_item_blender_mcp"
+    },
+    {
+      "p": "flake_item_codewhale"
+    },
+    {
+      "p": "flake_item_dsh"
+    },
+    {
+      "p": "flake_item_dsh_alpha"
+    },
+    {
+      "p": "flake_item_godot_ai"
+    },
+    {
+      "p": "flake_item_kitsfmt"
+    },
+    {
+      "p": "flake_item_opencode_telegram"
+    },
+    {
+      "p": "flake_item_rea"
+    },
+    {
+      "p": "flake_item_ruyi"
+    },
+    {
+      "h": "flake_h_plugins"
+    },
+    {
+      "p": "flake_item_dsh_nixos_shell"
+    },
+    {
+      "p": "flake_item_dsh_api_balance"
+    },
+    {
+      "p": "flake_item_dsh_gemini_api"
+    },
+    {
+      "p": "flake_dsh_index"
+    },
+    {
+      "pre": "nixkits.dsh.settings.\"plugin-market\".indexes = [<br>  \"https://kihara777.github.io/NixKits/index.json\"<br>];"
+    },
+    {
+      "h": "flake_h3"
+    },
+    {
+      "p": "flake_item_rcc"
+    },
+    {
+      "p": "flake_item_asusd_pd_profile"
+    },
+    {
+      "p": "flake_item_asusd_thermal_guard"
+    },
+    {
+      "p": "flake_item_comfyui"
+    },
+    {
+      "p": "flake_item_efl_cross_fix"
+    },
+    {
+      "p": "flake_item_breeze_black"
+    },
+    {
+      "p": "flake_item_codewhale_sudo"
+    },
+    {
+      "h": "flake_h4"
+    },
+    {
+      "p": "flake_item_skill_news"
+    },
+    {
+      "p": "flake_item_skill_update_flake"
+    },
+    {
+      "p": "flake_item_skill_updates"
+    },
+    {
+      "p": "flake_item_skill_package_upstream"
+    },
+    {
+      "p": "flake_item_skill_dsh_release"
+    },
+    {
+      "p": "flake_item_skill_installer"
+    },
+    {
+      "p": "flake_item_skill_audit"
+    },
+    {
+      "p": "flake_item_skill_nixos"
+    },
+    {
+      "p": "flake_item_skill_self"
+    },
+    {
+      "p": "flake_item_skill_packaging"
+    },
+    {
+      "p": "flake_item_skill_recover"
+    },
+    {
+      "p": "flake_item_skill_pseudocn"
+    },
+    {
+      "p": "flake_item_skill_maintenance"
+    },
+    {
+      "p": "flake_item_skill_docs"
+    },
+    {
+      "p": "flake_item_skill_tuning"
+    },
+    {
+      "p": "flake_item_skill_cleanup"
+    }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "name": "Short Links",
-  "desc": "Dynamic short links proxied through Redis API",
+  "desc": "Software download links tile — official downloads for common Windows tools",
   "depends": [
     "home"
   ],

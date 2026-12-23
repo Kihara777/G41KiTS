@@ -1,6 +1,6 @@
 {
   "name": "Nix Flake",
-  "desc": "Personal Nix flake repository — custom packages, overlays, NixOS modules",
+  "desc": "Personal Nix flake repository — software, patches, NixOS modules, DSH plugins and AI assistant skills",
   "depends": [
     "home"
   ],

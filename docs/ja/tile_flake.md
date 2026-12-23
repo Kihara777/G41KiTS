@@ -1,7 +1,7 @@
 # tile_flake
 [中文](../zh/tile_flake.md) | [English](../en/tile_flake.md) | 日本語
 
-Nix flake リポジトリ — カスタムパッケージ、overlay、NixOS モジュール
+個人 NixOS flake リポジトリ — ソフトウェア、パッチ、NixOS モジュール、DSH プラグインと AI コーディングアシスタント向けスキル集
 
 ## 基本情報
 
@@ -20,4 +20,5 @@ Nix flake リポジトリ — カスタムパッケージ、overlay、NixOS モ�
 
 ## 注意
 
-- 13 个条目：packages、patches、skills\n- compose: none
+- 詳細ページは 4 段：ソフトウェア、DSH プラグイン（索引ソースの案内付き）、パッチ、スキル。項目は NixKits README に合わせる
+- `compose`: none

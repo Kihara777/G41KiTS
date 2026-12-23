@@ -1,7 +1,7 @@
 # tile_links
 中文 | [English](../en/tile_links.md) | [日本語](../ja/tile_links.md)
 
-短链接磁贴。
+软件下载链接磁贴。
 
 ## 基本信息
 

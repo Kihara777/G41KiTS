@@ -1,7 +1,7 @@
 # tile_links
 [中文](../zh/tile_links.md) | English | [日本語](../ja/tile_links.md)
 
-Short links tile.
+Software download links tile.
 
 ## Info
 

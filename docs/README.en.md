@@ -109,7 +109,7 @@ Homepage tiles, app list, short link system.
 | Module | Description | Docs |
 |--------|-------------|------|
 | apps | Application list tile — homepage entry for all services | [docs/en/tile_apps.md](en/tile_apps.md) |
-| links | Short link system proxied through Redis API | [docs/en/tile_links.md](en/tile_links.md) |
+| links | External software download links tile — official downloads for common tools | [docs/en/tile_links.md](en/tile_links.md) |
 | shortlinks | Dynamic short links proxied through Redis API | [docs/en/shortlinks.md](en/shortlinks.md) |
 
 ## External Tool Links
@@ -129,7 +129,7 @@ Static link tiles on the homepage pointing to external downloads (no Docker serv
 
 | Module | Description | Docs |
 |--------|-------------|------|
-| flake | Personal Nix flake repository — custom packages, overlays, NixOS modules | [docs/en/tile_flake.md](en/tile_flake.md) |
+| flake | Personal Nix flake repo — packages, patches, NixOS modules, DSH plugins, and AI coding-assistant skills | [docs/en/tile_flake.md](en/tile_flake.md) |
 | bilibili | Bilibili space — virtual streamer introduction | [docs/en/tile_bilibili.md](en/tile_bilibili.md) |
 | mail | MailKits — Cloudflare Email Workers transparent proxy | [docs/en/tile_mail.md](en/tile_mail.md) |
 | kihara777 | GitHub profile — projects, contributions & contact | [docs/en/tile_kihara777.md](en/tile_kihara777.md) |

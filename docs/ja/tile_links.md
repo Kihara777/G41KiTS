@@ -1,7 +1,7 @@
 # tile_links
 [中文](../zh/tile_links.md) | [English](../en/tile_links.md) | 日本語
 
-短縮リンクタイル。
+ソフトウェア入手リンクタイル。
 
 ## 基本情報
 

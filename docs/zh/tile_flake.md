@@ -1,7 +1,7 @@
 # tile_flake
 中文 | [English](../en/tile_flake.md) | [日本語](../ja/tile_flake.md)
 
-Nix flake 仓库 — 自定义包、overlay、NixOS 模块
+个人 Nix flake 仓库 — 软件、补丁、NixOS 模块、DSH 插件与 AI 编码助手的技能合集
 
 ## 基本信息
 
@@ -20,4 +20,5 @@ Nix flake 仓库 — 自定义包、overlay、NixOS 模块
 
 ## 注意
 
-- 13 个条目：packages、patches、skills\n- compose: none
+- 详情页分四段：软件、DSH 插件（含索引源提示）、补丁、技能；条目随 NixKits README 同步
+- `compose`: none

@@ -109,7 +109,7 @@ nginx リバースプロキシを通じて公開されるユーザー向けサ�
 | モジュール | 説明 | ドキュメント |
 |-----------|------|-------------|
 | apps | アプリ一覧タイル — 全サービスのホームページ入口 | [docs/ja/tile_apps.md](ja/tile_apps.md) |
-| links | Redis API 経由の短縮リンクシステム | [docs/ja/tile_links.md](ja/tile_links.md) |
+| links | 外部ソフトウェア入手リンクタイル — 定番ツールの公式ダウンロード | [docs/ja/tile_links.md](ja/tile_links.md) |
 | shortlinks | Redis API 経由の動的短縮リンク | [docs/ja/shortlinks.md](ja/shortlinks.md) |
 
 ## 外部ツールリンク
@@ -129,7 +129,7 @@ nginx リバースプロキシを通じて公開されるユーザー向けサ�
 
 | モジュール | 説明 | ドキュメント |
 |-----------|------|-------------|
-| flake | 個人 Nix flake リポジトリ — カスタムパッケージ、overlay、NixOS モジュール | [docs/ja/tile_flake.md](ja/tile_flake.md) |
+| flake | 個人 NixOS flake リポジトリ — ソフトウェア、パッチ、NixOS モジュール、DSH プラグインと AI コーディングアシスタント向けスキル集 | [docs/ja/tile_flake.md](ja/tile_flake.md) |
 | bilibili | Bilibili スペース — バーチャル配信者紹介 | [docs/ja/tile_bilibili.md](ja/tile_bilibili.md) |
 | mail | MailKits — Cloudflare Email Workers 透過メールプロキシ | [docs/ja/tile_mail.md](ja/tile_mail.md) |
 | kihara777 | GitHub プロフィール — プロジェクト、貢献、連絡先 | [docs/ja/tile_kihara777.md](ja/tile_kihara777.md) |

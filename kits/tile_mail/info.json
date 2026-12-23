@@ -1,6 +1,6 @@
 {
   "name": "Ma8lKits",
-  "desc": "Mail infrastructure toolkit — self-hosted email stack",
+  "desc": "MailKits — transparent email proxy via Cloudflare Email Workers + Resend",
   "depends": [
     "home"
   ],

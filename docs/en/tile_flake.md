@@ -1,7 +1,7 @@
 # tile_flake
 [中文](../zh/tile_flake.md) | English | [日本語](../ja/tile_flake.md)
 
-Nix flake repository — custom packages, overlays, NixOS modules
+Personal Nix flake repo — packages, patches, NixOS modules, DSH plugins, and AI coding-assistant skills
 
 ## Info
 
@@ -20,4 +20,5 @@ Nix flake repository — custom packages, overlays, NixOS modules
 
 ## Notes
 
-- 13 个条目：packages、patches、skills\n- compose: none
+- Detail page has four sections: packages, DSH plugins (with an index-source hint), patches, skills; entries follow the NixKits README
+- `compose`: none
