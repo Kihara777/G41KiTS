@@ -207,8 +207,73 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits validate test_both',env:{'G41_CI'=>'0'},match:/MissingLocal/)
     run('./g41.sh kits validate test_both',env:{'G41_CI'=>'1'},ok:true)
     run('./g41.sh kits install test_both --dry-run',env:{'G41_CI'=>'1'},match:/MissingLocal/)
+    toggle_fn=File.read('g41.sh').match(/^kits_toggle\(\) \{.*?^\}/m).to_s
+    abort '未能提取 kits_toggle' if toggle_fn.empty?
+    abort unless system('bash','-eo','pipefail','-c', toggle_fn+"\n"+<<~'SH')
+      backend_get() { echo k3s; }
+      k3s_ready() { echo k3s_ready >> toggle.log; }
+      kits_api_loaded() { echo api_loaded >> toggle.log; return 1; }
+      kits_validate() {
+        echo "validate:$*:${G41_CI:-}" >> toggle.log
+        [ "$*" != "" ] && return 0
+        return 1
+      }
+      kits_images() {
+        echo "images:$*" >> toggle.log
+        [ "$*" = "--verify test_both" ] && return 0
+        return 1
+      }
+      kits_reconcile() { echo reconcile >> toggle.log; }
+      kits_publish_content() { echo publish >> toggle.log; }
+      : > toggle.log
+      kits_toggle disable test_both
+      [ -f state/disabled/test_both ]
+      grep -qx 'validate:test_both:1' toggle.log
+      ! grep -q '^images:' toggle.log
+      ! grep -q '^api_loaded' toggle.log
+      grep -qx reconcile toggle.log
+      grep -qx publish toggle.log
+
+      : > toggle.log; rm -f toggle.err
+      if kits_toggle enable test_both 2> toggle.err; then exit 1; fi
+      grep -q 'MissingLocal' toggle.err
+      [ -f state/disabled/test_both ]
+
+      : > toggle.log; mkdir -p state/disabled; : > state/disabled/tile_mail
+      kits_toggle enable tile_mail
+      [ ! -f state/disabled/tile_mail ]
+      ! grep -q '^images:' toggle.log
+
+      : > toggle.log; : > state/disabled/ajar
+      if kits_toggle enable ajar 2> toggle.err; then exit 1; fi
+      [ -f state/disabled/ajar ]
+      grep -qx 'images:--verify ajar' toggle.log
+
+      kits_images() { echo "images:$*" >> toggle.log; return 0; }
+      : > toggle.log
+      kits_toggle enable ajar
+      [ ! -f state/disabled/ajar ]
+      grep -qx 'images:--verify ajar' toggle.log
+      : > state/disabled/test_both
+      rm -f toggle.log toggle.err
+    SH
+    puts '✔ 启停只校验目标：缺 .local 可禁用，内容模块不查镜像，工作负载缺镜像保留标记'
+    images_fn=File.read('g41.sh').scan(/^(?:kits_images|kit_k3s_pod|kit_k3s_group)\(\) \{.*?^\}/m).join("\n")
+    abort '未能提取 kits_images' if images_fn.empty?
+    abort unless system('bash','-eo','pipefail','-c', images_fn+"\n"+<<~'SH')
+      k3s() {
+        [ "$1" = ctr ] || return 1
+        grep -rhoE --include='*.yaml' --include='*.yml' 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' kits/*/k3s k3s/reconciler/job.yaml | sort -u | sed 's|^|docker.io/|'
+      }
+      out=$(kits_images --verify bt)
+      printf '%s\n' "$out" | grep -q '都存在于本机'
+      out=$(kits_images --verify tile_mail)
+      printf '%s\n' "$out" | grep -q '都存在于本机'
+    SH
+    puts '✔ 镜像核对：模块范围按 Pod 组，且不要求可单模块部署'
     run('./g41.sh kits fixture remove test_both',ok:true)
     abort unless Dir['state/fixtures/test_both-*/hidden/hello.txt'].size == 1
+    abort '移除夹具后仍残留禁用标记' if File.exist?('state/disabled/test_both')
     Dir.mkdir('kits/test_service')
     run('./g41.sh kits validate')
     run('./g41.sh kits fixture remove test_service')
@@ -218,6 +283,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits disable bt --dry-run',match:/共享/)
     run('./g41.sh kits upgrade tracker --to')
     run('./g41.sh kits rollback tracker --to 1.2.3')
+    run('./g41.sh kits rollback tracker',match:/没有可回退的上一版记录/)
     original = File.read('kits/tracker/info.json')
     run('./g41.sh kits upgrade tracker --to 1.2.3',writes:['build'])
     abort unless File.read('kits/tracker/info.json') == original && !File.exist?('state/versions/tracker.prev')

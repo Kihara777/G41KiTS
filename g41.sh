@@ -1289,12 +1289,21 @@ kits_images() {
 
   # 仓库侧：清单引用了哪些 tag
   # reconciler 的 Job 不在 kits/ 下；它也是 g41k3s/ 镜像，必须一起校验。
-  local refs dirs=(kits/*/k3s)
+  # 模块范围是整个 Pod 组：共享 Pod 的镜像 tag 可能写在同组另一个模块的清单里
+  # （bt 的 tag 在 aria2 的 deployment.yaml）。这里用 validate 而不是 only：
+  # 只回答「这些清单引用的镜像在不在」，不裁决能否单模块部署。
+  local refs dirs=() gm targets=()
   if [ -n "$only" ]; then
-    node develop/module-plan.mjs only "$only" || return 1
-    dirs=("kits/$only/k3s")
+    node develop/module-plan.mjs validate "$only" || return 1
+    for gm in $(kit_k3s_group "$only"); do
+      if [ -d "kits/$gm/k3s" ]; then dirs+=("kits/$gm/k3s"); fi
+    done
+  else
+    dirs=(kits/*/k3s)
   fi
-  refs=$(grep -rhoE --include='*.yaml' --include='*.yml' 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' "${dirs[@]}" k3s/reconciler/job.yaml | sort -u) || return 2
+  targets=(k3s/reconciler/job.yaml)
+  if [ "${#dirs[@]}" -gt 0 ]; then targets+=("${dirs[@]}"); fi
+  refs=$(grep -rhoE --include='*.yaml' --include='*.yml' 'g41k3s/[A-Za-z0-9_-]+:[A-Za-z0-9._+-]+' "${targets[@]}" | sort -u) || return 2
   if [ -z "$refs" ]; then
     echo "ERROR: 清单里没有任何 g41k3s/ 镜像引用 —— 没能验到"; return 2
   fi
@@ -1469,9 +1478,23 @@ kits_toggle() {
   if [ "$op" = enable ] && [ ! -f "$marker" ]; then echo "$m 未禁用"; return 1; fi
   if [ -n "$dry" ]; then echo "dry-run：$op $m，未写标记"; return 0; fi
   [ "$(backend_get)" = k3s ] && k3s_ready || { echo '需要可访问的 k3s 后端'; return 2; }
-  kits_api_loaded || return $?
-  kits_images --verify || return $?
-  G41_CI=0 kits_validate || return 1
+  # 启停只校验目标模块。无关模块缺 .local / 缺镜像，或 API 源码漂移，都不该把
+  # 「禁用坏模块 / 重新启用它」堵死。disable 不要求目标 .local 存在，也不看镜像；
+  # enable 的 .local 由 module-plan enable 检查，目标有清单时只核对所在 Pod 组镜像。
+  if [ "$op" = disable ]; then
+    G41_CI=1 kits_validate "$m" || return 1
+  else
+    G41_CI=0 kits_validate "$m" || return 1
+    if [ -d "kits/$m/k3s" ]; then
+      local wl="" wf
+      for wf in "kits/$m/k3s"/*.yaml "kits/$m/k3s"/*.yml; do
+        if [ -f "$wf" ]; then wl=1; break; fi
+      done
+      if [ -n "$wl" ]; then
+        kits_images --verify "$m" || return $?
+      fi
+    fi
+  fi
   mkdir -p state/disabled || return 1
   if [ "$op" = disable ]; then
     pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json") || return 1

@@ -1,5 +1,5 @@
 // 仅操作本地发布状态。夹具移出 kits 后保留归档，不递归删除现场内容。
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { plan } from './module-plan.mjs';
 const [op, m, arg, ...rest] = process.argv.slice(2);
@@ -25,7 +25,9 @@ function fixture() {
     mkdirSync('state/fixtures',{recursive:true});
     const archive = `state/fixtures/${m}-${Date.now()}`;
     renameSync(dir,archive);
-    console.log(`夹具已移出 kits，现场保留在 ${archive}`);
+    const marker = `state/disabled/${m}`, hadMarker = existsSync(marker);
+    if (hadMarker) rmSync(marker,{force:true});
+    console.log(`夹具已移出 kits，现场保留在 ${archive}${hadMarker ? '；已清理残留禁用标记' : ''}`);
   }
 }
 function release() {
@@ -35,7 +37,11 @@ function release() {
   plan(m,offline ? 'validate' : 'only');
   const file = `${dir}/info.json`, prev = `state/versions/${m}.prev`;
   const before = read(file), info = JSON.parse(before), cur = info.version ?? 'local';
-  const to = rollback ? read(prev).trim() : rest[0];
+  let to;
+  if (rollback) {
+    check(existsSync(prev), `没有可回退的上一版记录：${prev}`);
+    to = read(prev).trim();
+  } else to = rest[0];
   check(/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(to) && to !== cur, '版本无效或未变化');
   const changes = new Map();
   const pattern = new RegExp(`^(\\s*image:\\s*["']?g41k3s/${m}:)([A-Za-z0-9_.-]+)`, 'gm');
