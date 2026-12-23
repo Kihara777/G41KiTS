@@ -262,6 +262,17 @@ function applyAll(report, only) {
     const n = d.spec.replicas ?? 1, s = d.status ?? {};
     return n > 0 && s.observedGeneration === d.metadata.generation && s.updatedReplicas === n && s.availableReplicas === n && s.readyReplicas === n;
   };
+  // 不仅说「Degraded」，还说差在哪一项：副本数对不上、代际没观测到，还是 Deployment 不存在。
+  const degradedDetail = (mod, d) => {
+    if (!d) return "Deployment 不存在";
+    const n = d.spec.replicas ?? 1, s = d.status ?? {};
+    const parts = [];
+    if (s.observedGeneration !== d.metadata.generation) parts.push(`observedGeneration ${s.observedGeneration ?? 0}/${d.metadata.generation}`);
+    if ((s.updatedReplicas ?? 0) !== n) parts.push(`updated ${s.updatedReplicas ?? 0}/${n}`);
+    if ((s.readyReplicas ?? 0) !== n) parts.push(`ready ${s.readyReplicas ?? 0}/${n}`);
+    if ((s.availableReplicas ?? 0) !== n) parts.push(`available ${s.availableReplicas ?? 0}/${n}`);
+    return parts.join(", ") || "not ready";
+  };
   // 存量未就绪只记录，不阻塞其他模块的发布；本次新建/变更/回退的必须就绪。
   const before = deployments();
   for (const [layout, entries] of Object.entries(site)) {
@@ -300,7 +311,7 @@ function applyAll(report, only) {
         } catch (error) { console.error(`${deployment}: ${error.message}`); }
       }
       if (phaseFor(mod) === 'Degraded') {
-        console.error(`${deployment}: Degraded${must ? '' : '（非本次引入，不阻塞全量发布）'}`);
+        console.error(`${deployment}: Degraded（${degradedDetail(mod, live.get(deployment))}）${must ? '' : '（非本次引入，不阻塞全量发布）'}`);
         if (must) process.exitCode = 1;
       }
     }
@@ -323,9 +334,11 @@ function applyAll(report, only) {
       generation = JSON.parse(kubectl(["apply", "-f", "-", "-o", "json"], JSON.stringify(manifest))).metadata.generation;
     }
     const phase = phaseFor(mod);
+    const detail = phase === 'Degraded' ? degradedDetail(mod, live.get(deployment)) : '';
+    const message = `${crName}: ${phase}${detail ? `（${detail}）` : ''}`;
     if (only && phase !== 'Ready') process.exitCode = 1;
     if (phase !== 'Ready' || only) console.log(`${crName}: ${phase}`);
-    if (phase !== cur?.status?.phase || needApply || cur.status?.observedGeneration !== generation) {
+    if (phase !== cur?.status?.phase || needApply || cur.status?.observedGeneration !== generation || cur.status?.conditions?.[0]?.message !== message) {
       const now = new Date().toISOString();
       kubectl(["patch", "module", crName, "-n", "g41", "--subresource=status", "--type=merge",
         "-p", JSON.stringify({ status: {
@@ -335,7 +348,7 @@ function applyAll(report, only) {
             type: "Ready",
             status: phase === "Ready" ? "True" : "False",
             reason: phase,
-            message: `${crName}: ${phase}`,
+            message,
             lastTransitionTime: now,
           }],
         } })]);

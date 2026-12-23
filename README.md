@@ -27,7 +27,7 @@ cp .env.example .env
 **日常运维**（在部署机上跑）：
 
 ```bash
-./g41.sh kits status --cluster   # 现状账：版本 / Pod 组 / 清单镜像 / 内容键 + 集群实际镜像
+./g41.sh kits status --cluster   # 现状账：状态 / 版本 / Pod 组 / 清单镜像 / 内容键 + 集群实际镜像
 ./g41.sh kits health             # 体检：镜像存在性 / drift / 内容种子 / api 源码 / 站点可访问
 ./g41.sh kits ui                 # / 搜索，p 按 phase 排序，Esc 取消或清除，q 退出
 ./g41.sh kits upgrade <模块> --to <版本> # 记录上一版再改版本

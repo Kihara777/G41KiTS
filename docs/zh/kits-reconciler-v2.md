@@ -43,7 +43,7 @@ status:
 
 `kits deploy` 的宿主步骤用 `kits content`、`kits api-src` 生成并应用 `g41-content`、`g41-api-src`。全量 Job 写 `nginx-conf-{zones,upstreams,servers,locations}`、工作负载和模块 CR。单模块 `kits reconcile <m>` 传 `--only <m>`，只写同名独立 Deployment、可选同名 Service 以及该模块 CR，不改共享资源、不清理其他 CR。
 
-`MissingLocal` 或冲突可能在写入前就失败，旧 CR 不一定变化。phase 是最近一次协调观测：禁用为 `Disabled`，无工作负载的启用模块可为 `Ready`；工作负载查 Deployment 的 generation 与更新、可用、就绪副本数，未满足时为 `Degraded`。不等待应用端点，不证明页面生效。全量协调对本次新建、变更或从 `Ready` 回退的工作负载未就绪返回非零；存量未就绪只警告，不阻塞其他模块。
+`MissingLocal` 或冲突可能在写入前就失败，旧 CR 不一定变化。phase 是最近一次协调观测：禁用为 `Disabled`，无工作负载的启用模块可为 `Ready`；工作负载查 Deployment 的 generation 与更新、可用、就绪副本数，未满足时为 `Degraded`；condition message 写出具体差距（Deployment 不存在、observedGeneration 或 updated/ready/available 不符），差距变化会重新 patch。不等待应用端点，不证明页面生效。全量协调对本次新建、变更或从 `Ready` 回退的工作负载未就绪返回非零；存量未就绪只警告，不阻塞其他模块。
 
 ## 五、验收场景
 

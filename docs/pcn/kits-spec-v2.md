@@ -40,7 +40,7 @@
 
 ## 六・状態台帳（CRD `Module`）
 
-`kits status` 読取目録、`kits status --cluster` 追加集団観測。`kubectl -n g41 get modules` 之 phase 為最近調整時記録、非常時監視。参照[調整器](kits-reconciler-v2.md)。
+`kits status` 読取目録與 `state/disabled/<m>`（`STATE` 列表示 enabled/disabled）、`kits status --cluster` 追加集団観測、非 Ready 之 Module 行 phase 後附 condition message（如 `Degraded` 之具体差）。`kubectl -n g41 get modules` 之 phase 為最近調整時記録、非常時監視。参照[調整器](kits-reconciler-v2.md)。
 
 ## 七・core 包
 

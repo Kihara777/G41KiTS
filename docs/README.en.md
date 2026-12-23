@@ -27,7 +27,7 @@ cp .env.example .env
 **Day-to-day operations** (run on the deploy host):
 
 ```bash
-./g41.sh kits status --cluster   # ledger: version / pod group / manifest image / content keys + live images
+./g41.sh kits status --cluster   # ledger: state / version / pod group / manifest image / content keys + live images
 ./g41.sh kits health             # health: image presence / drift / content seed / api source / site reachability
 ./g41.sh kits ui                 # / search, p sort by phase, Esc cancel or clear, q quit
 ./g41.sh kits upgrade <module> --to <version> # record the previous version, then bump

@@ -43,7 +43,7 @@
 
 ## 六、状态账本（CRD `Module`）
 
-`kits status` 主表读目录，`kits status --cluster` 加集群观测。`kubectl -n g41 get modules` 的 phase 是最近协调快照，不是持续监测；详情见[协调器](kits-reconciler-v2.md)。
+`kits status` 主表读目录与 `state/disabled/<m>`（`STATE` 列显示 enabled/disabled）；`kits status --cluster` 加集群观测，非 Ready 的 Module 行在 phase 后附 condition message（如 `Degraded` 的具体差距）。`kubectl -n g41 get modules` 的 phase 是最近协调快照，不是持续监测；详情见[协调器](kits-reconciler-v2.md)。
 
 ## 七、core 包
 

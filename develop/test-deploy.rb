@@ -41,6 +41,11 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
           bad=ready.merge(metadata:{name:'broken',generation:2},status:{observedGeneration:2,updatedReplicas:1,readyReplicas:0,availableReplicas:0})
           puts JSON.generate(items: ENV['DEGRADED'] ? [bad] : [ready]*3)
         when 'deploy' then puts ready.to_json
+        when 'modules'
+          puts JSON.generate(items:[
+            {metadata:{name:'ajar'},status:{phase:'Degraded',conditions:[{message:'ajar: Degraded（ready 0/1, available 0/1）'}]}},
+            {metadata:{name:'tile-mail'},status:{phase:'Ready',conditions:[{message:'tile-mail: Ready'}]}}
+          ])
         when 'secret' then exit 0
         when 'pods' then puts JSON.generate(items:[{spec:{containers:[]}}])
         when 'cm'
@@ -117,7 +122,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     abort "部署锁未拒绝并发：#{out}#{err}" unless st.exitstatus == 1 && out.include?('已有部署正在进行')
     puts '✔ 部署互斥锁：已有部署进行中时拒绝 (0 写入)'
     run('./g41.sh kits deploy ajar',env:{'FAIL_WAIT'=>'1'},writes:one,match:/logs ok/)
-    run('./g41.sh kits deploy ajar',env:{'NOT_READY'=>'1'},writes:one.map{|l| l.sub('Ready','Degraded')})
+    run('./g41.sh kits deploy ajar',env:{'NOT_READY'=>'1'},writes:one.map{|l| l.sub('Ready','Degraded')},match:%r{Degraded（ready 0/1, available 0/1）})
     run('./g41.sh kits deploy ajar --replace-api',match:/只用于全量部署/)
     run('./g41.sh kits deploy ajar',env:{'ACTIVE'=>'1'},match:/已有协调任务/)
     run('./g41.sh kits deploy ajar --dry-run',ok:true)
@@ -274,6 +279,9 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits fixture remove test_both',ok:true)
     abort unless Dir['state/fixtures/test_both-*/hidden/hello.txt'].size == 1
     abort '移除夹具后仍残留禁用标记' if File.exist?('state/disabled/test_both')
+    FileUtils.touch('state/disabled/tile_mail')
+    run('./g41.sh kits status',ok:true,match:/^tile_mail\s+disabled\s/m)
+    FileUtils.rm_f('state/disabled/tile_mail')
     Dir.mkdir('kits/test_service')
     run('./g41.sh kits validate')
     run('./g41.sh kits fixture remove test_service')
@@ -333,6 +341,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits health',env:probe.merge('INLINE'=>'1'),match:/面板脚本/)
     run('./g41.sh kits health',env:probe.merge('STALE'=>'1'),match:/不是当前种子/)
     run('./g41.sh kits health',env:probe.merge('DEGRADED'=>'1'),match:/工作负载未就绪：broken/)
+    run('./g41.sh kits status ajar --cluster',ok:true,env:probe,match:%r{ajar\tDegraded\tajar: Degraded（ready 0/1, available 0/1）})
     FileUtils.mkdir_p('state'); File.write('state/health-allow-degraded',"broken\n")
     run('./g41.sh kits health',ok:true,env:probe.merge('DEGRADED'=>'1'),match:/声明豁免/)
     FileUtils.rm_f('state/health-allow-degraded')
@@ -372,7 +381,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     puts '✔ 全量协调：停用目标只缩容、CR Disabled，tracker Service 唯一，回收受管旧 CR'
     FileUtils.rm_f('.applied')
     output, status = Open3.capture2e({'NOT_READY'=>'1'},'node','develop/reconcile.mjs','--apply')
-    abort output if status.success? || !output.include?('Degraded')
+    abort output if status.success? || !output.include?('Degraded') || !output.include?('ready 0/1')
     puts '✔ 全量有未就绪工作负载：拒绝成功'
     FileUtils.rm_f('.applied')
     output, status = Open3.capture2e({'PREEXISTING'=>'1'},'node','develop/reconcile.mjs','--apply')

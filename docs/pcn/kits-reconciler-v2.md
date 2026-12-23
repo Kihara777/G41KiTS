@@ -43,7 +43,7 @@ status:
 
 `kits deploy` 宿主側以 `kits content` 與 `kits api-src` 生成適用 `g41-content`、`g41-api-src`。全体 Job 書込 `nginx-conf-{zones,upstreams,servers,locations}`、workload 與 CR。`kits reconcile <m>` 伝入 `--only <m>`、只書込同名独立 Deployment、任意同名 Service 與対象 CR。不改共有資源、不削他 CR。
 
-`MissingLocal` 又競合可能書込前停止、旧 CR 不変。phase 最近観測：無効時 `Disabled`、有効且無 workload 可為 `Ready`。有 workload 時確認 Deployment 世代、更新・利用可能・準備済複製数、不足時 `Degraded`。不保証端点応答與頁面反映。全体調整、今回作成・変更又 `Ready` 後退 workload 未準備者返非零。既存 `Degraded` 只警告、不阻他 module。
+`MissingLocal` 又競合可能書込前停止、旧 CR 不変。phase 最近観測：無効時 `Disabled`、有効且無 workload 可為 `Ready`。有 workload 時確認 Deployment 世代、更新・利用可能・準備済複製数、不足時 `Degraded`；condition message 書具体差（Deployment 不在、observedGeneration 或 updated/ready/available 不合），差変即再 patch。不保証端点応答與頁面反映。全体調整、今回作成・変更又 `Ready` 後退 workload 未準備者返非零。既存 `Degraded` 只警告、不阻他 module。
 
 ## 五・検収場景
 

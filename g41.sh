@@ -1216,9 +1216,9 @@ kits_status() {
   done
 
   [ -z "$only" ] || node develop/module-plan.mjs validate "$only" || return 1
-  printf '%-14s %-8s %-10s %-24s %s\n' MODULE VERSION POD IMAGES CONTENT
-  printf '%-14s %-8s %-10s %-24s %s\n' ------ ------- --- ------ -------
-  local m d ver pod img content
+  printf '%-14s %-8s %-8s %-10s %-24s %s\n' MODULE STATE VERSION POD IMAGES CONTENT
+  printf '%-14s %-8s %-8s %-10s %-24s %s\n' ------ ----- ------- --- ------ -------
+  local m d ver pod img content state
   for d in kits/*/; do
     m=$(basename "$d")
     [ -f "$d/info.json" ] || continue
@@ -1246,8 +1246,9 @@ kits_status() {
     [ -d "$d/i18n" ] && content="${content}i18n($(ls "$d"i18n/*.json 2>/dev/null | wc -l | tr -d ' ')) "
     [ -d "$d/data" ] && content="${content}data($(ls "$d"data/*.json 2>/dev/null | wc -l | tr -d ' ')) "
     [ -n "$content" ] || content="-"
+    if [ -f "state/disabled/$m" ]; then state=disabled; else state=enabled; fi
 
-    printf '%-14s %-8s %-10s %-22s %s\n' "$m" "$ver" "$pod" "$img" "$content"
+    printf '%-14s %-8s %-8s %-10s %-22s %s\n' "$m" "$state" "$ver" "$pod" "$img" "$content"
   done
 
   if [ -n "$cluster" ]; then
@@ -1258,12 +1259,12 @@ kits_status() {
     local kc="kubectl"; command -v kubectl >/dev/null 2>&1 || kc="k3s kubectl"
     local target=""
     [ -z "$only" ] || target="${pod//_/-}"
-    $kc get deploy -n g41 -o json | jq -r --arg target "$target" '.items[] | select($target=="" or .metadata.name==$target) | [.metadata.name, "\(.status.readyReplicas // 0)/\(.spec.replicas // 1)", .spec.template.spec.containers[].image] | @tsv' || {
+    $kc get deployments -n g41 -o json | jq -r --arg target "$target" '.items[] | select($target=="" or .metadata.name==$target) | [.metadata.name, "\(.status.readyReplicas // 0)/\(.spec.replicas // 1)", .spec.template.spec.containers[].image] | @tsv' || {
       echo "  没能验到：读不到 Deployment"; return 2; }
     echo
     echo '=== Module（reconciler 的观测状态）==='
     $kc get modules -n g41 -o json 2>/dev/null \
-      | jq -r --arg name "${only//_/-}" '.items[] | select($name=="" or .metadata.name==$name) | "  \(.metadata.name)\t\(.status.phase // "?")"' | sort \
+      | jq -r --arg name "${only//_/-}" '.items[] | select($name=="" or .metadata.name==$name) | "  \(.metadata.name)\t\(.status.phase // "?")" + (if (.status.phase // "") == "Ready" then "" else "\t\(.status.conditions[0]?.message // "")" end)' | sort \
       || { echo "  没能验到：读不到 Module"; return 2; }
   fi
 }

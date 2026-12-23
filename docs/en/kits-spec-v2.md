@@ -43,7 +43,7 @@ Initial `./g41.sh init k3s` tunes the host and deploys in stages. Repeating it c
 
 ## 6. State ledger (CRD `Module`)
 
-`kits status` reads the directory; `kits status --cluster` adds cluster observations. The phase in `kubectl -n g41 get modules` reflects the last reconciliation, not continuous monitoring. See the [reconciler](kits-reconciler-v2.md).
+`kits status` reads the directory and `state/disabled/<m>` (the `STATE` column shows enabled/disabled); `kits status --cluster` adds cluster observations and appends the condition message for non-Ready Module rows (for example the concrete gap behind `Degraded`). The phase in `kubectl -n g41 get modules` reflects the last reconciliation, not continuous monitoring. See the [reconciler](kits-reconciler-v2.md).
 
 ## 7. Core package
 

@@ -27,7 +27,7 @@ cp .env.example .env
 **日常運用**（デプロイ機で実行）：
 
 ```bash
-./g41.sh kits status --cluster   # 台帳：バージョン / Pod グループ / マニフェストのイメージ / コンテンツキー + 実イメージ
+./g41.sh kits status --cluster   # 台帳：状態 / バージョン / Pod グループ / マニフェストのイメージ / コンテンツキー + 実イメージ
 ./g41.sh kits health             # 点検：イメージの存在 / drift / コンテンツシード / api ソース / サイト到達性
 ./g41.sh kits ui                 # / 検索、p phase 順、Esc 取消・解除、q 終了
 ./g41.sh kits upgrade <モジュール> --to <バージョン> # 直前の版を記録してから変更

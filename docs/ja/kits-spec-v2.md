@@ -43,7 +43,7 @@
 
 ## 6. 状態台帳（CRD `Module`）
 
-`kits status` はディレクトリを読み、`kits status --cluster` はクラスタの観測を追加。`kubectl -n g41 get modules` の phase は直近の調整時の値で常時監視ではない。[調整器](kits-reconciler-v2.md)参照。
+`kits status` はディレクトリと `state/disabled/<m>` を読み（`STATE` 列は enabled/disabled）、`kits status --cluster` はクラスタの観測を追加し、Ready でない Module 行の phase の後に condition message（`Degraded` の具体的な不足など）を付ける。`kubectl -n g41 get modules` の phase は直近の調整時の値で常時監視ではない。[調整器](kits-reconciler-v2.md)参照。
 
 ## 7. core パッケージ
 

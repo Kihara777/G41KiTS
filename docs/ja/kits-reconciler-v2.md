@@ -43,7 +43,7 @@ status:
 
 `kits deploy` のホスト側で `kits content` と `kits api-src` により `g41-content`、`g41-api-src` を生成・適用。全体 Job は `nginx-conf-{zones,upstreams,servers,locations}`、ワークロード、CR を書く。`kits reconcile <m>` は `--only <m>` を渡し、同名の独立 Deployment、任意の同名 Service、対象 CR のみを書く。共有資源の変更や他 CR の削除はしない。
 
-`MissingLocal` や競合では書込前に止まり、古い CR が残り得る。phase は観測値。無効時は `Disabled`。ワークロードなしなら有効時 `Ready` になり得る。Deployment は世代と更新・利用可能・準備済みの各レプリカ数を確認し、不足時は `Degraded`。接続先の応答やページ反映は保証しない。全体調整は、今回作成・変更したワークロードや `Ready` から後退したワークロードが未準備なら非零。既存の `Degraded` は警告のみで、他のモジュールを阻まない。
+`MissingLocal` や競合では書込前に止まり、古い CR が残り得る。phase は観測値。無効時は `Disabled`。ワークロードなしなら有効時 `Ready` になり得る。Deployment は世代と更新・利用可能・準備済みの各レプリカ数を確認し、不足時は `Degraded`。condition message に具体的な不足（Deployment 不在、observedGeneration や updated/ready/available の不一致）を書き、不足が変化すれば再 patch する。接続先の応答やページ反映は保証しない。全体調整は、今回作成・変更したワークロードや `Ready` から後退したワークロードが未準備なら非零。既存の `Degraded` は警告のみで、他のモジュールを阻まない。
 
 ## 5. 受け入れシナリオ
 
