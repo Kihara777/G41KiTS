@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-24（模块声明校验加固）
+
+**摘要**：`kits validate` 提前拒绝坏的 `persist`、`local.to` 与 `site-only`/`inject` 缺项，避免拖到启停或运行时才失败。
+
+- `module-plan` 校验 `persist` 只接受 `.name` 形目录名、`survive` 须为布尔；`local.to` 不得含 `..`，没有 `persist` 时不允许声明 `to`。
+- `kind: site-only` 必须有 `site/*.conf` 或非空 `site.layout`；`inject` 必须有存在的 `inject.from` 目录与 `inject.configmap`。
+- 隔离回归用 ajar/tile_mail 的坏声明逐项断言；四语模块指南同步。
+
+| 提交 | 说明 |
+|------|------|
+| `3db3f2c` | 模块声明校验：坏 persist/local.to 与 site-only/inject 缺项在 validate 阶段拒绝 |
+
 ## 2026-12-23（按钮随文字自适应）
 
 **摘要**：首页头部与模块页顶栏按钮取消固定宽度、按文字伸缩，320px 的英文/日语不再越界；补浏览器断言。

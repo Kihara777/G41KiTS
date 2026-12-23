@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (stricter module declaration validation)
+
+**Summary**: `kits validate` now rejects bad `persist`, `local.to`, and missing `site-only`/`inject` structure before enable/disable or runtime failures.
+
+- `module-plan` validates `persist` as a `.name` directory only, with boolean `survive`; `local.to` cannot contain `..` and requires a declared `persist`.
+- `kind: site-only` must have `site/*.conf` or a non-empty `site.layout`; `inject` must have an existing `inject.from` directory and `inject.configmap`.
+- Isolated regression asserts each bad declaration via ajar/tile_mail; the four-language module guide is updated.
+
+| Commit | Description |
+|------|------|
+| `3db3f2c` | 模块声明校验：坏 persist/local.to 与 site-only/inject 缺项在 validate 阶段拒绝 |
+
 ## 2026-12-23 (buttons size to their text)
 
 **Summary**: Header and module-page buttons drop fixed widths and fit their text, so English/Japanese no longer overflow at 320px; browser assertions cover it.

@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-24（モジュール宣言検査の強化）
+
+**概要**：`kits validate` は不正な `persist`、`local.to`、`site-only`/`inject` の欠落を起動・停止や実行時まで遅らせず拒否する。
+
+- `module-plan` は `persist` を `.name` 形のディレクトリ名のみ、`survive` を真偽値に限定。`local.to` は `..` を含めず、`persist` 宣言時のみ許可する。
+- `kind: site-only` は `site/*.conf` か非空の `site.layout`、`inject` は実在する `inject.from` ディレクトリと `inject.configmap` を要求する。
+- 隔離回帰は ajar/tile_mail の不正宣言を個別に検査し、四言語のモジュール指南を同期した。
+
+| コミット | 説明 |
+|------|------|
+| `3db3f2c` | 模块声明校验：坏 persist/local.to 与 site-only/inject 缺项在 validate 阶段拒绝 |
+
 ## 2026-12-23（ボタンを文字に合わせる）
 
 **概要**：ヘッダーとモジュール頁のボタンを固定幅から外して文字幅に合わせ、320px の英語・日本語でもはみ出さないようにし、ブラウザ検査を追加した。
