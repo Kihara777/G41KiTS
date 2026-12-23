@@ -44,9 +44,9 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
 .lang-menu:not(.open){visibility:hidden}
 .h-title{font-size:3.5rem;font-weight:200;letter-spacing:8px;line-height:1;text-transform:uppercase}
 .h-controls{grid-column:2;grid-row:1;display:flex;gap:.3rem;flex-shrink:0;align-items:flex-start}
-.h-btn{background:transparent;color:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.15);width:2rem;height:2rem;font-size:.7rem;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;padding:0}
+.h-btn{background:transparent;color:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.15);min-width:2rem;height:2rem;font-size:.7rem;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;padding:0 .4rem;white-space:nowrap;box-sizing:border-box}
 .h-btn:hover{color:#fff;border-color:rgba(255,255,255,.4)}
-.h-controls a.h-btn{font-size:.9rem;color:#bde9ff;width:3rem}
+.h-controls a.h-btn{font-size:.9rem;color:#bde9ff;min-width:3rem;padding:0 .65rem}
 .lang-drop{position:relative}
 .lang-menu{position:absolute;top:100%;right:0;margin-top:.25rem;flex-direction:row;gap:.15rem;background:rgba(0,0,0,.85);border:1px solid rgba(255,255,255,.15);padding:.25rem;opacity:0;transform:translateY(-.3rem);pointer-events:none;transition:opacity .15s ease,transform .15s ease}
 .lang-menu.open{opacity:1;transform:translateY(0);pointer-events:auto;display:flex}
