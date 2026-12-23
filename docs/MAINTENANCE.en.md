@@ -2,6 +2,19 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-23 (module toggles and image scope)
+
+**Summary**: Toggles check only the target module, removing collateral blocks from unrelated gaps and API drift; image scope follows Pod groups; fixture and rollback hygiene.
+
+- `kits disable` is no longer blocked by the target's missing `.local` input, unrelated modules' `.local` or images, or API source drift; `kits enable` checks only the target's `.local` and the image references of its Pod group.
+- `kits images --verify <m>` collects image references by Pod group and no longer requires the module to be independently deployable; image tags in shared Pods are no longer missed.
+- Removing a fixture cleans up its leftover `state/disabled/<m>` marker; `kits rollback` reports clearly when `state/versions/<m>.prev` is missing.
+- Isolated regression covers disabling with missing `.local`, content enable without image checks, workload enable retaining the marker when images are missing, Pod-group image verification and fixture cleanup.
+
+| Commit | Description |
+|------|------|
+| `7e0d8ad` | 模块启停只校验目标模块，镜像核对按 Pod 组；夹具清理禁用标记、rollback 缺记录明确报错 |
+
 ## 2026-12-22 (module audit: deployment scope, content loading and accessibility)
 
 **Summary**: Fix shared writes during targeted deployments, lingering redirects, and a module page that returned HTTP 200 but did not run.

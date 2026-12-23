@@ -2,6 +2,19 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-23（模块启停与镜像范围）
+
+**摘要**：启停只校验目标模块，解除无关缺口与 API 漂移的连带阻塞；镜像范围按 Pod 组；夹具与回退报错收口。
+
+- `kits disable` 不再被目标的缺失 `.local` 输入、无关模块的 `.local`/镜像或 API 源码漂移拦住；`kits enable` 只检查目标 `.local` 与所在 Pod 组镜像。
+- `kits images --verify <m>` 按 Pod 组收镜像引用，不要求模块可单模块部署；共享 Pod 的镜像 tag 不再漏报。
+- 移除验收夹具时清理 `state/disabled/<m>` 残留；`kits rollback` 无 `state/versions/<m>.prev` 时明确报错。
+- 隔离回归覆盖缺 `.local` 的禁用、内容模块启用不查镜像、工作负载缺镜像保留标记、Pod 组镜像核对与夹具清理。
+
+| 提交 | 说明 |
+|------|------|
+| `7e0d8ad` | 模块启停只校验目标模块，镜像核对按 Pod 组；夹具清理禁用标记、rollback 缺记录明确报错 |
+
 ## 2026-12-22（模块复审：发布范围、内容装载与可操作性）
 
 **摘要**：修复发布、装载与界面；补健康可见性、API 置换、精简备份与 metrics。
