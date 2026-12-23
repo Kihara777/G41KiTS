@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-23（终端模块面板）
+
+**摘要**：`kits ui` 表格显示本地 enabled/disabled，详情显示 CR 非 Ready 原因与状态；PTY 回归覆盖两者。
+
+- `kits ui` 新增 `STATE` 列（读 `state/disabled/<m>`）；详情页显示 `state=` 与 Module condition message（如 `Degraded（ready 0/1, available 0/1）`），长消息单独一行避免被 80 列截断。
+- PTY 回归验证禁用列、排序/过滤/详情中的原因行、集群读不到时 `?` 不冒充 Ready。
+- 四语部署手册补状态/原因说明。
+
+| 提交 | 说明 |
+|------|------|
+| `ee1b423` | kits ui 显示本地 enabled/disabled 状态与 CR 未就绪原因，补 PTY 回归 |
+
 ## 2026-12-23（模块状态可见性）
 
 **摘要**：`kits status` 主表显示 enabled/disabled；`--cluster` 的 Module 行附条件消息；reconciler 的 Degraded 写出具体差距并在差距变化时重写。

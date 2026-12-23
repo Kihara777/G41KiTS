@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-23（端末モジュールパネル）
+
+**概要**：`kits ui` の表にローカルの enabled/disabled を表示し、詳細に CR の Ready でない理由と状態を出す。PTY 回帰は両方を確認する。
+
+- `kits ui` に `STATE` 列を追加（`state/disabled/<m>` を読む）。詳細は `state=` と Module の condition message（例 `Degraded（ready 0/1, available 0/1）`）を表示し、長いメッセージは 80 列で切れないよう別行にする。
+- PTY 回帰は無効列、並替・絞込・詳細の理由行、クラスタ読取不能時に `?` を出して Ready と偽らないことを確認する。
+- 四言語の配備マニュアルに状態・理由の表示を追記した。
+
+| コミット | 説明 |
+|------|------|
+| `ee1b423` | kits ui 显示本地 enabled/disabled 状态与 CR 未就绪原因，补 PTY 回归 |
+
 ## 2026-12-23（モジュール状態の可視性）
 
 **概要**：`kits status` 主表に enabled/disabled を表示し、`--cluster` の Module 行に condition message を付ける。reconciler の Degraded は具体的な不足を書き、変化時に再 patch する。

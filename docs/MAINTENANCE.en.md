@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-23 (terminal module panel)
+
+**Summary**: `kits ui` shows local enabled/disabled in the table and the CR non-Ready reason and state in details; PTY regression covers both.
+
+- `kits ui` adds a `STATE` column (from `state/disabled/<m>`); the detail view shows `state=` and the Module condition message (for example `Degraded（ready 0/1, available 0/1）`), with long messages on a separate line so 80 columns do not truncate them.
+- PTY regression covers the disabled column, reason lines in sort/filter/detail, and `?` instead of Ready when the cluster is unreadable.
+- The four-language deploy playbook documents the state/reason display.
+
+| Commit | Description |
+|------|------|
+| `ee1b423` | kits ui 显示本地 enabled/disabled 状态与 CR 未就绪原因，补 PTY 回归 |
+
 ## 2026-12-23 (module state visibility)
 
 **Summary**: `kits status` shows enabled/disabled in the main table; `--cluster` Module rows append the condition message; reconciler Degraded states record the exact gap and repatch when it changes.
