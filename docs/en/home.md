@@ -45,13 +45,13 @@ sit at even 72° spacing, **dot size is fixed**, the colour is `--wp-amber`, and
 attention). A **visible** "読み込み中 / Loading" line sits under the ring (static, bilingual: i18n has
 not been read yet at that point).
 
-**The animation is a three-phase cycle** (3.6 s; every dot makes its own journey):
+**The animation is a three-phase cycle** (4.6 s: enter → one full turn → exit):
 
 | Phase | Implementation | Criterion (one cycle of sampling) |
 |-------|----------------|-----------------------------------|
-| Enter | each dot fades in at the start of its own journey | every dot appears (`opacity 0 → 1`) |
-| Spin | **each dot travels around the circle itself** (`g41-travel`, eased so it speeds up and slows down); the five differ only by negative delays | the angle advances monotonically; **the angle *between* dots changes** (measured span 81.8°, versus 0.0° for a rigidly rotating ring) |
-| Exit | each dot fades out at the end of its journey | every dot disappears (`opacity 1 → 0`); visible count `5 →…→ 0 →…→ 5` |
+| Enter | each dot fades in at the start of the cycle (`g41-life` 0→8%); delays 0/.08/.16/.24/.32 s | every dot appears (`opacity 0 → 1`) |
+| Spin | 14%–80%: each dot travels a **single full turn 360°** (`g41-travel`, eased); delays keep the chain staggered | the angle advances monotonically once from 0° to 360°; **the angle *between* dots changes** with easing (not rigid same-speed rotation; v4 was 0.0°) |
+| Exit | 80%–88% fades out; 88%–100% all hidden before the next cycle | every dot disappears (`opacity 1 → 0`); visible count `5 →…→ 0`; cycle 4.6 s |
 
 **"The angle between dots changes" is the dividing line**: one revision (v4) implemented the three phases
 as "the whole ring rotates rigidly + each dot pulses its opacity" — the dots never moved relative to each
@@ -61,6 +61,8 @@ other, the relative angle stayed at 0.0°, and the criteria of the day (count, d
 come back equal. Under `prefers-reduced-motion` both animations are off — five static dots, evenly
 spaced at 72°, all lit.
 
+**Loading-screen preview**: the `Load` button beside `Modules` in the header rebuilds the same `#g41-loading` with `is-preview`, makes the main view `inert`, and shows a `Back` button under the ring (`Esc` also exits). This replays enter/spin/exit and the splash line without a reload; labels use the `ui` keys `nav_loading`, `loading_preview`, and `loading_back`.
+
 **Text localisation**: the splash line must be readable **before any JS and any extra request**, so it is
 substituted server-side by `Accept-Language` (`map` + `sub_filter`, first language wins, the same rule
 as `G41.js`'s `detectLang`).
@@ -68,6 +70,7 @@ as `G41.js`'s `detectLang`).
 | State | Switched by | What shows |
 |-------|-------------|------------|
 | Booting | nothing (CSS only) | amber five-dot ring, centred in the viewport |
+| Preview | click "Load" in the header | rebuilds `#g41-loading`, main view inert, `Back` or Esc exits |
 | Ready | `revealApp()`, called from `applyStatus()` | the ring is dismissed **first**, then `requestAnimationFrame` adds the entrance class and fades in |
 | Boot failed | `bootFailed()` | the ring is replaced by "読み込みに失敗しました / Failed to load" plus the real error text |
 

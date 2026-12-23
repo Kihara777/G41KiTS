@@ -47,6 +47,7 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
 .h-btn{background:transparent;color:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.15);min-width:2rem;height:2rem;font-size:.7rem;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;padding:0 .4rem;white-space:nowrap;box-sizing:border-box}
 .h-btn:hover{color:#fff;border-color:rgba(255,255,255,.4)}
 .h-controls a.h-btn{font-size:.9rem;color:#bde9ff;min-width:3rem;padding:0 .65rem}
+.h-controls #g41-loading-preview{font-size:.8rem;color:#bde9ff}
 .lang-drop{position:relative}
 .lang-menu{position:absolute;top:100%;right:0;margin-top:.25rem;flex-direction:row;gap:.15rem;background:rgba(0,0,0,.85);border:1px solid rgba(255,255,255,.15);padding:.25rem;opacity:0;transform:translateY(-.3rem);pointer-events:none;transition:opacity .15s ease,transform .15s ease}
 .lang-menu.open{opacity:1;transform:translateY(0);pointer-events:auto;display:flex}
@@ -100,7 +101,7 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
 #g41-loading.is-done{opacity:0;pointer-events:none}
 #g41-loading.is-failed{color:rgba(255,255,255,.75)}
 #g41-loading.is-failed .g41-ring{display:none}
-/* ═══ 启动环 v5（2026-10-12 第四轮反馈）═══
+/* ═══ 启动环 v6（2026-12-24：进入 → 转一整圈 → 退出）═══
    她的原话：「这个动画效果完全错了」「每个圆点的大小应该是固定的」「分为进场、旋转、退场」。
    v4 把「三阶段」做成了**整环刚性旋转 + 每点透明度脉冲**——点与点之间根本不动，
    相对角度恒为 0.0°，而我当时看不出来（旧判据只量点数/点径/角度单调，v4 全过 ✗）。
@@ -109,15 +110,15 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
    顺序不乱（这就是「各自为政」与「连贯」的分界），而**相邻角间距随快慢收放**。
    点径全程不变：动画只动 transform 与 opacity。 */
 .g41-ring{--dot:clamp(9px,1.7vmin,15px);position:relative;width:clamp(5.5rem,24vmin,11rem);height:clamp(5.5rem,24vmin,11rem)}
-.g41-ring i{position:absolute;inset:0;animation:g41-travel 3.6s cubic-bezier(.45,.05,.55,.95) infinite}
-.g41-ring i::after{content:"";position:absolute;left:50%;top:0;width:var(--dot);height:var(--dot);margin-left:calc(var(--dot) / -2);border-radius:50%;background:currentColor;animation:g41-life 3.6s linear infinite}
+.g41-ring i{position:absolute;inset:0;animation:g41-travel 4.6s cubic-bezier(.45,.05,.55,.95) infinite both}
+.g41-ring i::after{content:"";position:absolute;left:50%;top:0;width:var(--dot);height:var(--dot);margin-left:calc(var(--dot) / -2);border-radius:50%;background:currentColor;animation:g41-life 4.6s linear infinite both}
 .g41-ring i:nth-child(1),.g41-ring i:nth-child(1)::after{animation-delay:0s}
-.g41-ring i:nth-child(2),.g41-ring i:nth-child(2)::after{animation-delay:-.14s}
-.g41-ring i:nth-child(3),.g41-ring i:nth-child(3)::after{animation-delay:-.28s}
-.g41-ring i:nth-child(4),.g41-ring i:nth-child(4)::after{animation-delay:-.42s}
-.g41-ring i:nth-child(5),.g41-ring i:nth-child(5)::after{animation-delay:-.56s}
-@keyframes g41-travel{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-@keyframes g41-life{0%{opacity:0}10%{opacity:1}72%{opacity:1}84%{opacity:0}100%{opacity:0}}
+.g41-ring i:nth-child(2),.g41-ring i:nth-child(2)::after{animation-delay:.08s}
+.g41-ring i:nth-child(3),.g41-ring i:nth-child(3)::after{animation-delay:.16s}
+.g41-ring i:nth-child(4),.g41-ring i:nth-child(4)::after{animation-delay:.24s}
+.g41-ring i:nth-child(5),.g41-ring i:nth-child(5)::after{animation-delay:.32s}
+@keyframes g41-travel{0%,14%{transform:rotate(0deg)}80%,100%{transform:rotate(360deg)}}
+@keyframes g41-life{0%{opacity:0}8%{opacity:1}80%{opacity:1}88%,100%{opacity:0}}
 /* 動きを減らす設定の利用者には**静止したリング**（五点を 72° ずつ等間隔に置いて止める）。
    回さないだけで「読み込み中」の意味は保つ（文案は下に出る）。 */
 @media (prefers-reduced-motion:reduce){
@@ -133,6 +134,10 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
 .g41-load-txt{margin:0;font-size:.95rem;font-weight:300;letter-spacing:.08em;line-height:1.7;text-align:center;color:rgba(255,255,255,.85)}
 .g41-load-msg{max-width:min(30rem,86vw);text-align:center;font-size:.9rem;font-weight:300;line-height:1.7;color:rgba(255,255,255,.8)}
 .g41-load-msg .code{display:block;margin-top:.5rem;font-family:'Cascadia Code','Fira Code',monospace;font-size:.72rem;color:rgba(255,255,255,.45);word-break:break-all}
+.g41-load-status{display:flex;flex-direction:column;align-items:center;gap:1.4rem}
+.g41-load-back{margin-top:.4rem;min-height:2.75rem;padding:.5rem 1.4rem;font:inherit;font-size:.95rem;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.35);border-radius:.35rem;cursor:pointer}
+.g41-load-back:hover{border-color:rgba(255,255,255,.7)}
+.g41-load-back:focus-visible{outline:3px solid var(--wp-amber);outline-offset:2px}
 /* ═══════════ tiles.css（自 2026-10-12 起内联于此） ═══════════ */
 /* ═══════════ CSS: tiles ═══════════ */
 .tile-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;padding:.8rem;box-sizing:border-box}
@@ -242,6 +247,7 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
       <button id="g41-metrics" lang="zh" type="button" aria-haspopup="dialog" aria-controls="g41-metrics-modal" disabled>系统指标 · 面板未加载</button>
       <div class="h-controls">
         <a class="h-btn" lang="zh" href="/modules.html" title="模块状态" aria-label="模块状态">模块</a>
+        <button id="g41-loading-preview" class="h-btn" type="button" title="加载界面" aria-label="加载界面" disabled>加载</button>
         <div class="lang-drop">
           <button id="g41-lang" class="h-btn" title="Language">JA</button>
           <div id="g41-lang-menu" class="lang-menu"></div>

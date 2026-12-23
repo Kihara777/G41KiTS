@@ -4,6 +4,7 @@
   const rows = byId('rows');
   const summary = byId('meta') || byId('g41-module-summary');
   const preview = byId('g41-metrics');
+  const loadingPreview = byId('g41-loading-preview');
   const body = byId('g41-metrics-body');
   const dialog = byId('g41-metrics-modal');
   const langSelect = byId('lang-select');
@@ -21,6 +22,7 @@
     metrics_redis: 'Redis', metrics_redis_value: '{keys} 键 · {mem}', metrics_api_uptime: 'API 运行时间',
     metrics_api_rss: 'API 进程内存', metrics_invalid: '指标数据无效', metrics_err_time: '缺少有效的采样时间',
     duration_dh: '{d}天 {h}时 {m}分', value_unknown: '未知', nav_modules: '模块',
+    nav_loading: '加载', loading_preview: '加载界面', loading_back: '返回',
     modules_title: '模块状态', modules_back: '返回首页', modules_refresh: '重新读取快照',
     modules_snapshot: '模块快照 {time} · 共 {total} 个 · {status}。不代表实时 Pod 健康。',
     modules_status_unreadable: '集群读取未确认，阶段未知',
@@ -69,6 +71,13 @@
     setText('g41-modules-link', T.metrics_modules_link);
     const nav = document.querySelector('a.h-btn[href="/modules.html"]');
     if (nav) { nav.textContent = T.nav_modules; nav.title = T.nav_modules; nav.setAttribute('aria-label', T.nav_modules); }
+    if (loadingPreview) {
+      loadingPreview.textContent = T.nav_loading;
+      loadingPreview.title = T.loading_preview;
+      loadingPreview.setAttribute('aria-label', T.loading_preview);
+    }
+    const loadBack = byId('g41-loading-back');
+    if (loadBack) loadBack.textContent = T.loading_back;
     if (preview) preview.setAttribute('lang', lang);
     if (dialog) dialog.setAttribute('lang', lang);
     setText('mods-title', T.modules_title);
@@ -198,6 +207,48 @@
     if (dialog && dialog.open) loadModules();
   }
 
+  let previewKey = null;
+  function closeLoadingPreview() {
+    const layer = byId('g41-loading');
+    if (!layer || !layer.classList.contains('is-preview')) return;
+    layer.remove();
+    const app = byId('g41-app');
+    if (app) app.inert = false;
+    if (previewKey) { document.removeEventListener('keydown', previewKey); previewKey = null; }
+    if (loadingPreview) loadingPreview.focus();
+  }
+  function showLoadingPreview() {
+    const old = byId('g41-loading');
+    if (old) old.remove();
+    const layer = document.createElement('div');
+    layer.id = 'g41-loading';
+    layer.className = 'is-preview';
+    const status = document.createElement('div');
+    status.className = 'g41-load-status';
+    status.setAttribute('role', 'status');
+    const ring = document.createElement('div');
+    ring.className = 'g41-ring';
+    ring.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 5; i++) ring.appendChild(document.createElement('i'));
+    const txt = document.createElement('p');
+    txt.className = 'g41-load-txt';
+    txt.textContent = '読み込み中 / Loading';
+    status.append(ring, txt);
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.id = 'g41-loading-back';
+    back.className = 'g41-load-back';
+    back.textContent = T.loading_back;
+    back.addEventListener('click', closeLoadingPreview);
+    layer.append(status, back);
+    document.body.appendChild(layer);
+    const app = byId('g41-app');
+    if (app) app.inert = true;
+    previewKey = e => { if (e.key === 'Escape') { e.preventDefault(); closeLoadingPreview(); } };
+    document.addEventListener('keydown', previewKey);
+    back.focus();
+  }
+
   async function setLang(next) {
     if (!LANGS.includes(next)) return;
     if (next === lang) { if (langSelect) langSelect.value = lang; return; }
@@ -223,6 +274,7 @@
     if (!preview) return;
     preview.disabled = false;
     preview.onclick = () => { if (dialog) { dialog.showModal(); refresh(); } };
+    if (loadingPreview) { loadingPreview.disabled = false; loadingPreview.onclick = showLoadingPreview; }
     byId('g41-metrics-refresh').onclick = refresh;
     byId('g41-metrics-close').onclick = () => dialog.close();
     dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
