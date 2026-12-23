@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-23 (buttons size to their text)
+
+**Summary**: Header and module-page buttons drop fixed widths and fit their text, so English/Japanese no longer overflow at 320px; browser assertions cover it.
+
+- Header `.h-btn` uses `min-width` + padding + `nowrap`, so the nav link grows with `Modules`/`モジュール`; the module-page top bar uses a wrapping `.mods-bar` instead of fixed widths.
+- The 320px browser regression asserts header buttons keep `scrollWidth <= clientWidth` within the viewport in English and Japanese, and the module-page bar/document do not overflow horizontally.
+
+| Commit | Description |
+|------|------|
+| `b36ac78` | 头部与模块页按钮按文字自适应，320px 的 en/ja 不再越界并补回归 |
+
 ## 2026-12-23 (terminal module panel)
 
 **Summary**: `kits ui` shows local enabled/disabled in the table and the CR non-Ready reason and state in details; PTY regression covers both.
