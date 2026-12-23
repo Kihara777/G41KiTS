@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-23 (module state visibility)
+
+**Summary**: `kits status` shows enabled/disabled in the main table; `--cluster` Module rows append the condition message; reconciler Degraded states record the exact gap and repatch when it changes.
+
+- `kits status` gains a `STATE` column (read from `state/disabled/<m>`); the `--cluster` Module section prints the condition message for non-Ready rows.
+- Reconciler Degraded messages include the concrete reason: missing Deployment, or observedGeneration/updated/ready/available replica differences; a reason-only change patches again.
+- Isolated regression covers the STATE column, `status ajar --cluster` reason output and the NOT_READY `ready 0/1, available 0/1` message.
+
+| Commit | Description |
+|------|------|
+| `794fc84` | 模块状态可见性：kits status 显示禁用状态与 Module 条件原因，reconciler 的 Degraded 写明具体差距 |
+
 ## 2026-12-23 (module toggles and image scope)
 
 **Summary**: Toggles check only the target module, removing collateral blocks from unrelated gaps and API drift; image scope follows Pod groups; fixture and rollback hygiene.

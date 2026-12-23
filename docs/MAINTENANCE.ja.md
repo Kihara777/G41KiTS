@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-23（モジュール状態の可視性）
+
+**概要**：`kits status` 主表に enabled/disabled を表示し、`--cluster` の Module 行に condition message を付ける。reconciler の Degraded は具体的な不足を書き、変化時に再 patch する。
+
+- `kits status` に `STATE` 列を追加（`state/disabled/<m>` を読む）。`kits status --cluster` の Module 節は Ready でない行に condition message を出す。
+- reconciler の Degraded メッセージに具体的原因（Deployment 不在、observedGeneration/updated/ready/available の差）を含める。phase が同じでも理由が変われば再 patch する。
+- 隔離回帰は STATE 列、`status ajar --cluster` の理由出力、NOT_READY の `ready 0/1, available 0/1` メッセージを確認する。
+
+| コミット | 説明 |
+|------|------|
+| `794fc84` | 模块状态可见性：kits status 显示禁用状态与 Module 条件原因，reconciler 的 Degraded 写明具体差距 |
+
 ## 2026-12-23（モジュール起動停止とイメージ範囲）
 
 **概要**：起動・停止は対象モジュールだけを検査し、無関係な欠落や API のずれによる巻き添えを解除。イメージ範囲は Pod グループ単位。フィクスチャと後退のエラー整理。

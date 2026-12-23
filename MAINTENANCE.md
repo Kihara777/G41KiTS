@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-23（模块状态可见性）
+
+**摘要**：`kits status` 主表显示 enabled/disabled；`--cluster` 的 Module 行附条件消息；reconciler 的 Degraded 写出具体差距并在差距变化时重写。
+
+- `kits status` 增 `STATE` 列（读 `state/disabled/<m>`）；`kits status --cluster` 的 Module 段对非 Ready 行打印 condition message。
+- reconciler 的 Degraded 消息包含具体原因：Deployment 不存在，或 observedGeneration/updated/ready/available 副本数差异；只改原因不改 phase 也会重新 patch。
+- 隔离回归覆盖 STATE 列、`status ajar --cluster` 的原因输出、NOT_READY 的 `ready 0/1, available 0/1` 消息。
+
+| 提交 | 说明 |
+|------|------|
+| `794fc84` | 模块状态可见性：kits status 显示禁用状态与 Module 条件原因，reconciler 的 Degraded 写明具体差距 |
+
 ## 2026-12-23（模块启停与镜像范围）
 
 **摘要**：启停只校验目标模块，解除无关缺口与 API 漂移的连带阻塞；镜像范围按 Pod 组；夹具与回退报错收口。
