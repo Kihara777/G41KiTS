@@ -47,7 +47,7 @@ The module name becomes part of K8s object names: the CR name replaces `_` with 
 | `inject` | template injection (blc user templates) |
 | omit `kind` | base or bypass components without a CR (nginx/home/redis/hy2) |
 
-`core` is not a valid `kind`. CR creation follows the declaration; dns is infrastructure but currently declares `both`. Separate safeguards control enablement.
+`core` is not a valid `kind`. CR creation follows the declaration; dns is infrastructure but currently declares `both`. Separate safeguards control enablement. `kits validate` also requires `site-only` modules to have `site/*.conf` or a non-empty `site.layout`, and `inject` modules an existing `inject.from` directory plus `inject.configmap`.
 
 ## 4. v2 fields in `info.json`
 
@@ -68,8 +68,8 @@ The module name becomes part of K8s object names: the CR name replaces `_` with 
   (default 999, home is 0); `stage: "draft"` keeps the module out of nginx.
 - **`k3s`**: `pod` groups containers into one Pod; `containers`/`services` are this module's
   contribution. Duplicate container names block reconciliation.
-- **`local`**: missing inputs block application (`MissingLocal`). In `{"file":"config.ini","to":"config.ini"}`, `to` is relative to persist. Verify the actual hostPath; a declaration is not a copy operation.
-- **`persist`**: string (`.ad`) or object. `kits disable` retains the directory. `kits enable` does not overwrite newer data from a backup.
+- **`local`**: missing inputs block application (`MissingLocal`). In `{"file":"config.ini","to":"config.ini"}`, `to` is relative to persist (no `..`) and requires a declared `persist`. Verify the actual hostPath; a declaration is not a copy operation.
+- **`persist`**: string (`.ad`) or object; only `.name` directory names are accepted and `survive`, when present, must be boolean. `kits disable` retains the directory. `kits enable` does not overwrite newer data from a backup.
 - **`depends`**: still used for install order. `requires` is implemented for reconcile order
   only and is validated to point at an existing module.
 - **`docker`**: legacy compose abbreviations. For builds see the [playbook](deploy-playbook.md).

@@ -52,7 +52,7 @@ kits/<m>/
 | `inject` | 注入模板类（blc 的用户模板） | `blct_tts` |
 | 不填 `kind` | 基础或旁路组件，不创建模块 CR | nginx/home/redis/hy2 |
 
-`core` 不是合法的 `kind`。是否写 CR 看实际声明；例如 dns 虽是基础服务，当前仍声明 `both`。是否允许单独启停另受保护规则约束。
+`core` 不是合法的 `kind`。是否写 CR 看实际声明；例如 dns 虽是基础服务，当前仍声明 `both`。是否允许单独启停另受保护规则约束。`kits validate` 还要求 `site-only` 有 `site/*.conf` 或非空 `site.layout`，`inject` 有存在的 `inject.from` 目录和 `inject.configmap`。
 
 ## 4. `info.json` 的 v2 字段
 
@@ -75,8 +75,8 @@ kits/<m>/
 - **`k3s`**：`pod` 是同组容器共享的 pod 名（download = aria2 + bt）；`containers`/`services`
   是该模块贡献的容器与 Service；`hostPath`/`secret` 是可选的挂载声明。
 - **`local`**：部署者私有文件的声明。**缺失就是 `MissingLocal`，workload 不会被 apply**。
-  如 `{"file":"config.ini","to":"config.ini"}`，`to` 是 persist 目录内的相对路径。声明不是复制动作，须另查 hostPath 实际文件。
-- **`persist`**：字符串（`.ad`）或对象（`{ "dir": ".lc", "survive": true }`）。
+  如 `{"file":"config.ini","to":"config.ini"}`，`to` 是 persist 目录内的相对路径（不含 `..`），且没有声明 `persist` 时不允许有 `to`。声明不是复制动作，须另查 hostPath 实际文件。
+- **`persist`**：字符串（`.ad`）或对象（`{ "dir": ".lc", "survive": true }`）；只接受 `.name` 形目录名，`survive` 如存在须为布尔值。
   `kits disable` 保留原目录，`kits enable` 不用备份覆盖新数据。
 - **`depends`**：`kits install` 先去重检查依赖链，导出目标工作负载包，再全量协调一次。
 - **`requires`**：**已实现**——reconcile 的拓扑顺序（被依赖的先 apply）；`kits validate`

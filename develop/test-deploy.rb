@@ -387,6 +387,26 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     output, status = Open3.capture2e({'PREEXISTING'=>'1'},'node','develop/reconcile.mjs','--apply')
     abort output unless status.success? && output.include?('非本次引入')
     puts '✔ 存量未就绪只记录，不阻塞其他模块'
+    ajar = 'kits/ajar/info.json'
+    ajar_base = JSON.parse(File.read(ajar))
+    [
+      [{'persist'=>'../escape'}, /persist 路径无效/],
+      [{'persist'=>{'dir'=>'.ok','survive'=>'yes'}}, /persist.survive/],
+      [{'local'=>[{'file'=>'x','to'=>'../y'}]}, /local to 路径无效/],
+      [{'local'=>[{'file'=>'x','to'=>'y'}]}, /local 的 to 需要先声明 persist/],
+    ].each do |extra,pat|
+      File.write(ajar, ajar_base.merge(extra).to_json)
+      run('./g41.sh kits validate ajar',env:{'G41_CI'=>'1'},match:pat)
+    end
+    File.write(ajar, ajar_base.to_json)
+    tm = 'kits/tile_mail/info.json'
+    tm_base = JSON.parse(File.read(tm))
+    File.write(tm, tm_base.merge('kind'=>'site-only').to_json)
+    run('./g41.sh kits validate tile_mail',env:{'G41_CI'=>'1'},match:/site-only 但没有 site/)
+    File.write(tm, tm_base.merge('kind'=>'inject').to_json)
+    run('./g41.sh kits validate tile_mail',env:{'G41_CI'=>'1'},match:/kind=inject 需要/)
+    File.write(tm, tm_base.to_json)
+    puts '✔ 声明校验：persist/local.to/site-only/inject 缺项在 validate 阶段拒绝'
     f = 'kits/tile_flake/info.json'
     File.write(f,JSON.parse(File.read(f)).merge('requires'=>['tile_flake']).to_json)
     run('./g41.sh kits validate tile_flake',match:/依赖环/)

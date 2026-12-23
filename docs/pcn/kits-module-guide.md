@@ -44,7 +44,7 @@ kits/<m>/
 | `inject` | template 注入（blc 利用者 template） |
 | 省略 `kind` | 無 CR 基礎・迂回部品（nginx/home/redis/hy2） |
 
-`core` 非合法 `kind`。CR 作成依宣言。dns 雖基礎服務、現宣言 `both`。単独啓停另有保護。
+`core` 非合法 `kind`。CR 作成依宣言。dns 雖基礎服務、現宣言 `both`。単独啓停另有保護。`kits validate` 亦要求 `site-only` 有 `site/*.conf` 或非空 `site.layout`、`inject` 有存在之 `inject.from` 目録與 `inject.configmap`。
 
 ## 四・`info.json` v2 字段
 
@@ -62,8 +62,8 @@ kits/<m>/
 - **`content`**：此模組提供内容型。`kits content` 及 `kits validate` 読。宣言無時内容無（file 存在）。
 - **`site`**：断片 `site/` 推測。`prefix` nginx file 名接頭辞（既定 999、home 0）。`stage: "draft"` nginx 不入。
 - **`k3s`**：`pod` 同 Pod 集約群名。同 Pod 容器名重複時阻止調整。
-- **`local`**：欠落時 `MissingLocal`、不適用 workload。`{"file":"config.ini","to":"config.ini"}` 之 `to` 為 persist 内相対経路。宣言非複写、要確認 hostPath 実体。
-- **`persist`**：文字列（`.ad`）又 object。`kits disable` 原地保留、`kits enable` 不以旧備份上書新資料。
+- **`local`**：欠落時 `MissingLocal`、不適用 workload。`{"file":"config.ini","to":"config.ini"}` 之 `to` 為 persist 内相対経路（無 `..`）、且無 `persist` 宣言時不得有 `to`。宣言非複写、要確認 hostPath 実体。
+- **`persist`**：文字列（`.ad`）又 object；只受 `.name` 形目録名，`survive` 若有須為布林。`kits disable` 原地保留、`kits enable` 不以旧備份上書新資料。
 - **`depends`**：導入順使用。`requires` reconcile 順専用、存在模組指先検証。
 - **`docker`**：旧 compose 略称。構築参照[配備手順](deploy-playbook.md)。
 - **`provides`**：削除済。型台帳 `kits/types.json`。

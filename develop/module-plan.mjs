@@ -42,16 +42,36 @@ export function plan(target, mode = 'validate') {
     }
     const workload = existsSync(`${base}/k3s`) && readdirSync(`${base}/k3s`).some(f => /\.ya?ml$/.test(f));
     if (['service','both'].includes(info.kind)) check(workload, `${m}: 缺少 k3s 清单`);
+    const pdir = typeof info.persist === 'string' ? info.persist : info.persist?.dir;
+    if (info.persist !== undefined && info.persist !== null) {
+      check(typeof info.persist === 'string' || (typeof info.persist === 'object' && !Array.isArray(info.persist)), `${m}: persist 应为字符串或对象`);
+      check(typeof pdir === 'string' && /^\.[A-Za-z0-9_-]+$/.test(pdir), `${m}: persist 路径无效（应为 .name）`);
+      if (typeof info.persist === 'object') check(info.persist.survive === undefined || typeof info.persist.survive === 'boolean', `${m}: persist.survive 应为布尔值`);
+    }
+    if (info.kind === 'site-only') {
+      const siteDir = `${base}/site`;
+      const hasConfs = existsSync(siteDir) && readdirSync(siteDir).some(f => f.endsWith('.conf'));
+      const hasLayout = Array.isArray(info.site?.layout) && info.site.layout.length > 0;
+      check(hasConfs || hasLayout, `${m}: kind=site-only 但没有 site/*.conf 或非空 site.layout`);
+    }
+    if (info.kind === 'inject') {
+      check(info.inject && typeof info.inject === 'object' && typeof info.inject.from === 'string' && typeof info.inject.configmap === 'string' && info.inject.configmap.trim(),
+        `${m}: kind=inject 需要 inject.from 与 inject.configmap`);
+      check(existsSync(`${base}/${info.inject.from}`), `${m}: inject.from 目录不存在`);
+    }
     const paths = new Set();
     for (const entry of info.local ?? []) {
+      check(entry && typeof entry === 'object' && !Array.isArray(entry), `${m}: local 项应为对象`);
       const path = entry.file ?? entry.dir;
       check(typeof path === 'string' && path.split('/').every(s => s && s !== '..' && s !== '.'), `${m}: local 路径无效`);
+      if (entry.to !== undefined) check(typeof entry.to === 'string' && entry.to.split('/').every(s => s && s !== '..' && s !== '.'), `${m}: local to 路径无效`);
       check(!paths.has(path), `${m}: 重复 local ${path}`);
       paths.add(path);
       const src = `${base}/.local/${path}`;
       if (mode === 'enable' && m === target) check(existsSync(src), `${m}: MissingLocal ${path}`);
       if (existsSync(src)) check(entry.dir ? lstatSync(src).isDirectory() : lstatSync(src).isFile(), `${m}: local ${path} 类型不符`);
     }
+    if (!pdir && (info.local ?? []).some(e => e && e.to !== undefined)) check(false, `${m}: local 的 to 需要先声明 persist`);
     if (m === target && ['only','disable','enable'].includes(mode)) {
       const pod = m.replaceAll('_','-');
       check((!info.k3s?.pod || info.k3s.pod === pod) && names.every(other => other === m ||

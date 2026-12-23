@@ -47,7 +47,7 @@ kits/<m>/
 | `inject` | テンプレート注入（blc のユーザーテンプレート） |
 | `kind` 省略 | CR のない基礎・迂回部品（nginx/home/redis/hy2） |
 
-`core` は `kind` の値として無効。CR 作成は宣言に従う。例えば dns は基礎サービスだが現在の宣言は `both`。単独での有効・無効には別途制限がある。
+`core` は `kind` の値として無効。CR 作成は宣言に従う。例えば dns は基礎サービスだが現在の宣言は `both`。単独での有効・無効には別途制限がある。`kits validate` は `site-only` に `site/*.conf` または非空の `site.layout`、`inject` に実在する `inject.from` ディレクトリと `inject.configmap` を要求する。
 
 ## 4. `info.json` の v2 フィールド
 
@@ -68,8 +68,8 @@ kits/<m>/
   （既定 999、home は 0）。`stage: "draft"` は nginx に入れない。
 - **`k3s`**：`pod` は同じ Pod にまとめるグループ名。同じ Pod でコンテナ名が重複すると
   調整が止まる。
-- **`local`**：不足時は `MissingLocal` で適用停止。`{"file":"config.ini","to":"config.ini"}` の `to` は persist 以下の相対パス。宣言は複写ではないため hostPath の実体も確認する。
-- **`persist`**：文字列（`.ad`）またはオブジェクト。`kits disable` は元の場所に残す。`kits enable` は旧バックアップで新しいデータを上書きしない。
+- **`local`**：不足時は `MissingLocal` で適用停止。`{"file":"config.ini","to":"config.ini"}` の `to` は persist 以下の相対パス（`..` 不可）で、`persist` 宣言時のみ使える。宣言は複写ではないため hostPath の実体も確認する。
+- **`persist`**：文字列（`.ad`）またはオブジェクト。`.name` 形のディレクトリ名のみ許可し、`survive` は存在すれば真偽値。`kits disable` は元の場所に残す。`kits enable` は旧バックアップで新しいデータを上書きしない。
 - **`depends`**：導入順に使う。`requires` は reconcile 順のみで、存在するモジュールを指すか検証される。
 - **`docker`**：旧 compose の略称。構築は[配備手順](deploy-playbook.md)参照。
 - **`provides`**：削除済み。型の台帳は `kits/types.json`。
