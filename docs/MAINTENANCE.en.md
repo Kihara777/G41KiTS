@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (home loading ring v8)
+
+**Summary**: Each loading-ring dot now sweeps 720° (two full turns) and exits where it entered, fixing the mirrored exit arc produced by 695°.
+
+- Evidence: real Windows 8 Segoe Boot frames measure about 680–718° per dot (fast segments under-sampled; the full path is 720°) and enter/exit at the same spot; v7 followed the UWP control template's 695° endpoint, which mirrors the exit arc for 5 dots spaced 6° apart.
+- Fix and criteria: endpoint 695°→720° (and the XAML KeySpline mapping of 0%→.433s corrected to .02,.33,.38,.77); `test-ui.mjs` asserts keyframes contain 720deg and not 695deg, and each dot's local 3.217s exit angle returns to its own entry angle (±1.5°); three-language `home.md` synced; `test-ui`, `check-modules` 24 checks, `kits validate`, doc sync, and maintenance-log checks pass.
+
+| Commit | Description |
+|------|------|
+| `68bf0bf` | 主页加载环 v8：每点扫 720° 两整圈，退出回到进入位置（修正 695° 的镜像退出） |
+
 ## 2026-12-24 (home loading ring v7)
 
 **Summary**: The home boot ring now follows Microsoft's Windows 8/WP8 default ProgressRing template: 5 dots, 4.305 s, 167 ms stagger, 695° curves, and hard-cut visibility.
