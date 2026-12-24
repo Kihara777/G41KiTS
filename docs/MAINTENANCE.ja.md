@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-24（ホーム：高コントラストとカラーモード宣言）
+
+**概要**：高コントラスト時に読み込みリングの点を純白に。`color-scheme: dark` と `forced-color-adjust: none` を宣言し、システム高コントラストで `g41-hc` を自動適用する。
+
+- 宣言：`:root{color-scheme:dark}`、`forced-colors` 下で `:root{forced-color-adjust:none}`、高コントラスト用メディアで黒地白点、`.g41-hc` に読み込みリング白点規則。
+- 自動テーマ：`G41.js` が `(forced-colors:active),(prefers-contrast:more)` を監視して `g41-hc` を自動付与。手動ボタンも切替可能（localStorage の `0` で自動を無効化）。
+- 判据：`test-ui` が `colorScheme=dark`、プレビュー白点、強制カラー時の自動 `g41-hc` + `forcedColorAdjust=none` + 黒地白点を検査。三言語 `home.md` 同期。`check-modules` 24 項、文書・記録検査も通過。
+
+| コミット | 説明 |
+|------|------|
+| `3ccf177` | 主页：高对比度下加载环纯白点；声明 color-scheme:dark / forced-color-adjust:none，系统高对比度自动启用 g41-hc |
+
 ## 2026-12-24（ホーム起動リング：全体を反時計回りに 30°）
 
 **概要**：起動リングの図案全体（静止フォールバック配置を含む）を反時計回りに 30° 回転した。各点の軌道、ずらし表示、退出時の回帰は不変。

@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-24（主页：高对比度与颜色模式声明）
+
+**摘要**：高对比度下加载环纯白点；声明 color-scheme: dark 与 forced-color-adjust: none，系统高对比度自动启用 g41-hc。
+
+- 声明：`:root{color-scheme:dark}`；`forced-colors` 下 `:root{forced-color-adjust:none}`；高对比媒体下加载环黑底白点；`.g41-hc` 补白点规则。
+- 自动主题：`G41.js` 监听 `(forced-colors:active),(prefers-contrast:more)` 自动挂 `g41-hc`；手动按钮仍可开关（`0` 可关闭自动）。
+- 判据：`test-ui` 验 `colorScheme=dark`、强色下自动 `g41-hc` + `forcedColorAdjust=none` + 黑底白点；三语 `home.md` 同步；`check-modules` 24 项与校验通过。
+
+| 提交 | 说明 |
+|------|------|
+| `3ccf177` | 主页：高对比度下加载环纯白点；声明 color-scheme:dark / forced-color-adjust:none，系统高对比度自动启用 g41-hc |
+
 ## 2026-12-24（主页加载环：整体逆时针 30°）
 
 **摘要**：启动环整个图案（含静止降级布局）逆时针旋转 30°，点的轨迹、错峰显隐与退出回位不变。

@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (home: high contrast and color-mode declarations)
+
+**Summary**: Pure-white loading dots in high contrast; `color-scheme: dark` and `forced-color-adjust: none` declared; system high contrast auto-enables `g41-hc`.
+
+- Declarations: `:root{color-scheme:dark}`; `:root{forced-color-adjust:none}` under forced colors; white dots on black ring in high-contrast media; `.g41-hc` loading-ring white-dot rules.
+- Auto theme: `G41.js` watches `(forced-colors:active),(prefers-contrast:more)` and adds `g41-hc`; manual button still toggles (localStorage `0` opts out).
+- Criteria: `test-ui` checks `colorScheme=dark`, white preview dots, auto `g41-hc` + `forcedColorAdjust=none` + black/white ring; three-language `home.md` synced; `check-modules` 24 checks and doc/log checks pass.
+
+| Commit | Description |
+|------|------|
+| `3ccf177` | 主页：高对比度下加载环纯白点；声明 color-scheme:dark / forced-color-adjust:none，系统高对比度自动启用 g41-hc |
+
 ## 2026-12-24 (home loading ring: 30° CCW overall tilt)
 
 **Summary**: The whole boot-ring pattern (including the static reduced-motion layout) now rotates 30° counter-clockwise, keeping each dot's path, staggered visibility, and return-to-entry exit unchanged.
