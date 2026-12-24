@@ -101,14 +101,18 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
 #g41-loading.is-done{opacity:0;pointer-events:none}
 #g41-loading.is-failed{color:rgba(255,255,255,.75)}
 #g41-loading.is-failed .g41-ring{display:none}
-/* ═══ 启动环 v7（2026-12-24：照微软 Windows 8/WP8 默认 ProgressRing 模板）═══
+/* ═══ 启动环 v8（2026-12-24：照微软 Windows 8/WP8 默认 ProgressRing 模板）═══
    官方默认样式与模板（Learn「ProgressRing styles and templates」）：
    5 个同径点（默认 Small；Large 才显示第 6 点，正式版开机环是 5 点）；
    每点一条独立 RotateTransform 曲线，错峰 167ms（0/.167/.334/.501/.668s）；
    周期 4.305s = E5 的 BeginTime .668s + 动画尾 3.47s（模板按 6 点算到 .835+3.47）；
    单点在本地 0s 出现、3.21s→3.22s **硬切**隐藏，直到周期结束；没有淡入淡出；
-   角度从 -110° 起（每点依次再减 6°）连续扫 695° 到 585°（每点同样再减 6°），
-   中间 6 段关键帧带多组 KeySpline；没有「停在 0°/360°」的段落；
+   角度从 -110° 起（每点依次再减 6°），走 **720°（两整圈）**回到各自起点退出：
+   真实 Windows 8 启动主题的 Segoe Boot 帧实测每点扫过约 680–718°（个别帧落在快段，
+   少采到一点；完整行程是两整圈），从哪进就从哪出；模板里的 585° 终值（只扫 695°）
+   在 5 点、间距 6° 时会让退出弧与进入弧呈镜像（她发现的）。
+   中间 6 段关键帧带多组 KeySpline（KeySpline 属于**到达该关键帧**的那一段，
+   所以 0% 用 .433s 帧的 0.02,0.33,0.38,0.77）；没有「停在 0°/360°」的段落；
    点的大小和半径全程不变，只有 transform 与 opacity 在动。
    旧 v6 的「淡入→360°→淡出」不是官方机制；点径也曾被误记成「头大尾小」——官方全部同径。 */
 .g41-ring{--dot:clamp(9px,1.7vmin,15px);position:relative;width:clamp(5.5rem,24vmin,11rem);height:clamp(5.5rem,24vmin,11rem)}
@@ -120,13 +124,13 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
 .g41-ring i:nth-child(4){--start:-128deg;--delay:.501s}
 .g41-ring i:nth-child(5){--start:-134deg;--delay:.668s}
 @keyframes g41-angle{
-  0%{transform:rotate(var(--start));animation-timing-function:cubic-bezier(.13,.21,.1,.7)}
+  0%{transform:rotate(var(--start));animation-timing-function:cubic-bezier(.02,.33,.38,.77)}
   10.058%{transform:rotate(calc(var(--start) + 120deg));animation-timing-function:linear}
   27.875%{transform:rotate(calc(var(--start) + 203deg));animation-timing-function:cubic-bezier(.57,.17,.95,.75)}
   37.561%{transform:rotate(calc(var(--start) + 315deg));animation-timing-function:cubic-bezier(0,.19,.07,.72)}
   46.852%{transform:rotate(calc(var(--start) + 467deg));animation-timing-function:linear}
   64.646%{transform:rotate(calc(var(--start) + 549deg));animation-timing-function:cubic-bezier(0,0,.95,.37)}
-  74.727%,100%{transform:rotate(calc(var(--start) + 695deg))}
+  74.727%,100%{transform:rotate(calc(var(--start) + 720deg))}
 }
 @keyframes g41-life{0%{opacity:1}74.564%{opacity:1}74.797%{opacity:0}100%{opacity:0}}
 /* 動きを減らす設定の利用者には**静止したリング**（五点を 72° ずつ等間隔に置いて止める）。

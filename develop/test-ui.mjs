@@ -111,16 +111,26 @@ try {
   assert.deepEqual(motion.delays, ['0s', '0.167s', '0.334s', '0.501s', '0.668s'])
   assert.equal(new Set(motion.widths).size, 1)
   assert.match(motion.angleKf, /rotate\(var\(--start\)\)/)
-  assert.match(motion.angleKf, /695deg/)
+  assert.match(motion.angleKf, /720deg/)
+  assert.doesNotMatch(motion.angleKf, /695deg/)
   assert.match(motion.angleKf, /cubic-bezier/)
   assert.match(motion.lifeKf, /opacity:\s*0/)
   assert.match(motion.lifeKf, /opacity:\s*1/)
-  // 官方模板的错峰显隐：0.8s 五点全在；3.5s 只剩后三点；4.0s 全隐；4.4s 只重点第一点。
+  // 错峰显隐：0.8s 五点全在；3.5s 只剩后三点；4.0s 全隐；4.4s 只重点第一点。
+  // 退出位置：每点到本地 3.217s 的终点角度必须回到它自己的进入角（720° 两整圈），
+  // 不能变成进入弧的镜像（695° 时就是镜像）。
   const samples = await page.evaluate(() => {
     const ring = document.querySelector('#g41-loading .g41-ring')
     const dots = [...ring.querySelectorAll('i')]
     const anims = document.getAnimations().filter(a => a.effect?.target && ring.contains(a.effect.target))
     anims.forEach(a => a.pause())
+    const norm = deg => ((deg % 360) + 360) % 360
+    const matrixAngle = tr => {
+      const m = tr.match(/matrix\(([^)]+)\)/)
+      if (!m) return null
+      const [a, b] = m[1].split(',').map(Number)
+      return norm(Math.atan2(b, a) * 180 / Math.PI)
+    }
     const at = ms => {
       anims.forEach(a => { a.currentTime = ms })
       return dots.map(d => ({
@@ -128,7 +138,16 @@ try {
         transform: getComputedStyle(d).transform,
       }))
     }
-    const out = {t100: at(100), t800: at(800), t3500: at(3500), t4000: at(4000), t4400: at(4400)}
+    const starts = [-110, -116, -122, -128, -134]
+    const delays = [0, 167, 334, 501, 668]
+    const endings = dots.map((d, i) => {
+      anims.forEach(a => { a.currentTime = delays[i] + 3217 })
+      return {
+        start: norm(starts[i]),
+        exit: matrixAngle(getComputedStyle(d).transform),
+      }
+    })
+    const out = {t100: at(100), t800: at(800), t3500: at(3500), t4000: at(4000), t4400: at(4400), endings}
     anims.forEach(a => a.play())
     return out
   })
@@ -141,6 +160,11 @@ try {
   assert.equal(new Set(samples.t800.map(d => d.transform)).size, 5)
   assert.notDeepEqual(samples.t800.map(d => d.transform), samples.t3500.map(d => d.transform))
   assert.ok(samples.t800.every(d => d.transform !== 'none'))
+  for (const [i, e] of samples.endings.entries()) {
+    assert.ok(e.exit !== null, `第 ${i + 1} 点退出 transform 读不到`)
+    const diff = Math.abs(((e.exit - e.start + 540) % 360) - 180)
+    assert.ok(diff <= 1.5, `第 ${i + 1} 点退出 ${e.exit}° 未回到进入 ${e.start}°`)
+  }
   await page.waitForTimeout(300)
   assert.ok(await loading.isVisible())
   await page.locator('#g41-loading-back').click()

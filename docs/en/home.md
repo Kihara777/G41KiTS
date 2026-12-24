@@ -46,12 +46,12 @@ Static reduced-motion fallback spaces the five dots at 72°; while running, angl
 official curves and are not evenly spaced. A **visible** "読み込み中 / Loading" line sits under the ring (static, bilingual: i18n has
 not been read yet at that point).
 
-**The animation follows Microsoft's Windows 8 / WP8 default `ProgressRing` template** (v7, period **4.305 s**):
+**The animation follows Microsoft's Windows 8 / WP8 default `ProgressRing` template** (v8, period **4.305 s**):
 
 - 5 same-size dots (default Small state; only Large shows a sixth; the shipping Windows 8 boot ring has 5). Each dot has its own rotation curve, staggered by **167 ms** (0/.167/.334/.501/.668 s); period 4.305 s (template uses six dots: .835 s + 3.47 s).
 - A dot appears at local 0 s and is **hard-cut** hidden at 3.21→3.22 s until the cycle ends; there is no fade. Dots enter in sequence (0–.668 s), switch off in sequence from 3.22 s (through 3.888 s), then about 0.42 s is blank before the next cycle.
-- Angles sweep continuously by **695°**, starting at **-110°** for dot 1 (each later dot starts 6° earlier, down to -134°; end 585° minus 6° per dot, to 561°); six keyframe segments carry multiple `KeySpline` curves (non-uniform speed); there is **no hold at 0°/360°**. Dot size and radius stay fixed; only `transform` and `opacity` animate.
-- Criteria (`develop/test-ui.mjs`): animation names `g41-angle` / `g41-life`, duration 4.305 s, starts -110…-134deg and delays 0/.167/.334/.501/.668 s; keyframes contain `--start`, `695deg` and `cubic-bezier`; all five computed dot widths are equal; sampling 0.1/0.8/3.5/4.0/4.4 s gives visible counts 1/5/3/0/1 and all five transforms differ at 0.8 s.
+- Angles sweep continuously by **720° (two full turns)**, starting at **-110°** for dot 1 (each later dot starts 6° earlier, down to -134°), and return to each dot's own start; the official `ProgressRing` control template stops at 695°, which makes exit positions a mirror image of entry positions with 5 dots. Actual Windows 8 boot Segoe Boot frames measure about two full turns per dot (680–718° across sampled frames, i.e. 720° with fast entry/exit gaps), entering and leaving at the same spot, so we use 720°. Six keyframe segments carry multiple `KeySpline` curves (including the 0%→.433s segment's `0.02,0.33,0.38,0.77`); there is **no hold at 0°/360°**. Dot size and radius stay fixed; only `transform` and `opacity` animate.
+- Criteria (`develop/test-ui.mjs`): animation names `g41-angle` / `g41-life`, duration 4.305 s, starts -110…-134deg and delays 0/.167/.334/.501/.668 s; keyframes contain `--start`, `720deg` and `cubic-bezier` (no `695deg`); all five computed dot widths are equal; sampling 0.1/0.8/3.5/4.0/4.4 s gives visible counts 1/5/3/0/1 and all five transforms differ at 0.8 s; each dot's exit angle at local 3.217 s must return to its own entry angle (±1.5°).
 
 **"The angle between dots changes" is the dividing line**: one revision (v4) implemented the three phases
 as "the whole ring rotates rigidly + each dot pulses its opacity" — the dots never moved relative to each
