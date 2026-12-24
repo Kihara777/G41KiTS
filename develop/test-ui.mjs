@@ -30,12 +30,16 @@ try {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  await page.route('**/*', route => {
+  let tilesGate = null
+  let releaseTiles = null
+  const holdTiles = () => { tilesGate = new Promise(resolve => { releaseTiles = resolve }) }
+  const letTilesGo = () => { if (releaseTiles) { releaseTiles(); releaseTiles = null; tilesGate = null } }
+  await page.route('**/*', async route => {
     const u = new URL(route.request().url()), p = u.pathname
     if (u.origin !== origin || route.request().method() !== 'GET') return route.abort()
     if (p === '/data/metrics') return route.fulfill({status: metrics ? 200 : 503, json: metrics || {}})
     if (p === '/data/home/modules') return route.fulfill({json: snapshot})
-    if (p === '/data/tiles') return route.fulfill({json: []})
+    if (p === '/data/tiles') { if (tilesGate) await tilesGate; return route.fulfill({json: []}) }
     if (p.startsWith('/data/home/')) return route.fulfill({path: home + 'data/' + p.split('/').pop() + '.json'})
     if (p.startsWith('/data/i18n_')) return route.fulfill({path: home + 'i18n/' + p.slice(-2) + '.json'})
     if (p.startsWith('/img/') || p === '/site.webmanifest') return route.fulfill({status: 204})
@@ -295,6 +299,23 @@ try {
   await page.emulateMedia({ forcedColors: 'none' })
   await page.waitForFunction(() => !document.documentElement.classList.contains('g41-hc'))
   console.log('通过：系统高对比度自动主题、forced-color-adjust 声明与纯白加载点')
+  // 真加载界面（数据请求尚未回来、G41.js 还没 init）也要读 localStorage 的高对比度偏好
+  await page.evaluate(() => localStorage.setItem('g41-hc', '1'))
+  holdTiles()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.locator('#g41-loading .g41-ring').waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('g41-hc')))
+  assert.equal(
+    await page.locator('#g41-loading .g41-ring i').first().evaluate(d => getComputedStyle(d, '::after').backgroundColor),
+    'rgb(255, 255, 255)')
+  assert.equal(
+    await page.locator('#g41-loading').evaluate(e => getComputedStyle(e).color),
+    'rgb(255, 255, 255)')
+  letTilesGo()
+  await page.waitForFunction(() => !document.getElementById('g41-loading'))
+  await page.evaluate(() => localStorage.removeItem('g41-hc'))
+  await page.evaluate(() => { if (window.G41ApplyHC) window.G41ApplyHC() })
+  console.log('通过：真加载界面读取 localStorage 高对比度偏好')
   if (process.argv.includes('--public-data')) {
     const read = path => JSON.parse(execFileSync('curl', ['-fsS', '--max-time', '15', 'https://g41.moe/data/' + path]))
     metrics = read('metrics')

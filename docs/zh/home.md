@@ -33,7 +33,7 @@
 **为什么样式内联在 `G41.html` 里**：三份 `.css`（约 15KB）曾是渲染阻塞的——HTML 到了也只是白屏，
 第一个像素要等样式表回来。本地用桩把样式表延迟 3 秒实测：首次绘制
 **3024 / 6908ms →（内联后）36 / 928ms**，`performance` 里 `/css/` 请求数变成 0。
-**首屏只有一个请求（HTML 自己）**，环在首字节即可绘制。样式就改 `G41.html` 的 `<style>`
+样式内联后首屏原本只有 HTML 一个请求，环在首字节即可绘制。现在 head 多了一个极小的同源外部脚本 **`/js/hc.js`**（CSP 不允许内联脚本），在首绘前读取 localStorage 的 `g41-hc` 与系统高对比度媒体查询并挂 `g41-hc`——真加载界面因此一出现就是对的配色（手动高对比也是纯白点）；这是首屏唯一的额外请求，样式仍全部内联。样式就改 `G41.html` 的 `<style>`
 （仓库里不再有独立 `.css` 源文件，避免两份漂移）。
 
 **几何与颜色**：环直径与点径按 `vmin` 缩放（手机约 99px / 9px），五点**点径与旋转半径固定**
@@ -47,7 +47,7 @@
 - 角度从 **-110°**（第 1 点；其后每点再减 6°，到 -134°）连续扫 **720°（两整圈）**回到各自起点；官方 `ProgressRing` 控件模板终值只到 695°，在 5 点时会令退出弧与进入弧镜像——真实 Windows 8 启动主题的 Segoe Boot 帧实测每点走约两整圈、从哪进从哪出，所以这里取 720°。中间 6 段关键帧带多组 `KeySpline`（含 0%→.433s 的 `0.02,0.33,0.38,0.77`）；**没有停在 0°/360° 的段落**。点的大小和半径全程不变，只有 `transform` 与 `opacity` 在动。
 - 判据（`develop/test-ui.mjs`）：动画名 `g41-angle` / `g41-life`，时长 4.305s，五点 `--start` 为 -110…-134deg、延迟 0/.167/.334/.501/.668s；关键帧含 `--start`、`720deg` 与 `cubic-bezier`（不含 `695deg`）；五点点径计算值全等；采样 0.1/0.8/3.5/4.0/4.4s 可见点数依次为 1/5/3/0/1，且 0.8s 五点 `transform` 互不相同；每点本地 3.217s 的退出角须回到自己的进入角（±1.5°）；环整体 computed transform 为 -30°（±0.5°）。
 
-**暗色与高对比度声明**：页面始终按暗色设计，`:root` 声明 `color-scheme: dark`（与 `<meta name="color-scheme" content="dark">` 一致），让浏览器知道页面已经处于暗色，避免自动暗色/自动调节再改一遍。系统进入高对比度（`forced-colors: active` 或 `prefers-contrast: more`）时：加载环在 JS 之前就是**黑底纯白点**（`#g41-loading` 与其 `::after`）；JS 启动后自动挂 `g41-hc` 主题；`forced-colors: active` 下 `:root` 声明 `forced-color-adjust: none`，表示页面自己接管高对比度配色，浏览器不再强制覆盖一次。手动「对比」按钮仍可开关 `g41-hc`（`localStorage` 显式 `0` 可关掉系统自动切换）。`test-ui.mjs` 验证 `colorScheme=dark`、手动高对比预览点为纯白、系统强制颜色下自动 `g41-hc` + `forcedColorAdjust=none` + 环的黑底白点。
+**暗色与高对比度声明**：页面始终按暗色设计，`:root` 声明 `color-scheme: dark`（与 `<meta name="color-scheme" content="dark">` 一致），让浏览器知道页面已经处于暗色，避免自动暗色/自动调节再改一遍。系统进入高对比度（`forced-colors: active` 或 `prefers-contrast: more`）时：加载环在 JS 之前就是**黑底纯白点**（`#g41-loading` 与其 `::after`）；head 的 `/js/hc.js` 在首绘前读取 localStorage 与系统媒体查询并挂 `g41-hc` 主题；`forced-colors: active` 下 `:root` 声明 `forced-color-adjust: none`，表示页面自己接管高对比度配色，浏览器不再强制覆盖一次。手动「对比」按钮仍可开关 `g41-hc`（`localStorage` 显式 `0` 可关掉系统自动切换）。`test-ui.mjs` 验证 `colorScheme=dark`、手动高对比预览点为纯白、真加载界面在数据未回时已读 localStorage 并显示纯白点、系统强制颜色下自动 `g41-hc` + `forcedColorAdjust=none` + 环的黑底白点。
 
 **「点与点之间的相对角度会变」是这条的分界**：曾经有一版（v4）把三阶段做成了
 「整环刚性旋转 + 每点透明度脉冲」——点彼此之间根本不动，相对角度恒为 0.0°，
