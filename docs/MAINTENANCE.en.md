@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (home: real loading screen reads localStorage high contrast)
+
+**Summary**: The real loading screen now reads the localStorage high-contrast preference before first paint via `/js/hc.js` in the head, so manual and system high contrast apply from the first frame.
+
+- Implementation: new `/js/hc.js` (CSP forbids inline scripts) in `<head>` reads `g41-hc` and `(forced-colors: active), (prefers-contrast: more)` before first paint, adds `g41-hc`, and listens for media changes; the manual button in `G41.js` reuses `G41ApplyHC()`.
+- Criteria: `test-ui.mjs` adds a real-loading scenario — hold `/data/tiles` so data has not arrived, preset `localStorage.g41-hc=1`, reload, and assert `html` already has `g41-hc` and the loading dots are pure white; three-language `home.md` synced (one extra tiny `/js/hc.js` first-paint request, styles still inline); `test-ui`, `check-modules` 24 checks, `kits validate`, doc sync, and maintenance-log checks pass.
+
+| Commit | Description |
+|------|------|
+| `065b88f` | 主页：真加载界面经 head 的 /js/hc.js 读取 localStorage 高对比度偏好 |
+
 ## 2026-12-24 (home: high contrast and color-mode declarations)
 
 **Summary**: Pure-white loading dots in high contrast; `color-scheme: dark` and `forced-color-adjust: none` declared; system high contrast auto-enables `g41-hc`.

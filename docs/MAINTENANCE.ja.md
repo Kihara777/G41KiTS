@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-24（ホーム：実読み込み画面が localStorage の高コントラストを読む）
+
+**概要**：実読み込み画面が head の `/js/hc.js` で初回描画前に localStorage の高コントラスト設定を読み、手動/システム高コントラストを最初のフレームから反映する。
+
+- 実装：CSP でインラインスクリプト不可のため `/js/hc.js` を新設し、`<head>` で初回描画前に `g41-hc` と `(forced-colors: active), (prefers-contrast: more)` を読み `g41-hc` を付与、メディア変化を監視。`G41.js` の手動ボタンは `G41ApplyHC()` を再利用。
+- 判据：`test-ui.mjs` に実読み込みシナリオを追加——`/data/tiles` を保留してデータ未着のまま、`localStorage.g41-hc=1` を入れて reload し、`html` に既に `g41-hc` があることと点が純白であることを検査。三言語 `home.md` を同期（初回表示に `/js/hc.js` の小さな要求が一つ増えるがスタイルは内聯のまま）。`test-ui`、`check-modules` 24 項、`kits validate`、文書同期、メンテナンス記録検査が通過。
+
+| コミット | 説明 |
+|------|------|
+| `065b88f` | 主页：真加载界面经 head 的 /js/hc.js 读取 localStorage 高对比度偏好 |
+
 ## 2026-12-24（ホーム：高コントラストとカラーモード宣言）
 
 **概要**：高コントラスト時に読み込みリングの点を純白に。`color-scheme: dark` と `forced-color-adjust: none` を宣言し、システム高コントラストで `g41-hc` を自動適用する。

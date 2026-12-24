@@ -2,6 +2,17 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-24（主页：真加载界面读 localStorage 高对比度）
+
+**摘要**：真加载界面通过 head 的 `/js/hc.js` 在首绘前读 localStorage 高对比度偏好，手动/系统高对比都从第一帧生效。
+
+- 实现：新增 `/js/hc.js`（CSP 禁内联脚本），head 中首绘前读 `g41-hc` 与高对比度媒体查询并挂类，监听变化；`G41.js` 手动按钮复用 `G41ApplyHC()`。
+- 判据：`test-ui` 挂起 `/data/tiles`、预置 `g41-hc=1` 后 reload，断言真加载界面已有 `g41-hc` 且点纯白；三语 `home.md` 同步（首屏多 `/js/hc.js` 小请求）；`check-modules` 24 项与校验通过。
+
+| 提交 | 说明 |
+|------|------|
+| `065b88f` | 主页：真加载界面经 head 的 /js/hc.js 读取 localStorage 高对比度偏好 |
+
 ## 2026-12-24（主页：高对比度与颜色模式声明）
 
 **摘要**：高对比度下加载环纯白点；声明 color-scheme: dark 与 forced-color-adjust: none，系统高对比度自动启用 g41-hc。
