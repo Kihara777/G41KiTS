@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (home loading ring v7)
+
+**Summary**: The home boot ring now follows Microsoft's Windows 8/WP8 default ProgressRing template: 5 dots, 4.305 s, 167 ms stagger, 695° curves, and hard-cut visibility.
+
+- Official template: 5 same-size dots (Small default; Large adds a sixth); each dot has its own angle curve from -110° (minus 6° per dot) sweeping 695° across six KeySpline segments; 4.305 s period, 167 ms stagger, appear at local 0 s and hard-cut off at 3.22 s; removed v6's fades, 0°/360° holds, and 360° travel.
+- Criteria and docs: `test-ui.mjs` checks animation names/duration/start angles/delays/equal dot widths/keyframes and visible counts 1/5/3/0/1 at 0.1/0.8/3.5/4.0/4.4 s; three-language `home.md` documents the official mechanism; `check-modules` 24 checks, `test-ui`, doc sync, and the maintenance-log check pass.
+
+| Commit | Description |
+|------|------|
+| `e80aa02` | 主页加载环 v7：按微软官方 Windows 8/WP8 ProgressRing 模板（5 点、4.305s、167ms 错峰、695° 曲线与硬切显隐） |
+
 ## 2026-12-24 (module-system wrap-up)
 
 **Summary**: Version history and metadata rollback, local audit and persist, reconcile plan/status, and dependency-closure batch toggles are done.
