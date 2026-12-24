@@ -39,19 +39,19 @@ stylesheets. Measured locally with a stub delaying them by 3 s: first contentful
 byte. Edit styles in `G41.html`'s `<style>` block — there are no standalone `.css` sources any more
 (two copies would drift).
 
-**Geometry and colour**: ring and dot sizes scale with `vmin` (≈99 px / 9 px on a phone), the five dots
-sit at even 72° spacing, **dot size is fixed**, the colour is `--wp-amber`, and the backdrop is
-**opaque black** (a WP8 boot screen is flat colour anyway, and the artwork no longer competes for
-attention). A **visible** "読み込み中 / Loading" line sits under the ring (static, bilingual: i18n has
+**Geometry and colour**: ring and dot sizes scale with `vmin` (≈99 px / 9 px on a phone), **dot size
+and rotation radius are fixed**, the colour is `--wp-amber`, and the backdrop is **opaque black**
+(a WP8 boot screen is flat colour anyway, and the artwork no longer competes for attention).
+Static reduced-motion fallback spaces the five dots at 72°; while running, angles follow the
+official curves and are not evenly spaced. A **visible** "読み込み中 / Loading" line sits under the ring (static, bilingual: i18n has
 not been read yet at that point).
 
-**The animation is a three-phase cycle** (4.6 s: enter → one full turn → exit):
+**The animation follows Microsoft's Windows 8 / WP8 default `ProgressRing` template** (v7, period **4.305 s**):
 
-| Phase | Implementation | Criterion (one cycle of sampling) |
-|-------|----------------|-----------------------------------|
-| Enter | each dot fades in at the start of the cycle (`g41-life` 0→8%); delays 0/.08/.16/.24/.32 s | every dot appears (`opacity 0 → 1`) |
-| Spin | 14%–80%: each dot travels a **single full turn 360°** (`g41-travel`, eased); delays keep the chain staggered | the angle advances monotonically once from 0° to 360°; **the angle *between* dots changes** with easing (not rigid same-speed rotation; v4 was 0.0°) |
-| Exit | 80%–88% fades out; 88%–100% all hidden before the next cycle | every dot disappears (`opacity 1 → 0`); visible count `5 →…→ 0`; cycle 4.6 s |
+- 5 same-size dots (default Small state; only Large shows a sixth; the shipping Windows 8 boot ring has 5). Each dot has its own rotation curve, staggered by **167 ms** (0/.167/.334/.501/.668 s); period 4.305 s (template uses six dots: .835 s + 3.47 s).
+- A dot appears at local 0 s and is **hard-cut** hidden at 3.21→3.22 s until the cycle ends; there is no fade. Dots enter in sequence (0–.668 s), switch off in sequence from 3.22 s (through 3.888 s), then about 0.42 s is blank before the next cycle.
+- Angles sweep continuously by **695°**, starting at **-110°** for dot 1 (each later dot starts 6° earlier, down to -134°; end 585° minus 6° per dot, to 561°); six keyframe segments carry multiple `KeySpline` curves (non-uniform speed); there is **no hold at 0°/360°**. Dot size and radius stay fixed; only `transform` and `opacity` animate.
+- Criteria (`develop/test-ui.mjs`): animation names `g41-angle` / `g41-life`, duration 4.305 s, starts -110…-134deg and delays 0/.167/.334/.501/.668 s; keyframes contain `--start`, `695deg` and `cubic-bezier`; all five computed dot widths are equal; sampling 0.1/0.8/3.5/4.0/4.4 s gives visible counts 1/5/3/0/1 and all five transforms differ at 0.8 s.
 
 **"The angle between dots changes" is the dividing line**: one revision (v4) implemented the three phases
 as "the whole ring rotates rigidly + each dot pulses its opacity" — the dots never moved relative to each
@@ -61,7 +61,7 @@ other, the relative angle stayed at 0.0°, and the criteria of the day (count, d
 come back equal. Under `prefers-reduced-motion` both animations are off — five static dots, evenly
 spaced at 72°, all lit.
 
-**Loading-screen preview**: the `Load` button beside `Modules` in the header rebuilds the same `#g41-loading` with `is-preview`, makes the main view `inert`, and shows a `Back` button under the ring (`Esc` also exits). This replays enter/spin/exit and the splash line without a reload; labels use the `ui` keys `nav_loading`, `loading_preview`, and `loading_back`.
+**Loading-screen preview**: the `Load` button beside `Modules` in the header rebuilds the same `#g41-loading` with `is-preview`, makes the main view `inert`, and shows a `Back` button under the ring (`Esc` also exits). This replays the five-dot ring and the splash line without a reload; labels use the `ui` keys `nav_loading`, `loading_preview`, and `loading_back`.
 
 **Text localisation**: the splash line must be readable **before any JS and any extra request**, so it is
 substituted server-side by `Accept-Language` (`map` + `sub_filter`, first language wins, the same rule

@@ -88,23 +88,59 @@ try {
   assert.equal(await page.locator('#g41-loading-back').textContent(), '返回')
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'g41-loading-back')
   const motion = await page.evaluate(() => {
-    const dot = document.querySelector('#g41-loading .g41-ring i')
-    const cs = getComputedStyle(dot)
-    const after = getComputedStyle(dot, '::after')
+    const dots = [...document.querySelectorAll('#g41-loading .g41-ring i')]
+    const cs = getComputedStyle(dots[0])
+    const after = getComputedStyle(dots[0], '::after')
     const kf = {}
     for (const r of document.styleSheets[0].cssRules)
       if (r.type === CSSRule.KEYFRAMES_RULE) kf[r.name] = r.cssText
-    return {travel: cs.animationName, life: after.animationName, dur: cs.animationDuration,
-      iter: cs.animationIterationCount, travelKf: kf['g41-travel'] || '', lifeKf: kf['g41-life'] || ''}
+    return {
+      name: cs.animationName, life: after.animationName, dur: cs.animationDuration,
+      iter: cs.animationIterationCount,
+      starts: dots.map(d => getComputedStyle(d).getPropertyValue('--start').trim()),
+      delays: dots.map(d => getComputedStyle(d).animationDelay),
+      widths: dots.map(d => getComputedStyle(d, '::after').width),
+      angleKf: kf['g41-angle'] || '', lifeKf: kf['g41-life'] || '',
+    }
   })
-  assert.equal(motion.travel, 'g41-travel')
+  assert.equal(motion.name, 'g41-angle')
   assert.equal(motion.life, 'g41-life')
-  assert.equal(motion.dur, '4.6s')
+  assert.equal(motion.dur, '4.305s')
   assert.equal(motion.iter, 'infinite')
-  assert.match(motion.travelKf, /rotate\(0deg\)/)
-  assert.match(motion.travelKf, /rotate\(360deg\)/)
+  assert.deepEqual(motion.starts, ['-110deg', '-116deg', '-122deg', '-128deg', '-134deg'])
+  assert.deepEqual(motion.delays, ['0s', '0.167s', '0.334s', '0.501s', '0.668s'])
+  assert.equal(new Set(motion.widths).size, 1)
+  assert.match(motion.angleKf, /rotate\(var\(--start\)\)/)
+  assert.match(motion.angleKf, /695deg/)
+  assert.match(motion.angleKf, /cubic-bezier/)
   assert.match(motion.lifeKf, /opacity:\s*0/)
   assert.match(motion.lifeKf, /opacity:\s*1/)
+  // 官方模板的错峰显隐：0.8s 五点全在；3.5s 只剩后三点；4.0s 全隐；4.4s 只重点第一点。
+  const samples = await page.evaluate(() => {
+    const ring = document.querySelector('#g41-loading .g41-ring')
+    const dots = [...ring.querySelectorAll('i')]
+    const anims = document.getAnimations().filter(a => a.effect?.target && ring.contains(a.effect.target))
+    anims.forEach(a => a.pause())
+    const at = ms => {
+      anims.forEach(a => { a.currentTime = ms })
+      return dots.map(d => ({
+        opacity: Number(getComputedStyle(d, '::after').opacity),
+        transform: getComputedStyle(d).transform,
+      }))
+    }
+    const out = {t100: at(100), t800: at(800), t3500: at(3500), t4000: at(4000), t4400: at(4400)}
+    anims.forEach(a => a.play())
+    return out
+  })
+  const visible = f => f.filter(d => d.opacity > 0.99).length
+  assert.equal(visible(samples.t100), 1)
+  assert.equal(visible(samples.t800), 5)
+  assert.equal(visible(samples.t3500), 3)
+  assert.equal(visible(samples.t4000), 0)
+  assert.equal(visible(samples.t4400), 1)
+  assert.equal(new Set(samples.t800.map(d => d.transform)).size, 5)
+  assert.notDeepEqual(samples.t800.map(d => d.transform), samples.t3500.map(d => d.transform))
+  assert.ok(samples.t800.every(d => d.transform !== 'none'))
   await page.waitForTimeout(300)
   assert.ok(await loading.isVisible())
   await page.locator('#g41-loading-back').click()

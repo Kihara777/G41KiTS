@@ -93,36 +93,47 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
    2026-10-12 第三版（维护者反馈「轨迹不对，小圆点没形成一条连贯的动画，各自为政」）：
    测量证实旧实现确实是散的——同一时刻五个点相邻间隔 96°/282°/81°/147°/114°。
    原因：每个点各自跑完整条 keyframes（含各自的停顿），相位差只保证均匀分布，不保证成链。
-   现在改成**一条链**：五点共用同一条旋转曲线，只用负延迟错开相位（间距 24°），
-   顺序永远不会乱；缓动曲线让弧长自然呼吸（WP8 的收放感），头大尾小让方向一眼可见。
+   2026-12-24 v7 按微软官方 Windows 8/WP8 默认 ProgressRing 模板重做（见下面 v7 注释：
+   5 个同径点、167ms 错峰、每点独立角度曲线与硬切显隐）。
    失败态由 G41.js 的 bootFailed() 把环换成一句话（环不能一直转——
    一直转就成了「还在读」的谎）。 */
 #g41-loading{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4rem;background:#000;color:var(--wp-amber);transition:opacity .35s ease}
 #g41-loading.is-done{opacity:0;pointer-events:none}
 #g41-loading.is-failed{color:rgba(255,255,255,.75)}
 #g41-loading.is-failed .g41-ring{display:none}
-/* ═══ 启动环 v6（2026-12-24：进入 → 转一整圈 → 退出）═══
-   她的原话：「这个动画效果完全错了」「每个圆点的大小应该是固定的」「分为进场、旋转、退场」。
-   v4 把「三阶段」做成了**整环刚性旋转 + 每点透明度脉冲**——点与点之间根本不动，
-   相对角度恒为 0.0°，而我当时看不出来（旧判据只量点数/点径/角度单调，v4 全过 ✗）。
-   真实 Windows 环的机制是：**每个点自己沿圆周走一趟**——行程开头淡入（进场）、
-   中段可见地走（旋转）、末尾淡出（退场）；五点只靠负延迟错开相位，于是永远同向、
-   顺序不乱（这就是「各自为政」与「连贯」的分界），而**相邻角间距随快慢收放**。
-   点径全程不变：动画只动 transform 与 opacity。 */
+/* ═══ 启动环 v7（2026-12-24：照微软 Windows 8/WP8 默认 ProgressRing 模板）═══
+   官方默认样式与模板（Learn「ProgressRing styles and templates」）：
+   5 个同径点（默认 Small；Large 才显示第 6 点，正式版开机环是 5 点）；
+   每点一条独立 RotateTransform 曲线，错峰 167ms（0/.167/.334/.501/.668s）；
+   周期 4.305s = E5 的 BeginTime .668s + 动画尾 3.47s（模板按 6 点算到 .835+3.47）；
+   单点在本地 0s 出现、3.21s→3.22s **硬切**隐藏，直到周期结束；没有淡入淡出；
+   角度从 -110° 起（每点依次再减 6°）连续扫 695° 到 585°（每点同样再减 6°），
+   中间 6 段关键帧带多组 KeySpline；没有「停在 0°/360°」的段落；
+   点的大小和半径全程不变，只有 transform 与 opacity 在动。
+   旧 v6 的「淡入→360°→淡出」不是官方机制；点径也曾被误记成「头大尾小」——官方全部同径。 */
 .g41-ring{--dot:clamp(9px,1.7vmin,15px);position:relative;width:clamp(5.5rem,24vmin,11rem);height:clamp(5.5rem,24vmin,11rem)}
-.g41-ring i{position:absolute;inset:0;animation:g41-travel 4.6s cubic-bezier(.45,.05,.55,.95) infinite both}
-.g41-ring i::after{content:"";position:absolute;left:50%;top:0;width:var(--dot);height:var(--dot);margin-left:calc(var(--dot) / -2);border-radius:50%;background:currentColor;animation:g41-life 4.6s linear infinite both}
-.g41-ring i:nth-child(1),.g41-ring i:nth-child(1)::after{animation-delay:0s}
-.g41-ring i:nth-child(2),.g41-ring i:nth-child(2)::after{animation-delay:.08s}
-.g41-ring i:nth-child(3),.g41-ring i:nth-child(3)::after{animation-delay:.16s}
-.g41-ring i:nth-child(4),.g41-ring i:nth-child(4)::after{animation-delay:.24s}
-.g41-ring i:nth-child(5),.g41-ring i:nth-child(5)::after{animation-delay:.32s}
-@keyframes g41-travel{0%,14%{transform:rotate(0deg)}80%,100%{transform:rotate(360deg)}}
-@keyframes g41-life{0%{opacity:0}8%{opacity:1}80%{opacity:1}88%,100%{opacity:0}}
+.g41-ring i{--start:-110deg;--delay:0s;position:absolute;inset:0;animation:g41-angle 4.305s linear infinite;animation-delay:var(--delay)}
+.g41-ring i::after{content:"";position:absolute;left:50%;top:0;width:var(--dot);height:var(--dot);margin-left:calc(var(--dot) / -2);border-radius:50%;background:currentColor;opacity:0;animation:g41-life 4.305s linear infinite;animation-delay:var(--delay)}
+.g41-ring i:nth-child(1){--start:-110deg;--delay:0s}
+.g41-ring i:nth-child(2){--start:-116deg;--delay:.167s}
+.g41-ring i:nth-child(3){--start:-122deg;--delay:.334s}
+.g41-ring i:nth-child(4){--start:-128deg;--delay:.501s}
+.g41-ring i:nth-child(5){--start:-134deg;--delay:.668s}
+@keyframes g41-angle{
+  0%{transform:rotate(var(--start));animation-timing-function:cubic-bezier(.13,.21,.1,.7)}
+  10.058%{transform:rotate(calc(var(--start) + 120deg));animation-timing-function:linear}
+  27.875%{transform:rotate(calc(var(--start) + 203deg));animation-timing-function:cubic-bezier(.57,.17,.95,.75)}
+  37.561%{transform:rotate(calc(var(--start) + 315deg));animation-timing-function:cubic-bezier(0,.19,.07,.72)}
+  46.852%{transform:rotate(calc(var(--start) + 467deg));animation-timing-function:linear}
+  64.646%{transform:rotate(calc(var(--start) + 549deg));animation-timing-function:cubic-bezier(0,0,.95,.37)}
+  74.727%,100%{transform:rotate(calc(var(--start) + 695deg))}
+}
+@keyframes g41-life{0%{opacity:1}74.564%{opacity:1}74.797%{opacity:0}100%{opacity:0}}
 /* 動きを減らす設定の利用者には**静止したリング**（五点を 72° ずつ等間隔に置いて止める）。
    回さないだけで「読み込み中」の意味は保つ（文案は下に出る）。 */
 @media (prefers-reduced-motion:reduce){
   .g41-ring i,.g41-ring i::after{animation:none}
+  .g41-ring i::after{opacity:1}
   .g41-ring i:nth-child(1){transform:rotate(0deg)}
   .g41-ring i:nth-child(2){transform:rotate(72deg)}
   .g41-ring i:nth-child(3){transform:rotate(144deg)}
