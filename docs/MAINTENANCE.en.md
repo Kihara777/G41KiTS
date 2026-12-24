@@ -2,6 +2,19 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (module page state and content validation)
+
+**Summary**: The module page shows local enabled/disabled state and non-Ready reasons; `kits validate` now checks content structure and stale markers up front.
+
+- `/data/home/modules` adds `state` (from `state/disabled/`) and the non-Ready condition message; the module page adds a "Local state" column, appends the reason to declaration details, and counts locally disabled modules in the summary; three-language text and `home.md` sync, with seed-check/test-ui assertions.
+- `module-plan` validates tile/app/link fields and types, referenced three-language i18n keys, unique short links, matching i18n key sets, and scans for stale markers (Hexo/tile_blog/deprecated packages/old DNS IPv6); isolated regression covers it.
+- Commits `e8f2d52` (module page state) and `f2f9a28` (content validation).
+
+| Commit | Description |
+|------|------|
+| `e8f2d52` | 模块页补本地启用/禁用状态与非 Ready 原因，模块快照统一携带 state/message |
+| `f2f9a28` | 内容校验：tile/app/link 结构、三语 i18n 键一致、短链接唯一与过时标记巡检 |
+
 ## 2026-12-24 (displayed info and the NixKits tile)
 
 **Summary**: The NixKits tile mirrors the current package/plugin/patch/skill list and adds a DSH plugin-index hint; stale tile/README text is fixed in all three languages.

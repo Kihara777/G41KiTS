@@ -2,6 +2,19 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-24（モジュール頁の状態と内容検査）
+
+**概要**：モジュール頁にローカルの有効／無効と Ready でない理由を追加。`kits validate` は内容構造と古い表記を事前検査する。
+
+- `/data/home/modules` に `state`（`state/disabled/` を読む）と Ready でない CR の condition message を追加。モジュール頁に「ローカル状態」列、理由を宣言情報に追記、概要にローカル無効数を表示。三言語文案と `home.md` を同期し seed-check/test-ui で検証。
+- `module-plan` は tile/app/link の項目・種別、参照する三言語 i18n キー、短縮リンクの一意性、i18n 三言語のキー集合一致を検査し、Hexo/tile_blog/廃止パッケージ/旧 DNS IPv6 などの古い表記を走査。隔離回帰あり。
+- コミット `e8f2d52`（モジュール頁状態）と `f2f9a28`（内容検査）。
+
+| コミット | 説明 |
+|------|------|
+| `e8f2d52` | 模块页补本地启用/禁用状态与非 Ready 原因，模块快照统一携带 state/message |
+| `f2f9a28` | 内容校验：tile/app/link 结构、三语 i18n 键一致、短链接唯一与过时标记巡检 |
+
 ## 2026-12-24（表示情報と NixKits タイル）
 
 **概要**：NixKits タイルを現在一覧に同期し DSH プラグイン索引の案内を追加。タイルと README の古い文言を三言語で修正した。

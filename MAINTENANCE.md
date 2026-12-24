@@ -2,6 +2,19 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-24（模块页状态与内容校验）
+
+**摘要**：模块页补本地启用/禁用与非 Ready 原因；`kits validate` 前置校验内容结构与过时标记。
+
+- `/data/home/modules` 增加 `state`（读 `state/disabled/`）与非 Ready condition message；模块页加「本地状态」列、原因附在声明信息里，摘要显示本地禁用数；三语文案与 `home.md` 同步，seed-check/test-ui 断言。
+- `module-plan` 校验 tile/app/link 字段与类型、引用的三语 i18n 键、短链接唯一、i18n 三语键集一致，并巡检 Hexo/tile_blog/已废弃包/旧 DNS IPv6 等过时标记；隔离回归覆盖。
+- 提交 `e8f2d52`（模块页状态）与 `f2f9a28`（内容校验）。
+
+| 提交 | 说明 |
+|------|------|
+| `e8f2d52` | 模块页补本地启用/禁用状态与非 Ready 原因，模块快照统一携带 state/message |
+| `f2f9a28` | 内容校验：tile/app/link 结构、三语 i18n 键一致、短链接唯一与过时标记巡检 |
+
 ## 2026-12-24（展示信息与 NixKits 磁贴）
 
 **摘要**：NixKits 磁贴同步当前清单并加 DSH 插件索引提示；修掉磁贴/README 的过时文案，三语同步。
