@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (home loading ring: 30° CCW overall tilt)
+
+**Summary**: The whole boot-ring pattern (including the static reduced-motion layout) now rotates 30° counter-clockwise, keeping each dot's path, staggered visibility, and return-to-entry exit unchanged.
+
+- Implementation: `.g41-ring` gets `transform:rotate(-30deg)`; only the whole pattern rotates; the five `--start` values, keyframes, delays, 4.305 s period, and 720° return remain unchanged.
+- Criteria and docs: `test-ui.mjs` asserts the ring's overall computed transform is -30° (±0.5°) and keeps the exit-return checks; three-language `home.md` synced; `test-ui`, doc sync, and the maintenance-log check pass.
+
+| Commit | Description |
+|------|------|
+| `daba4be` | 主页加载环：整个图案逆时针旋转 30° |
+
 ## 2026-12-24 (home loading ring v8)
 
 **Summary**: Each loading-ring dot now sweeps 720° (two full turns) and exits where it entered, fixing the mirrored exit arc produced by 695°.
