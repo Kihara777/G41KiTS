@@ -2,6 +2,19 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-24 (module-system wrap-up)
+
+**Summary**: Version history and metadata rollback, local audit and persist, reconcile plan/status, and dependency-closure batch toggles are done.
+
+- Versioning: `kits history <m>`; `rollback <m> [<v>] [--no-apply]` supports default/recorded versions and metadata rollback; history keeps 30 entries, live applies write `.prev`, and unconfirmed deploys keep rollback.
+- Local: 7th `kits health` check runs `module-state audit` (orphan markers, version=image tag, fixture markers); `kits persist list|restore|prune` (restore requires disabled state and backs up the old directory).
+- Reconcile: the Job writes `state/reconcile.status.json`; `kits reconcile --plan` lists CR/scale differences read-only; `kits status` shows the summary.
+- Batch: `kits enable --with-deps` and `kits disable --cascade [--dry-run]` preflight protection/shared-Pod rules, then act in closure order; four-language docs are synced.
+
+| Commit | Description |
+|------|------|
+| `c4225e9` | 模块系统收尾：升降级历史/元数据回滚、本地审计与 persist、协调 plan/状态、依赖批量启停 |
+
 ## 2026-12-24 (module page state and content validation)
 
 **Summary**: The module page shows local enabled/disabled state and non-Ready reasons; `kits validate` now checks content structure and stale markers up front.

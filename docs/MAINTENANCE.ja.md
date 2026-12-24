@@ -2,6 +2,19 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-24（モジュールシステムの仕上げ）
+
+**概要**：版履歴とメタデータ復帰、ローカル監査と persist、調整 plan/状態、依存閉包の一括切替を実装した。
+
+- 版：`kits history <m>`。`rollback <m> [<v>] [--no-apply]` は既定/指定版とメタデータ復帰に対応。履歴 30 件、オンラインは `.prev` を書き、未確認配備は復帰可。
+- ローカル：`kits health` 7 項目目が `module-state audit`（孤児印、版=イメージタグ、フィクスチャ印）を実行。`kits persist list|restore|prune`（復元は停止と旧ディレクトリ退避が必要）。
+- 調整：Job が `state/reconcile.status.json` を書き、`kits reconcile --plan` は CR/縮小差を読取専用で表示、`kits status` は概要を表示する。
+- 一括：`kits enable --with-deps`、`kits disable --cascade [--dry-run]` は保護規則/共有 Pod を先に検査し閉包順に実行。四言語ドキュメントを同期。
+
+| コミット | 説明 |
+|------|------|
+| `c4225e9` | 模块系统收尾：升降级历史/元数据回滚、本地审计与 persist、协调 plan/状态、依赖批量启停 |
+
 ## 2026-12-24（モジュール頁の状態と内容検査）
 
 **概要**：モジュール頁にローカルの有効／無効と Ready でない理由を追加。`kits validate` は内容構造と古い表記を事前検査する。

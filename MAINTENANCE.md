@@ -2,6 +2,19 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-24（模块系统收尾）
+
+**摘要**：版本历史/元数据回滚、本地审计/persist、协调 plan/状态、依赖批量启停。
+
+- 版本：`kits history <m>`；`rollback <m> [<v>] [--no-apply]` 支持默认/指定版本与元数据回滚；history 保留 30 条，未确认可回退。
+- 本地：`kits health` 第 7 项 `module-state audit` 查孤儿标记、版本=镜像标签、夹具标记；`kits persist list|restore|prune`（恢复先禁用、备份）。
+- 协调：Job 写 `state/reconcile.status.json`；`kits reconcile --plan` 列出 CR/缩容差异；`kits status` 显示摘要。
+- 批量：`kits enable --with-deps`、`kits disable --cascade [--dry-run]` 先校验保护/共享 Pod，按闭包执行；四语文档同步。
+
+| 提交 | 说明 |
+|------|------|
+| `c4225e9` | 模块系统收尾：升降级历史/元数据回滚、本地审计与 persist、协调 plan/状态、依赖批量启停 |
+
 ## 2026-12-24（模块页状态与内容校验）
 
 **摘要**：模块页补本地启用/禁用与非 Ready 原因；`kits validate` 前置校验内容结构与过时标记。
