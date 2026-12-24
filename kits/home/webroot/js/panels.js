@@ -25,11 +25,12 @@
     nav_loading: '加载', loading_preview: '加载界面', loading_back: '返回',
     modules_title: '模块状态', modules_back: '返回首页', modules_refresh: '重新读取快照',
     modules_snapshot: '模块快照 {time} · 共 {total} 个 · {status}。不代表实时 Pod 健康。',
-    modules_status_unreadable: '集群读取未确认，阶段未知',
-    modules_status_known: '已知 CR 阶段 {known} 个，其中 Ready {ready} 个；无 CR {nocr} 个；未知 {unknown} 个',
-    modules_status_none: '无已知 CR 阶段', modules_row_nocr: '无 CR（核心）', modules_row_unknown: '未知',
+    modules_status_unreadable: '集群读取未确认，阶段未知；本地禁用 {disabled} 个',
+    modules_status_known: '已知 CR 阶段 {known} 个，其中 Ready {ready} 个；无 CR {nocr} 个；未知 {unknown} 个；本地禁用 {disabled} 个',
+    modules_status_none: '无已知 CR 阶段；本地禁用 {disabled} 个', modules_row_nocr: '无 CR（核心）', modules_row_unknown: '未知',
     modules_loading: '读取模块快照中…', modules_failed: '模块快照读取失败：{err}，请重试。', modules_invalid: '模块列表无效',
-    th_module: '模块', th_phase: 'CR 阶段', th_meta: '声明类型、版本和 Pod', lang_label: '语言',
+    th_module: '模块', th_state: '本地状态', th_phase: 'CR 阶段', th_meta: '声明类型、版本和 Pod',
+    modules_row_disabled: '已禁用', modules_row_enabled: '启用', lang_label: '语言',
   };
   let lang = 'zh', T = {...ZH};
 
@@ -83,7 +84,7 @@
     setText('mods-title', T.modules_title);
     setText('mods-back', T.modules_back);
     if (rows) { setText('refresh', T.modules_refresh); document.title = T.modules_title; }
-    const ths = {'th-module': 'th_module', 'th-phase': 'th_phase', 'th-meta': 'th_meta'};
+    const ths = {'th-module': 'th_module', 'th-state': 'th_state', 'th-phase': 'th_phase', 'th-meta': 'th_meta'};
     Object.entries(ths).forEach(([id, key]) => setText(id, T[key]));
     if (langSelect) { langSelect.value = lang; langSelect.setAttribute('aria-label', T.lang_label); }
   }
@@ -118,22 +119,35 @@
       if (!Array.isArray(modules) || modules.some(m => typeof m?.name !== 'string' || !m.name.trim()))
         throw Error(T.modules_invalid);
       const readable = clusterReadable === true;
-      let known = 0, ready = 0, noCr = 0;
+      let known = 0, ready = 0, noCr = 0, disabled = 0;
       for (const m of modules) {
         const phase = readable && phases.has(m.phase) ? m.phase : '';
         const core = readable && !phase && m.kind === 'core';
+        const isDisabled = m.state === 'disabled';
         if (phase) known++;
         if (phase === 'Ready') ready++;
         if (core) noCr++;
+        if (isDisabled) disabled++;
         if (rows) {
-          const row = addRow(rows, m.name, phase || (core ? T.modules_row_nocr : T.modules_row_unknown));
-          if (phase) row.cells[1].className = phase;
-          row.insertCell().textContent = [m.kind || '—', m.version, m.pod && `Pod: ${m.pod}`].filter(Boolean).join(' · ');
+          const row = rows.insertRow();
+          const th = document.createElement('th');
+          th.scope = 'row';
+          th.textContent = m.name;
+          row.append(th);
+          const stateCell = row.insertCell();
+          stateCell.textContent = isDisabled ? T.modules_row_disabled : T.modules_row_enabled;
+          if (isDisabled) stateCell.className = 'Disabled';
+          const phaseCell = row.insertCell();
+          phaseCell.textContent = phase || (core ? T.modules_row_nocr : T.modules_row_unknown);
+          if (phase) phaseCell.className = phase;
+          row.insertCell().textContent = [m.kind || '—', m.version, m.pod && `Pod: ${m.pod}`,
+            typeof m.message === 'string' && m.message].filter(Boolean).join(' · ');
         }
       }
       const unknown = modules.length - known - noCr;
-      const status = !readable ? T.modules_status_unreadable : !known && !noCr ? T.modules_status_none :
-        fmt(T.modules_status_known, {known, ready, nocr: noCr, unknown});
+      const vars = {known, ready, nocr: noCr, unknown, disabled};
+      const status = !readable ? fmt(T.modules_status_unreadable, vars) : !known && !noCr ? fmt(T.modules_status_none, vars) :
+        fmt(T.modules_status_known, vars);
       summary.textContent = fmt(T.modules_snapshot, {time: generatedAt, total: modules.length, status});
       if (rows) rows.closest('table').hidden = modules.length === 0;
     } catch (e) {

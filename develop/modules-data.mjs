@@ -26,7 +26,10 @@ try {
   if (!Array.isArray(items)) throw Error('无效的 Module 清单')
   for (const it of items) {
     if (!it.metadata?.name) throw Error('Module 缺少名称')
-    phases.set(it.metadata.name, it.status?.phase ?? null)
+    const phase = it.status?.phase ?? null
+    const message = phase && phase !== 'Ready' && typeof it.status?.conditions?.[0]?.message === 'string'
+      ? it.status.conditions[0].message : ''
+    phases.set(it.metadata.name, { phase, message })
   }
 } catch {
   phases = null
@@ -40,16 +43,21 @@ for (const m of readdirSync(dir)) {
   try {
     const j = JSON.parse(readFileSync(f, 'utf8'))
     const crName = m.replaceAll('_', '-')
+    const cr = phases ? phases.get(crName) : null
     modules.push({
       name: m,
       kind: j.kind ?? 'core',
       version: j.version ?? '',
       pod: j.k3s?.pod ?? '',
       content: j.content ?? [],
-      phase: phases ? (phases.get(crName) ?? null) : null,
+      state: existsSync(join(REPO, 'state', 'disabled', m)) ? 'disabled' : 'enabled',
+      phase: phases ? cr?.phase ?? null : null,
+      message: phases ? cr?.message ?? '' : '',
     })
   } catch {
-    modules.push({ name: m, kind: '?', version: '', pod: '', content: [], phase: null })
+    modules.push({
+      name: m, kind: '?', version: '', pod: '', content: [], state: 'enabled', phase: null, message: '',
+    })
   }
 }
 modules.sort((a, b) => a.name.localeCompare(b.name))

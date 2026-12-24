@@ -87,7 +87,7 @@ nginx 側で `Accept-Language` により置換します（`map` + `sub_filter`�
 <script src="/js/panels.js"></script>
 ```
 
-`/modules.html` も外部の `panels.js` を使い、CSP によるインラインスクリプトの遮断を避ける。`/data/home/modules` は生成時刻付きの記録であり常時監視ではない。`clusterReadable !== true` なら全件不明。CR の `Ready` は現在の Pod の健全性を保証せず、CR のないコアモジュールは「CR なし」と表示する。`/data/metrics` は 150 ms ごとにサンプリングし、負荷、CPU 使用率とコア数、メモリとスワップ、ルート空き（API プロセスから見た GiB）、累計ネットワーク、Redis のキー数とメモリ、API の稼働時間とプロセスメモリを含む。パネル文案は ja/zh/en に追従し（`kits/home/i18n/*.json` の `ui`）、モジュールページにも言語選択がある。
+`/modules.html` も外部の `panels.js` を使い、CSP によるインラインスクリプトの遮断を避ける。`/data/home/modules` は生成時刻付きの記録であり常時監視ではない。`clusterReadable !== true` なら全件不明。CR の `Ready` は現在の Pod の健全性を保証せず、CR のないコアモジュールは「CR なし」と表示する。スナップショットにはローカルの `state`（`state/disabled/` を読み、有効／無効として表示）と Ready でない CR の condition message（宣言情報に追記）も含む。クラスタを読めない時も段階は不明のまま、ローカル状態は表示する。`/data/metrics` は 150 ms ごとにサンプリングし、負荷、CPU 使用率とコア数、メモリとスワップ、ルート空き（API プロセスから見た GiB）、累計ネットワーク、Redis のキー数とメモリ、API の稼働時間とプロセスメモリを含む。パネル文案は ja/zh/en に追従し（`kits/home/i18n/*.json` の `ui`）、モジュールページにも言語選択がある。
 
 逆順だとコールドスタート（キャッシュなし）でデータが先に返ることがあり、`init()` が
 `ReferenceError: closeDetail is not defined` を投げて頁全体が `opacity:0` のまま止まります。

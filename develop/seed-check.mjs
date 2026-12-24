@@ -22,6 +22,9 @@ function verify(data) {
     const mod = mods.get(m);
     check(mod && mod.version === (j.version ?? '') && mod.kind === (j.kind ?? 'core') && mod.pod === (j.k3s?.pod ?? '') && isDeepStrictEqual(mod.content,j.content ?? []), `${m}: 快照与目录不同`);
     check(mod.phase === null || (snap.clusterReadable && ['Pending','Ready','MissingLocal','Degraded','Disabled'].includes(mod.phase)),`${m}: 无效阶段`);
+    check(mod.state === 'enabled' || mod.state === 'disabled', `${m}: 快照 state 无效`);
+    check((mod.state === 'disabled') === existsSync(`state/disabled/${m}`), `${m}: 快照 state 与禁用标记不同`);
+    check(typeof mod.message === 'string' && (mod.message === '' || (snap.clusterReadable && mod.phase && mod.phase !== 'Ready')), `${m}: 快照 message 无效`);
     for (const t of j.content ?? []) {
       const {dir:sub,file,ext,shape} = types[t];
       map[t] = {dir:sub,file,ext,shape};

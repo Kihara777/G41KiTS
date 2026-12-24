@@ -18,8 +18,10 @@ let metrics = { generatedAt, load1: 1.25, load5: 2, load15: 1, uptimeSec: 3600,
   netRxBytes: 123456789, netTxBytes: 987654321, apiUptimeSec: 1800, apiRssBytes: 64 * 2 ** 20,
   redisDbsize: 39, redisUsedMemory: 2 ** 20 }
 let snapshot = { generatedAt, clusterReadable: true, modules: [
-  { name: 'demo', phase: 'Ready' }, { name: 'long_module_name', phase: 'MissingLocal' },
-  { name: 'home', phase: null }, { name: 'bad', phase: 'Unknown' }
+  { name: 'demo', phase: 'Ready', state: 'enabled', message: '' },
+  { name: 'long_module_name', phase: 'MissingLocal', state: 'enabled', message: 'long-module-name: MissingLocal（local: config.ini）' },
+  { name: 'home', phase: null, state: 'disabled', message: '' },
+  { name: 'bad', phase: 'Unknown', state: 'enabled', message: 'bad: Unknown' }
 ] }
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
 try {
@@ -60,7 +62,7 @@ try {
   await page.keyboard.press('Tab')
   assert.ok(await focused(preview))
   await preview.click()
-  await dialog.getByText(/已知 CR 阶段 2 个，其中 Ready 1 个；无 CR 0 个；未知 2 个/).waitFor()
+  await dialog.getByText(/已知 CR 阶段 2 个，其中 Ready 1 个；无 CR 0 个；未知 2 个；本地禁用 1 个/).waitFor()
   await dialog.getByText(/1.00 GiB .*50%/).waitFor()
   await dialog.getByText(/12\.5% · 4 核/).waitFor()
   await dialog.getByText(/39 键/).waitFor()
@@ -148,6 +150,8 @@ try {
   await page.getByText(/阶段未知/).waitFor()
   assert.equal(await page.locator('#rows tr').count(), 4)
   assert.doesNotMatch(await page.locator('#rows').innerText(), /Ready/)
+  assert.match(await page.getByRole('row', {name: /home/}).innerText(), /已禁用/)
+  assert.match(await page.getByRole('row', {name: /long_module_name/}).innerText(), /MissingLocal（local: config.ini）/)
   await fits()
   const reload = page.getByRole('button', {name: '重新读取快照'})
   const modules = snapshot.modules

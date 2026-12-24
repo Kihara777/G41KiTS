@@ -83,7 +83,7 @@
 <script src="/js/panels.js"></script>
 ```
 
-`/modules.html` 也用独立脚本 `panels.js`，避免内联脚本被 CSP 拦截。`/data/home/modules` 是带生成时间的快照，不是实时探针；`clusterReadable !== true` 时全部未知，CR 的 `Ready` 不证明 Pod 现在健康；无 CR 的核心模块显示「无 CR」。`/data/metrics` 每 150 ms 采样，含负载、CPU 使用率与核数、内存与交换空间、根盘可用（API 进程所见 GiB）、网络累计、Redis 键数与内存、API 运行时间与进程内存。面板文案随 ja/zh/en 切换（`kits/home/i18n/*.json` 的 `ui`），模块页也有语言选择。
+`/modules.html` 也用独立脚本 `panels.js`，避免内联脚本被 CSP 拦截。`/data/home/modules` 是带生成时间的快照，不是实时探针；`clusterReadable !== true` 时全部未知，CR 的 `Ready` 不证明 Pod 现在健康；无 CR 的核心模块显示「无 CR」。快照还带本地 `state`（读 `state/disabled/`，模块页显示启用/已禁用）和非 Ready CR 的 condition message（附在声明信息里）；集群读不到时阶段仍显示未知，本地状态照常显示。`/data/metrics` 每 150 ms 采样，含负载、CPU 使用率与核数、内存与交换空间、根盘可用（API 进程所见 GiB）、网络累计、Redis 键数与内存、API 运行时间与进程内存。面板文案随 ja/zh/en 切换（`kits/home/i18n/*.json` 的 `ui`），模块页也有语言选择。
 
 反过来的话，冷启动（无缓存）时数据可能先回来，`init()` 抛 `ReferenceError: closeDetail is not defined`
 → 整页停在 `opacity:0`。**2026-10-12 实测：修复前冷启动 5/5 白屏**；
