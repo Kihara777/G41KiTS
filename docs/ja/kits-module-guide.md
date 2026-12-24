@@ -47,7 +47,7 @@ kits/<m>/
 | `inject` | テンプレート注入（blc のユーザーテンプレート） |
 | `kind` 省略 | CR のない基礎・迂回部品（nginx/home/redis/hy2） |
 
-`core` は `kind` の値として無効。CR 作成は宣言に従う。例えば dns は基礎サービスだが現在の宣言は `both`。単独での有効・無効には別途制限がある。`kits validate` は `site-only` に `site/*.conf` または非空の `site.layout`、`inject` に実在する `inject.from` ディレクトリと `inject.configmap` を要求する。
+`core` は `kind` の値として無効。CR 作成は宣言に従う。例えば dns は基礎サービスだが現在の宣言は `both`。単独での有効・無効には別途制限がある。`kits validate` は `site-only` に `site/*.conf` または非空の `site.layout`、`inject` に実在する `inject.from` ディレクトリと `inject.configmap` を要求する。内容側は `tile.json`/`app.json`/`link.json` の項目と種別、参照する三言語 `i18n` キー、短縮リンクの一意性、古い表記の印も検査する。
 
 ## 4. `info.json` の v2 フィールド
 

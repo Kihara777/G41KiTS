@@ -407,6 +407,33 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits validate tile_mail',env:{'G41_CI'=>'1'},match:/kind=inject 需要/)
     File.write(tm, tm_base.to_json)
     puts '✔ 声明校验：persist/local.to/site-only/inject 缺项在 validate 阶段拒绝'
+    tl = 'kits/link_7zip/link.json'
+    tl_base = JSON.parse(File.read(tl))
+    File.write(tl, tl_base.merge('short'=>'/vscode').to_json)
+    run('./g41.sh kits validate link_7zip',env:{'G41_CI'=>'1'},match:/短链接 \/vscode 重复/)
+    File.write(tl, tl_base.to_json)
+    tf = 'kits/tile_friends/tile.json'
+    tf_base = JSON.parse(File.read(tf))
+    File.write(tf, tf_base.merge('label'=>'no_such_tile_label').to_json)
+    run('./g41.sh kits validate tile_friends',env:{'G41_CI'=>'1'},match:/缺少 zh 文案键 no_such_tile_label/)
+    File.write(tf, tf_base.merge('items'=>[{'icon'=>'🌫','label'=>'friend_shiogiri','href'=>'https://shiogiri.com','bogus'=>1}]).to_json)
+    run('./g41.sh kits validate tile_friends',env:{'G41_CI'=>'1'},match:/含未知字段 bogus/)
+    File.write(tf, tf_base.to_json)
+    ei = 'kits/tile_friends/i18n/en.json'
+    ei_raw = File.read(ei)
+    ei_base = JSON.parse(ei_raw)
+    ei_base.delete('friend_shiogiri')
+    File.write(ei, ei_base.to_json)
+    run('./g41.sh kits validate tile_friends',env:{'G41_CI'=>'1'},match:/i18n en 与 zh 键集不一致/)
+    File.write(ei, ei_raw)
+    ti = 'kits/tile_friends/i18n/zh.json'
+    ti_raw = File.read(ti)
+    ti_base = JSON.parse(ti_raw)
+    File.write(ti, ti_base.merge('friend_shiogiri'=>'Hexo').to_json)
+    run('./g41.sh kits validate tile_friends',env:{'G41_CI'=>'1'},match:/过时标记「Hexo/)
+    File.write(ti, ti_raw)
+    File.write(tf, tf_base.to_json)
+    puts '✔ 内容校验：tile 结构/文案键/i18n 三语一致/短链接唯一/过时标记'
     f = 'kits/tile_flake/info.json'
     File.write(f,JSON.parse(File.read(f)).merge('requires'=>['tile_flake']).to_json)
     run('./g41.sh kits validate tile_flake',match:/依赖环/)

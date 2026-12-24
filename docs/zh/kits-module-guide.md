@@ -52,7 +52,7 @@ kits/<m>/
 | `inject` | 注入模板类（blc 的用户模板） | `blct_tts` |
 | 不填 `kind` | 基础或旁路组件，不创建模块 CR | nginx/home/redis/hy2 |
 
-`core` 不是合法的 `kind`。是否写 CR 看实际声明；例如 dns 虽是基础服务，当前仍声明 `both`。是否允许单独启停另受保护规则约束。`kits validate` 还要求 `site-only` 有 `site/*.conf` 或非空 `site.layout`，`inject` 有存在的 `inject.from` 目录和 `inject.configmap`。
+`core` 不是合法的 `kind`。是否写 CR 看实际声明；例如 dns 虽是基础服务，当前仍声明 `both`。是否允许单独启停另受保护规则约束。`kits validate` 还要求 `site-only` 有 `site/*.conf` 或非空 `site.layout`，`inject` 有存在的 `inject.from` 目录和 `inject.configmap`；内容侧还校验 `tile.json`/`app.json`/`link.json` 字段与类型、引用的三语 `i18n` 键、短链接唯一和过时标记。
 
 ## 4. `info.json` 的 v2 字段
 

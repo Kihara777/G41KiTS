@@ -47,7 +47,7 @@ The module name becomes part of K8s object names: the CR name replaces `_` with 
 | `inject` | template injection (blc user templates) |
 | omit `kind` | base or bypass components without a CR (nginx/home/redis/hy2) |
 
-`core` is not a valid `kind`. CR creation follows the declaration; dns is infrastructure but currently declares `both`. Separate safeguards control enablement. `kits validate` also requires `site-only` modules to have `site/*.conf` or a non-empty `site.layout`, and `inject` modules an existing `inject.from` directory plus `inject.configmap`.
+`core` is not a valid `kind`. CR creation follows the declaration; dns is infrastructure but currently declares `both`. Separate safeguards control enablement. `kits validate` also requires `site-only` modules to have `site/*.conf` or a non-empty `site.layout`, and `inject` modules an existing `inject.from` directory plus `inject.configmap`; content checks also cover `tile.json`/`app.json`/`link.json` fields and types, referenced three-language `i18n` keys, unique short links, and stale markers.
 
 ## 4. v2 fields in `info.json`
 

@@ -44,7 +44,7 @@ kits/<m>/
 | `inject` | template 注入（blc 利用者 template） |
 | 省略 `kind` | 無 CR 基礎・迂回部品（nginx/home/redis/hy2） |
 
-`core` 非合法 `kind`。CR 作成依宣言。dns 雖基礎服務、現宣言 `both`。単独啓停另有保護。`kits validate` 亦要求 `site-only` 有 `site/*.conf` 或非空 `site.layout`、`inject` 有存在之 `inject.from` 目録與 `inject.configmap`。
+`core` 非合法 `kind`。CR 作成依宣言。dns 雖基礎服務、現宣言 `both`。単独啓停另有保護。`kits validate` 亦要求 `site-only` 有 `site/*.conf` 或非空 `site.layout`、`inject` 有存在之 `inject.from` 目録與 `inject.configmap`。内容亦検査 `tile.json`/`app.json`/`link.json` 字段與類、参照三語 `i18n` 鍵、短鏈接唯一與過時標記。
 
 ## 四・`info.json` v2 字段
 
