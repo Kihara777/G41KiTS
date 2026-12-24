@@ -39,11 +39,11 @@
 
 `kits disable`（`kits uninstall` と同義）は core、共有 Pod、逆依存のある対象を拒否。他はサイトと内容を撤回し、独立 Deployment を 0 に縮小。オブジェクト、非公開入力、元のデータは残す。`kits enable` は旧バックアップで上書きせず再調整。
 
-`kits upgrade <m> --to <v>` が直前の版を記録。`kits rollback <m>` は `state/versions/<m>.prev` を読む。任意の `--to` は不可。ソースやデータは戻らない。
+`kits upgrade <m> --to <v>` は `state/versions/<m>.history`（オンライン時は `.prev` も）を書く。`kits rollback <m> [<v>] [--no-apply]` は既定で直前版、記録済み版も指定可。独立自前イメージはオンライン、内容モジュールや `--no-apply` はメタデータだけ変更。ソースやデータは戻らない。`kits history <m>` で履歴表示。
 
 ## 6. 状態台帳（CRD `Module`）
 
-`kits status` はディレクトリと `state/disabled/<m>` を読み（`STATE` 列は enabled/disabled）、`kits status --cluster` はクラスタの観測を追加し、Ready でない Module 行の phase の後に condition message（`Degraded` の具体的な不足など）を付ける。`kubectl -n g41 get modules` の phase は直近の調整時の値で常時監視ではない。[調整器](kits-reconciler-v2.md)参照。
+`kits status` はディレクトリと `state/disabled/<m>` を読み（`STATE` 列は enabled/disabled）、`kits status --cluster` はクラスタの観測を追加し、Ready でない Module 行の phase の後に condition message（`Degraded` の具体的な不足など）を付ける。`kubectl -n g41 get modules` の phase は直近の調整時の値で常時監視ではない。[調整器](kits-reconciler-v2.md)参照。直近の調整結果は `state/reconcile.status.json` に書かれ（`kits status` の末尾に概要）、`kits reconcile --plan` は書き込まずに apply/prune の差異を示す。
 
 ## 7. core パッケージ
 

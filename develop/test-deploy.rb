@@ -76,7 +76,9 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         node, file, *args = job.fetch('command')
         abort unless file == '/opt/g41/develop/reconcile.mjs'
         log "Job #{args.join(' ')}"
-        exec(job['env'].to_h{|e| [e['name'],e['value']]}, node, 'develop/reconcile.mjs', *args)
+        jobenv = job['env'].to_h{|e| [e['name'],e['value']]}
+        jobenv['KITS_STATUS_FILE'] = 'state/reconcile.status.json' if jobenv['KITS_STATUS_FILE']
+        exec(jobenv, node, 'develop/reconcile.mjs', *args)
       elsif ARGV[0] == 'apply'
         File.write('.applied','1')
         YAML.load_stream(STDIN.read).compact.each do |obj|
@@ -117,6 +119,25 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     end
     one = ['Job --apply --only ajar','Deployment ajar','Service ajar','Module ajar','patch ajar Ready 7']
     run('./g41.sh kits deploy ajar',ok:true,writes:one)
+    st = JSON.parse(File.read('state/reconcile.status.json'))
+    abort '协调状态文件未落盘' unless st['mode']=='apply' && st['only']=='ajar' && st['ok']==true && st['site']==[]
+    local_touched = []
+    Dir['kits/*/info.json'].each do |path|
+      (JSON.parse(File.read(path))['local'] || []).each do |item|
+        src = File.join(File.dirname(path),'.local',item.fetch('file'))
+        next if File.exist?(src)
+        FileUtils.mkdir_p(File.dirname(src))
+        item.key?('dir') ? FileUtils.mkdir_p(src) : FileUtils.touch(src)
+        local_touched << src
+      end
+    end
+    run('./g41.sh kits reconcile --plan',ok:true,writes:['Job --plan'],match:/plan: all/)
+    st = JSON.parse(File.read('state/reconcile.status.json'))
+    abort 'plan 状态文件不对' unless st['mode']=='plan' && st['only'].nil? && st['ok']==true && st['planned']['crPrune'].include?('neighbor')
+    run('./g41.sh kits reconcile --plan ajar',ok:true,writes:['Job --plan --only ajar'],match:/plan: ajar/)
+    abort unless File.read('state/reconcile.status.json').include?('"mode": "plan"')
+    local_touched.reverse_each { |src| FileUtils.rm_rf(src) }
+    Dir['kits/*/.local'].each { |d| Dir.rmdir(d) if Dir.empty?(d) rescue nil }
     File.write('writes','')
     out, err, st = Open3.capture3('bash','-c','mkdir -p state; exec 9>state/deploy.lock; flock -n 9; ./g41.sh kits deploy ajar')
     abort "部署锁未拒绝并发：#{out}#{err}" unless st.exitstatus == 1 && out.include?('已有部署正在进行')
@@ -289,14 +310,35 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits disable home --dry-run')
     run('./g41.sh kits disable tile_apps --dry-run',match:/仍依赖/)
     run('./g41.sh kits disable bt --dry-run',match:/共享/)
+    FileUtils.mkdir_p('state/disabled'); FileUtils.touch('state/disabled/tile_links'); FileUtils.touch('state/disabled/link_7zip')
+    run('./g41.sh kits enable --with-deps --dry-run link_7zip',ok:true,match:/tile_links link_7zip/)
+    FileUtils.rm_f('state/disabled/tile_links'); FileUtils.rm_f('state/disabled/link_7zip')
+    run('./g41.sh kits disable --cascade --dry-run tile_links',ok:true,match:/link_7zip[\s\S]*tile_links/)
+    run('./g41.sh kits disable --cascade --dry-run nginx',match:/共享 Pod 或对象重名/)
+    puts '✔ 依赖批量启停：enable --with-deps / disable --cascade 闭包与保护规则（dry-run）'
     run('./g41.sh kits upgrade tracker --to')
     run('./g41.sh kits rollback tracker --to 1.2.3')
     run('./g41.sh kits rollback tracker',match:/没有可回退的上一版记录/)
     original = File.read('kits/tracker/info.json')
     run('./g41.sh kits upgrade tracker --to 1.2.3',writes:['build'])
-    abort unless File.read('kits/tracker/info.json') == original && !File.exist?('state/versions/tracker.prev')
+    abort unless File.read('kits/tracker/info.json') == original && !File.exist?('state/versions/tracker.prev') && !File.exist?('state/versions/tracker.history')
     run('./g41.sh kits upgrade tracker --to 1.2.3 --no-apply',ok:true)
     abort unless File.read('kits/tracker/k3s/deployment.yaml').include?('g41k3s/tracker:1.2.3') && !File.exist?('state/versions/tracker.prev')
+    hist = JSON.parse(File.read('state/versions/tracker.history'))
+    abort unless hist.size == 1 && hist[0]['from'] == 'local' && hist[0]['to'] == '1.2.3' && hist[0]['mode'] == 'metadata'
+    run('./g41.sh kits history tracker',ok:true,match:/local → 1\.2\.3/)
+    run('./g41.sh kits rollback tracker 9.9.9 --no-apply',match:/历史里没有版本 9\.9\.9/)
+    run('./g41.sh kits rollback tracker --no-apply',ok:true)
+    abort unless !JSON.parse(File.read('kits/tracker/info.json')).key?('version') && File.read('kits/tracker/k3s/deployment.yaml').include?('g41k3s/tracker:local')
+    run('./g41.sh kits history tracker',ok:true,match:/1\.2\.3 → local/)
+    flake_info = 'kits/tile_flake/info.json'
+    flake_raw = File.read(flake_info)
+    run('./g41.sh kits upgrade tile_flake --to 2.0.0 --no-apply',ok:true)
+    abort unless JSON.parse(File.read(flake_info))['version'] == '2.0.0'
+    run('./g41.sh kits rollback tile_flake',ok:true)
+    abort unless !JSON.parse(File.read(flake_info)).key?('version')
+    File.write(flake_info, flake_raw)
+    puts '✔ 升降级历史：metadata 写 history 不写 prev；可按默认/指定版本回滚；内容模块自动按元数据回滚'
     File.write('.env',"G41_BACKEND=compose\n")
     run('./g41.sh kits disable tile_mail')
     abort if File.exist?('state/disabled/tile_mail')
@@ -345,6 +387,9 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     FileUtils.mkdir_p('state'); File.write('state/health-allow-degraded',"broken\n")
     run('./g41.sh kits health',ok:true,env:probe.merge('DEGRADED'=>'1'),match:/声明豁免/)
     FileUtils.rm_f('state/health-allow-degraded')
+    FileUtils.touch('state/disabled/ghost')
+    run('./g41.sh kits health',env:probe,match:/禁用标记指向不存在的模块/)
+    FileUtils.rm_f('state/disabled/ghost')
     File.write('fake-api.cjs', <<~'JS')
       const fs = require('node:fs'), seed = require('./cm.json').data;
       fs.readdirSync = p => { if(p !== '/seed') throw Error(p); return ['..data', ...Object.keys(seed)] };
@@ -434,6 +479,22 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     File.write(ti, ti_raw)
     File.write(tf, tf_base.to_json)
     puts '✔ 内容校验：tile 结构/文案键/i18n 三语一致/短链接唯一/过时标记'
+    FileUtils.mkdir_p('state/disabled'); FileUtils.touch('state/disabled/hako')
+    FileUtils.mkdir_p('.fb'); File.write('.fb/data','current')
+    FileUtils.mkdir_p('kits/hako/.persist/snapshot.old'); File.write('kits/hako/.persist/snapshot.old/data','old')
+    FileUtils.mkdir_p('kits/hako/.persist/snapshot.new'); File.write('kits/hako/.persist/snapshot.new/data','new')
+    File.utime(Time.now-100, Time.now-100, 'kits/hako/.persist/snapshot.old')
+    run('./g41.sh kits persist list hako',ok:true,match:/snapshot\.new/)
+    run('./g41.sh kits persist prune hako --keep 1 --dry-run',ok:true,match:/将删除 1 个/)
+    abort unless File.exist?('kits/hako/.persist/snapshot.old')
+    run('./g41.sh kits persist prune hako --keep 1',ok:true)
+    abort if File.exist?('kits/hako/.persist/snapshot.old') || !File.exist?('kits/hako/.persist/snapshot.new')
+    run('./g41.sh kits persist restore hako snapshot.new --dry-run',ok:true,match:/dry-run/)
+    abort unless File.read('.fb/data')=='current'
+    run('./g41.sh kits persist restore hako snapshot.new',ok:true)
+    abort unless File.read('.fb/data')=='new' && Dir['kits/hako/.persist/snapshot.pre-restore-*'].size == 1
+    FileUtils.rm_f('state/disabled/hako')
+    puts '✔ persist 管理：list / prune --keep --dry-run / restore（禁用前置 + 备份旧目录）'
     f = 'kits/tile_flake/info.json'
     File.write(f,JSON.parse(File.read(f)).merge('requires'=>['tile_flake']).to_json)
     run('./g41.sh kits validate tile_flake',match:/依赖环/)

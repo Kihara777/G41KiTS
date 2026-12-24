@@ -28,10 +28,12 @@ cp .env.example .env
 
 ```bash
 ./g41.sh kits status --cluster   # ledger: state / version / pod group / manifest image / content keys + live images
-./g41.sh kits health             # health: image presence / drift / content seed / api source / site reachability
+./g41.sh kits health             # health: image presence / drift / content seed / api source / site / workload / local state consistency
 ./g41.sh kits ui                 # / search, p sort by phase, Esc cancel or clear, q quit
-./g41.sh kits upgrade <module> --to <version> # record the previous version, then bump
-./g41.sh kits rollback <module>  # reads state/versions/<module>.prev; does not restore source
+./g41.sh kits upgrade <module> --to <version> # write history/prev, then bump
+./g41.sh kits rollback <module> [<version>]  # previous/recorded version; does not restore source
+./g41.sh kits history <module>   # show state/versions/<module>.history
+./g41.sh kits reconcile --plan   # read-only preview of apply/prune differences
 ./g41.sh kits images --verify    # are the image tags referenced by manifests present in containerd
 ```
 

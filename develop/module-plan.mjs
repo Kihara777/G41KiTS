@@ -11,6 +11,44 @@ export function plan(target, mode = 'validate') {
   const types = json('kits/types.json').types;
   const names = readdirSync('kits', {withFileTypes:true}).filter(e => e.isDirectory()).map(e => e.name);
   check(names.length && (!target || (validName(target) && names.includes(target))), `模块不存在或名称非法：${target || 'kits/'}`);
+  function dependencyClosure(name) {
+    const info = json(`kits/${name}/info.json`);
+    return [...(info.depends ?? []).filter(d => d !== 'core'), ...(Array.isArray(info.requires) ? info.requires : [])];
+  }
+  function toggleCheck(name) {
+    const info = json(`kits/${name}/info.json`);
+    check(info.kind && info.kind !== 'inject', `${name}: 不可单独启停 core 或注入模块`);
+    const pod = name.replaceAll('_','-');
+    check((!info.k3s?.pod || info.k3s.pod === pod) && names.every(other => other === name ||
+      (other.replaceAll('_','-') !== pod && (json(`kits/${other}/info.json`).k3s?.pod ?? null) !== pod)),
+      `${name}: 共享 Pod 或对象重名，拒绝单独操作`);
+  }
+  function reverseClosure(name) {
+    if (mode === 'dependents' || mode === 'cascade') {
+      const rev = new Map(names.map(n => [n, []]));
+      for (const n of names) {
+        for (const dep of dependencyClosure(n)) {
+          if (rev.has(dep)) rev.get(dep).push(n);
+        }
+      }
+      const out = [], seen = new Set();
+      const walk = x => {
+        if (seen.has(x)) return;
+        seen.add(x);
+        for (const d of rev.get(x) ?? []) walk(d);
+        out.push(x);
+      };
+      walk(name);
+      return out;
+    }
+    return null;
+  }
+  if (mode === 'dependents' || mode === 'cascade') {
+    check(target, '需要模块名');
+    const order = reverseClosure(target);
+    if (mode === 'cascade') for (const name of order) toggleCheck(name);
+    return order;
+  }
   const langs = ['zh', 'en', 'ja'];
   const i18nKeys = { zh: new Set(), en: new Set(), ja: new Set() };
   for (const name of names) {
@@ -149,9 +187,11 @@ export function plan(target, mode = 'validate') {
     for (const key of ['content','local','depends','requires']) {
       if (key in info) check(Array.isArray(info[key]) && new Set(info[key]).size === info[key].length, `${m}: ${key} 应为不重复的数组`);
     }
-    for (const dep of [...(info.depends ?? []).filter(d => d !== 'core'), ...(info.requires ?? [])]) {
+    for (const dep of dependencyClosure(m)) {
       visit(dep);
-      check((disabled(m) && !(mode === 'enable' && m === target)) || !disabled(dep), `${m} 的依赖 ${dep} 已禁用`);
+      if (mode !== 'closure') {
+        check((disabled(m) && !(mode === 'enable' && m === target)) || !disabled(dep), `${m} 的依赖 ${dep} 已禁用`);
+      }
     }
     if (['content','both'].includes(info.kind)) check(info.content?.length, `${m}: content 缺失`);
     for (const t of info.content ?? []) {
@@ -213,6 +253,9 @@ export function plan(target, mode = 'validate') {
     seen.set(m,info);
   }
   for (const name of target ? [target] : names) visit(name);
+  if (mode === 'closure') {
+    for (const name of seen.keys()) if (disabled(name)) toggleCheck(name);
+  }
   return [...seen.keys()];
 }
 
@@ -220,6 +263,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const [mode,target] = process.argv.slice(2);
     const names = plan(target, mode);
-    if (mode === 'install') console.log(names.join('\n'));
+    if (['install','closure','dependents','cascade'].includes(mode)) console.log(names.join('\n'));
   } catch (err) { console.error('校验失败：'+err.message); process.exitCode = 1; }
 }

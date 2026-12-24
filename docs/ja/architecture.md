@@ -110,10 +110,14 @@ git push
 | `kits install <m>` | 依存を検査し必要時に対象を出力・構築してから全体配備 | モジュール導入、単独更新ではない |
 | `kits uninstall <m>` | 無効化と同じ。内容とサイトを撤回し独立 Deployment を 0 に縮小、データ保持 | core・逆依存・共有 Pod を除く |
 | `kits deploy [<m>]` | 引数なしは全体、指定時は独立ワークロードと対象 CR のみ | [配備手順](deploy-playbook.md) |
-| `kits upgrade <m> --to <v>` | 直前の版を記録し宣言とイメージ参照を更新 | 独立した自前イメージの更新 |
-| `kits rollback <m>` | `kits upgrade` 記録の直前の版に戻して再調整 | ソースやデータの復元ではない |
+| `kits upgrade <m> --to <v>` | `state/versions/<m>.history` と `.prev` を書き、宣言とイメージ参照を更新 | 独立した自前イメージの更新 |
+| `kits rollback <m> [<v>] [--no-apply]` | 直前版または記録済み版へ戻す。自前イメージはオンライン、内容モジュール/`--no-apply` はメタデータのみ | ソースやデータの復元ではない |
+| `kits history <m>` | `state/versions/<m>.history` を表示 | 更新・切り戻しの追跡 |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依存閉包の一括有効/無効（無効は保護規則を先に検査） | 一括切替 |
+| `kits persist list|restore|prune` | `kits/<m>/.persist` スナップショット管理（復元は停止が必要） | 永続スナップショット |
+| `kits reconcile [--plan]` | 調整器を起動。`--plan` は apply/prune の差異を読取専用で表示 | 変更前の確認 |
 | `kits status [--cluster]` | 台帳：バージョン / Pod グループ / イメージ / コンテンツキー | 「いま何が入っているか」 |
-| `kits health` | 五項目の点検 | 「本番とリポジトリが一致しているか」 |
+| `kits health` | 七項目の点検（ローカル状態一致を含む） | 「本番とリポジトリが一致しているか」 |
 | `kits images --verify` | マニフェスト参照のタグが containerd にあるか | apply の前に |
 | `kits remote <url>` | 外部マニフェストを確認し、明示的な `--apply` でのみ適用 | 外部拡張の確認 |
 
@@ -126,7 +130,7 @@ git push
 |------|------|----------------|-----------|
 | リポジトリ検査 | GitHub Actions（push ごと） | 構文、マニフェスト schema、内容シードのバイト一致復元、イメージタグとバージョンの一致、ConfigMap 参照の閉包、README と点検の自己テスト | このコミットは統合すべきでない |
 | loader 自己テスト 32 項 | コンテナ内（`G41_FS_SELFTEST=1`） | シードキー解析、マップ駆動、期限切れキー判定、readDir の絞り込み | loader のロジックが壊れている |
-| 本番点検 5 項 | 配備機、6 時間ごと（`g41-health.timer`） | イメージの存在、drift、内容シードとリポジトリのキー単位一致、api ソースの一致、サイトが 200 | 本番とリポジトリが分岐；**状態が変わったときだけ通知** |
+| 本番点検 7 項 | 配備機、6 時間ごと（`g41-health.timer`） | イメージの存在、drift、内容シードとリポジトリのキー単位一致、api ソースの一致、サイトが 200、ワークロード準備完了、ローカル状態一致 | 本番とリポジトリが分岐；**状態が変わったときだけ通知** |
 | 三状態の規約 | すべての判定 | 0 通過 / 1 失敗 / 2 検証できなかった | 2 は通過ではない |
 
 ## 既知の限界

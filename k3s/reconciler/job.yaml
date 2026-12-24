@@ -31,11 +31,15 @@ spec:
           command: ["node", "/opt/g41/develop/reconcile.mjs", "--apply"]
           env:
             - { name: G41_PREFIX, value: "999" }
+            - { name: KITS_STATUS_FILE, value: "/status/reconcile.status.json" }
           volumeMounts:
             - { name: g41, mountPath: /opt/g41, readOnly: true }
+            - { name: state, mountPath: /status }
           resources:
             requests: { memory: 64Mi, cpu: 100m }
             limits: { memory: 256Mi, cpu: "1" }
       volumes:
         - name: g41
           hostPath: { path: /opt/g41, type: Directory }
+        - name: state
+          hostPath: { path: /opt/g41/state, type: DirectoryOrCreate }

@@ -39,11 +39,11 @@
 
 `kits disable`（同 `kits uninstall`）拒绝核心、共享 Pod 和仍被依赖的模块。允许时撤回站点和内容，独立 Deployment 缩到 0，保留对象、私有输入和原地数据。`kits enable` 重新协调，不用旧备份覆盖新数据。
 
-`kits upgrade <m> --to <v>` 记录上一版。`kits rollback <m>` 读取 `state/versions/<m>.prev`，不接受任意 `--to`，不恢复源码或数据。
+`kits upgrade <m> --to <v>` 写 `state/versions/<m>.history`（在线时也写 `.prev`）。`kits rollback <m> [<v>] [--no-apply]` 默认回到上一版，也可指定历史里记录过的版本；独立自建镜像可在线回滚，内容模块或 `--no-apply` 只改元数据声明，不恢复源码或数据。`kits history <m>` 查看记录。
 
 ## 六、状态账本（CRD `Module`）
 
-`kits status` 主表读目录与 `state/disabled/<m>`（`STATE` 列显示 enabled/disabled）；`kits status --cluster` 加集群观测，非 Ready 的 Module 行在 phase 后附 condition message（如 `Degraded` 的具体差距）。`kubectl -n g41 get modules` 的 phase 是最近协调快照，不是持续监测；详情见[协调器](kits-reconciler-v2.md)。
+`kits status` 主表读目录与 `state/disabled/<m>`（`STATE` 列显示 enabled/disabled）；`kits status --cluster` 加集群观测，非 Ready 的 Module 行在 phase 后附 condition message（如 `Degraded` 的具体差距）。`kubectl -n g41 get modules` 的 phase 是最近协调快照，不是持续监测；详情见[协调器](kits-reconciler-v2.md)。最近协调结果写入 `state/reconcile.status.json`（`kits status` 末尾展示摘要），`kits reconcile --plan` 只读展示将 apply/prune 的差异。
 
 ## 七、core 包
 

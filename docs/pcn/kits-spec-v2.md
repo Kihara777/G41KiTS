@@ -36,11 +36,11 @@
 
 `kits disable`（同義 `kits uninstall`）拒否 core、共有 Pod 與仍有逆依存之部品。許可時撤回站点與内容、独立 Deployment 縮小至 0、原地保留対象、私有入力與資料。`kits enable` 再調整、不以旧備份上書新資料。
 
-`kits upgrade <m> --to <v>` 記録直前版。`kits rollback <m>` 読取 `state/versions/<m>.prev`、不接受任意 `--to`、不復元原稿與資料。
+`kits upgrade <m> --to <v>` 記録 `state/versions/<m>.history`（線上時亦書 `.prev`）。`kits rollback <m> [<v>] [--no-apply]` 既定回直前版、亦可指定記録版；独立自建影像線上復帰、内容部品或 `--no-apply` 只改元資料宣言、不復元原稿與資料。`kits history <m>` 表示記録。
 
 ## 六・状態台帳（CRD `Module`）
 
-`kits status` 読取目録與 `state/disabled/<m>`（`STATE` 列表示 enabled/disabled）、`kits status --cluster` 追加集団観測、非 Ready 之 Module 行 phase 後附 condition message（如 `Degraded` 之具体差）。`kubectl -n g41 get modules` 之 phase 為最近調整時記録、非常時監視。参照[調整器](kits-reconciler-v2.md)。
+`kits status` 読取目録與 `state/disabled/<m>`（`STATE` 列表示 enabled/disabled）、`kits status --cluster` 追加集団観測、非 Ready 之 Module 行 phase 後附 condition message（如 `Degraded` 之具体差）。`kubectl -n g41 get modules` 之 phase 為最近調整時記録、非常時監視。参照[調整器](kits-reconciler-v2.md)。最近調整結果書於 `state/reconcile.status.json`（`kits status` 末尾表示摘要）、`kits reconcile --plan` 只読展示将 apply/prune 之差。
 
 ## 七・core 包
 

@@ -39,11 +39,11 @@ Initial `./g41.sh init k3s` tunes the host and deploys in stages. Repeating it c
 
 `kits disable` (alias `kits uninstall`) refuses core, shared Pods and modules still required by others. Otherwise it withdraws site and content and scales the independent Deployment to zero, retaining objects, private inputs and data in place. `kits enable` reconciles without overwriting newer data from a backup.
 
-`kits upgrade <m> --to <v>` records the previous version. `kits rollback <m>` reads `state/versions/<m>.prev`; no arbitrary `--to`, no source or data restore.
+`kits upgrade <m> --to <v>` writes `state/versions/<m>.history` (and `.prev` for live applies). `kits rollback <m> [<v>] [--no-apply]` defaults to the previous version or accepts a recorded one; independent self-built images roll back live, content modules or `--no-apply` only change metadata; no source or data restore. `kits history <m>` shows the log.
 
 ## 6. State ledger (CRD `Module`)
 
-`kits status` reads the directory and `state/disabled/<m>` (the `STATE` column shows enabled/disabled); `kits status --cluster` adds cluster observations and appends the condition message for non-Ready Module rows (for example the concrete gap behind `Degraded`). The phase in `kubectl -n g41 get modules` reflects the last reconciliation, not continuous monitoring. See the [reconciler](kits-reconciler-v2.md).
+`kits status` reads the directory and `state/disabled/<m>` (the `STATE` column shows enabled/disabled); `kits status --cluster` adds cluster observations and appends the condition message for non-Ready Module rows (for example the concrete gap behind `Degraded`). The phase in `kubectl -n g41 get modules` reflects the last reconciliation, not continuous monitoring. See the [reconciler](kits-reconciler-v2.md). The last reconciliation result is written to `state/reconcile.status.json` (summarised at the end of `kits status`); `kits reconcile --plan` previews planned apply/prune differences without writing.
 
 ## 7. Core package
 

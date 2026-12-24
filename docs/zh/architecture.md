@@ -106,10 +106,14 @@ git push
 | `kits install <m>` | 检查依赖链，按需出目标包、构建，再全量发布 | 装一个模块，非隔离更新 |
 | `kits uninstall <m>` | 等同禁用；撤内容与站点，独立 Deployment 缩 0，保留数据 | 停用非核心、无反向依赖、不共享 Pod 的模块 |
 | `kits deploy [<m>]` | 不带模块全量；带模块仅独立工作负载和目标 CR | [部署手册](deploy-playbook.md) |
-| `kits upgrade <m> --to <v>` | 记录上一版并更新声明和镜像引用 | 独立自建镜像升级 |
-| `kits rollback <m>` | 读 `kits upgrade` 记录的上一版，改版本声明再协调 | 不恢复旧源码或数据 |
+| `kits upgrade <m> --to <v>` | 写 `state/versions/<m>.history` 与 `.prev`，更新声明和镜像引用 | 独立自建镜像升级 |
+| `kits rollback <m> [<v>] [--no-apply]` | 返回上一版或历史版本；自建镜像在线回滚，内容模块/`--no-apply` 只改元数据 | 不恢复旧源码或数据 |
+| `kits history <m>` | 查看 `state/versions/<m>.history` | 追溯升降级 |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依赖闭包批量启停（停用先校验保护规则） | 批量启停 |
+| `kits persist list|restore|prune` | 管理 `kits/<m>/.persist` 快照（恢复前须禁用） | 持久化快照 |
+| `kits reconcile [--plan]` | 触发协调器；`--plan` 只读展示将 apply/prune 的差异 | 变更前预览 |
 | `kits status [--cluster]` | 现状账：版本 / Pod 组 / 镜像 / 内容键 | 「现在装了什么」 |
-| `kits health` | 五项体检 | 「线上和仓库是否一致」 |
+| `kits health` | 七项体检（含本地状态一致性） | 「线上和仓库是否一致」 |
 | `kits images --verify` | 清单引用的 tag 在不在 containerd | apply 之前 |
 | `kits remote <url>` | 默认预览远程清单，显式 `--apply` 才应用 | 检查外部扩展 |
 
@@ -122,7 +126,7 @@ git push
 |------|------|--------|-----------|
 | 仓库检查 | GitHub Actions（每次 push） | 语法、清单 schema、内容种子逐字节还原、镜像 tag 与版本一致、ConfigMap 引用闭环、README 与体检自检 | 这次提交不该合并 |
 | loader 自检 32 项 | 容器内（`G41_FS_SELFTEST=1`） | 种子键解析、映射驱动、过期键判定、readDir 过滤 | loader 逻辑坏了 |
-| 生产体检 5 项 | 部署机，每 6 小时（`g41-health.timer`） | 镜像存在、drift、内容种子与仓库逐键一致、api 源码一致、站点 200 | 线上与仓库分叉；**只在状态变化时通知** |
+| 生产体检 7 项 | 部署机，每 6 小时（`g41-health.timer`） | 镜像存在、drift、内容种子与仓库逐键一致、api 源码一致、站点 200、工作负载就绪、本地状态一致性 | 线上与仓库分叉；**只在状态变化时通知** |
 | 三态约定 | 所有判据 | 0 通过 / 1 有失败 / 2 没能验到 | 2 不是通过 |
 
 ## 已知边界

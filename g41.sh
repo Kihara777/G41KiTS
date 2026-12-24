@@ -266,15 +266,18 @@ kit_core() {
 kits_help() {
   echo "Usage: $0 kits [install|disable|enable|upgrade|rollback|status|validate|verify|health|...] [module]"
   echo "  kits install <mod> [--dry-run] [--no-build] 装模块（校验依赖 → 可选出包 → 全量协调）"
-  echo "  kits disable <mod> / enable <mod>            禁用/启用（disable = 卸载；persist 原地保留）"
+  echo "  kits disable <mod> [--cascade] [--dry-run]  禁用（--cascade 按逆依赖顺序连带禁用；persist 原地保留）"
+  echo "  kits enable <mod> [--with-deps] [--dry-run] 启用（--with-deps 先启用被禁用的依赖）"
   echo "  kits upgrade <mod> --to <ver> [--no-apply]  版本号 + 重建镜像 + reconcile（--no-apply 只改本地声明）"
-  echo "  kits rollback <mod>                         使用上一版记录及已有镜像，不重建"
+  echo "  kits rollback <mod> [<ver>] [--no-apply]   回退到上一版或历史版本；不重建镜像，--no-apply 只改本地声明"
+  echo "  kits history <mod>                          查看版本变更记录（state/versions/<m>.history）"
+  echo "  kits persist list|restore|prune ...         管理 kits/<m>/.persist 快照（restore 需先禁用模块）"
   echo "  kits status [mod] [--cluster]               状态（--cluster 读 Module CR 与集群对象）"
   echo "  kits validate [mod]                         v2 字段与 .local 校验（MissingLocal 失败）"
   echo "  kits verify <mod>                           L1 自身 → L2 依赖 → L4 .local"
-  echo "  kits health [--self-test]                   五项一致性与站点体检 + 工作负载就绪（豁免：state/health-allow-degraded）"
+  echo "  kits health [--self-test]                   本地状态/一致性/站点体检 + 工作负载就绪（豁免：state/health-allow-degraded）"
   echo "  kits content | api-src                      生成 dist/g41-content.yaml / g41-api-src.yaml"
-  echo "  kits reconcile [mod]                        触发协调器（指定模块只写独立工作负载与 CR）"
+  echo "  kits reconcile [--plan] [mod]               触发协调器（--plan 只读展示将 apply/prune；指定模块只写独立工作负载与 CR）"
   echo "  kits fixture [list|create|remove] [name]    验收夹具按需生成/移除（不常驻生产）"
   echo "  kits deploy [--dry-run] [--no-build] [--replace-api] [mod]  指定模块仅独立工作负载和 CR；无参数全量发布"
   echo "  kits replace-api                            缩 0→1 安全替换 Redis/API Pod（新源码、Redis、重载校验；短暂不可用）"
@@ -1267,6 +1270,12 @@ kits_status() {
       | jq -r --arg name "${only//_/-}" '.items[] | select($name=="" or .metadata.name==$name) | "  \(.metadata.name)\t\(.status.phase // "?")" + (if (.status.phase // "") == "Ready" then "" else "\t\(.status.conditions[0]?.message // "")" end)' | sort \
       || { echo "  没能验到：读不到 Module"; return 2; }
   fi
+
+  if [ -f state/reconcile.status.json ]; then
+    echo
+    jq -r '"最近协调：\(.generatedAt // "?")  mode=\(.mode // "?")  ok=\(.ok // false)  blocked=\(.blocked // 0)  degraded=\((.degraded // [])|length)  pruned=\((.pruned // [])|length)"' state/reconcile.status.json 2>/dev/null \
+      || echo '最近协调：state/reconcile.status.json 无法解析'
+  fi
 }
 
 # 镜像清单与存在性（2026-11-10）。
@@ -1428,10 +1437,18 @@ kits_fixture() {
 }
 
 kits_reconcile() {
-  local mod="${1:-}" manifest sha previous rc=0
-  if [ $# -gt 0 ]; then
-    [ $# -eq 1 ] && [ -n "$mod" ] || { echo '用法：kits reconcile [mod]'; return 1; }
-    node develop/module-plan.mjs only "$mod" || return 1
+  local plan="" mod="" manifest sha previous rc=0 mode="--apply" arg
+  for arg in "$@"; do
+    case "$arg" in
+      --plan) plan=1;;
+      -*) echo '用法：kits reconcile [--plan] [mod]'; return 1;;
+      *) [ -z "$mod" ] && [ -n "$arg" ] || { echo '用法：kits reconcile [--plan] [mod]'; return 1; }; mod="$arg";;
+    esac
+  done
+  [ -z "$plan" ] || mode="--plan"
+  if [ -n "$mod" ]; then
+    if [ -n "$plan" ]; then node develop/module-plan.mjs validate "$mod" || return 1
+    else node develop/module-plan.mjs only "$mod" || return 1; fi
   fi
   [ "$(backend_get)" = "k3s" ] || { echo "ERROR: backend=$(backend_get) —— reconcile 只实现 k3s 路径（没能验到）"; return 2; }
   command -v kubectl >/dev/null 2>&1 || { echo "ERROR: 找不到 kubectl —— 没能验到"; return 2; }
@@ -1443,10 +1460,10 @@ kits_reconcile() {
   fi
   sha=$(sha256sum develop/reconcile.mjs | cut -d' ' -f1) || return 1
   manifest=$(kubectl create --dry-run=client --validate=false -f k3s/reconciler/job.yaml -o json |
-    jq -ce --arg mod "$mod" --arg sha "$sha" '
+    jq -ce --arg mod "$mod" --arg sha "$sha" --arg mode "$mode" '
       .spec.template.spec.containers[0] |= (
         select(.command == ["node","/opt/g41/develop/reconcile.mjs","--apply"])
-        | .command += (if $mod == "" then [] else ["--only",$mod] end)
+        | .command = ["node","/opt/g41/develop/reconcile.mjs",$mode] + (if $mod == "" then [] else ["--only",$mod] end)
         | .env += [{name:"KITS_RECONCILER_SHA256",value:$sha}]) | select(.spec.template.spec.containers|length==1)') || return 1
   # 在单机上串行化检查、替换及等待；阻止后到者删除先到者刚创建的同名任务。
   local lock
@@ -1459,23 +1476,51 @@ kits_reconcile() {
   fi
   kubectl create -f - <<<"$manifest" || return 1
   kubectl wait --for=condition=complete job/kits-reconciler -n g41 --timeout=120s || rc=$?
-  kubectl logs -n g41 job/kits-reconciler --tail=20 || return 1
+  kubectl logs -n g41 job/kits-reconciler --tail=200 || return 1
   return "$rc"
 }
 
 kits_toggle() {
-  local op="$1" m='' dry='' pdir marker backup arg
+  local op="$1" m='' dry='' with_deps='' cascade='' pdir marker backup arg
   shift
   for arg in "$@"; do
     case "$arg" in
       --dry-run) dry=1;;
+      --with-deps) with_deps=1;;
+      --cascade) cascade=1;;
       -*) echo "未知选项：$arg"; return 1;;
       *) [ -z "$m" ] && [ -n "$arg" ] || return 1; m="$arg";;
     esac
   done
   [ -n "$m" ] || { echo '需要模块名'; return 1; }
-  node develop/module-plan.mjs "$op" "$m" || return 1
+  if [ -n "$with_deps" ] && [ "$op" != enable ]; then echo '--with-deps 只用于 kits enable'; return 1; fi
+  if [ -n "$cascade" ] && [ "$op" != disable ]; then echo '--cascade 只用于 kits disable'; return 1; fi
   marker="state/disabled/$m"
+  if [ -n "$with_deps" ]; then
+    local closure list="" x
+    closure=$(node develop/module-plan.mjs closure "$m") || return 1
+    while IFS= read -r x; do
+      [ -n "$x" ] || continue
+      [ -f "state/disabled/$x" ] && list="$list $x"
+    done <<< "$closure"
+    if [ -z "$list" ]; then echo "$m 未禁用"; return 1; fi
+    if [ -n "$dry" ]; then echo "dry-run：enable --with-deps $m：${list# }"; return 0; fi
+    for x in $list; do kits_toggle enable "$x" || return $?; done
+    return 0
+  fi
+  if [ -n "$cascade" ]; then
+    local order list="" x
+    order=$(node develop/module-plan.mjs cascade "$m") || return 1
+    while IFS= read -r x; do
+      [ -n "$x" ] || continue
+      [ ! -f "state/disabled/$x" ] && list="$list $x"
+    done <<< "$order"
+    if [ -z "$list" ]; then echo '没有启用中的模块可禁用'; return 0; fi
+    if [ -n "$dry" ]; then echo "dry-run：disable --cascade $m：${list# }"; return 0; fi
+    for x in $list; do kits_toggle disable "$x" || return $?; done
+    return 0
+  fi
+  node develop/module-plan.mjs "$op" "$m" || return 1
   if [ "$op" = enable ] && [ ! -f "$marker" ]; then echo "$m 未禁用"; return 1; fi
   if [ -n "$dry" ]; then echo "dry-run：$op $m，未写标记"; return 0; fi
   [ "$(backend_get)" = k3s ] && k3s_ready || { echo '需要可访问的 k3s 后端'; return 2; }
@@ -1523,6 +1568,8 @@ kits_enable() { kits_toggle enable "$@"; }
 kits_uninstall() { kits_disable "$@"; }
 kits_upgrade() { node develop/module-state.mjs upgrade "$@"; }
 kits_rollback() { node develop/module-state.mjs rollback "$@"; }
+kits_history() { node develop/module-state.mjs history "$@"; }
+kits_persist() { node develop/module-state.mjs persist "$@"; }
 
 # 生产体检（2026-11-11）。
 #
@@ -1605,18 +1652,18 @@ MAP
     if [ "$bad" -eq 0 ]; then echo "键名映射 $n 项通过"; return 0; fi
     echo "键名映射失败 $bad 项"; return 1
   fi
-  echo "=== 1/5 镜像存在性 ==="
+  echo "=== 1/7 镜像存在性 ==="
   local rc=0
   kits_images --verify || rc=$?
   case $rc in 0) ;; 2) unverified=$((unverified+1));; *) failed=$((failed+1));; esac
 
   echo
-  echo "=== 2/5 内容比进程新（drift）==="
+  echo "=== 2/7 内容比进程新（drift）==="
   rc=0; k3s_drift || rc=$?
   case $rc in 0) ;; 2) unverified=$((unverified+1));; *) failed=$((failed+1));; esac
 
   echo
-  echo "=== 3/5 内容种子与仓库逐键一致 ==="
+  echo "=== 3/7 内容种子与仓库逐键一致 ==="
   if ! command -v kubectl >/dev/null 2>&1; then
     echo "  没能验到：找不到 kubectl"; unverified=$((unverified+1))
   else
@@ -1629,7 +1676,7 @@ MAP
   fi
 
   echo
-  echo "=== 4/5 api 源码与仓库一致 ==="
+  echo "=== 4/7 api 源码与仓库一致 ==="
   if command -v kubectl >/dev/null 2>&1 && [ -f kits/redis/store/server.js ]; then
     local cm_sha local_sha running_sha
     cm_sha=$(kubectl get cm g41-api-src -n g41 -o jsonpath='{.data.server\.js}' 2>/dev/null | sha256sum | awk '{print $1}')
@@ -1646,7 +1693,7 @@ MAP
   fi
 
   echo
-  echo "=== 5/5 站点可访问性 ==="
+  echo "=== 5/7 站点可访问性 ==="
   # 前四项查的是「仓库与集群是否一致」，它们全绿而站点挂掉是完全可能的
   # （nginx 挂了、证书过期、upstream 没起来）。所以必须有一条真的发请求。
   local dom=""
@@ -1734,7 +1781,7 @@ MAP
   fi
 
   echo
-  echo "=== 6/6 工作负载就绪 ==="
+  echo "=== 6/7 工作负载就绪 ==="
   if ! command -v kubectl >/dev/null 2>&1; then
     echo "  没能验到：找不到 kubectl"; unverified=$((unverified+1))
   else
@@ -1763,6 +1810,10 @@ MAP
   fi
 
   echo
+  echo "=== 7/7 本地状态一致性 ==="
+  if node develop/module-state.mjs audit; then :; else failed=$((failed+1)); fi
+
+  echo
   if [ "$failed" -gt 0 ]; then
     echo "体检：**失败 $failed 项**（其中没能验到 $unverified 项）"
     return 1
@@ -1771,7 +1822,7 @@ MAP
     echo "体检：没有失败，但 **$unverified 项没能验到** —— 这不是通过"
     return 2
   fi
-  echo "体检：六项全部通过"
+  echo "体检：七项全部通过"
   return 0
 }
 
@@ -2206,6 +2257,8 @@ main() {
         disable) shift 2; kits_disable "$@";;
         upgrade) shift 2; kits_upgrade "$@";;
         rollback) shift 2; kits_rollback "$@";;
+        history) shift 2; kits_history "$@";;
+        persist) shift 2; kits_persist "$@";;
         enable) shift 2; kits_enable "$@";;
         reconcile) shift 2; kits_reconcile "$@";;
         replace-api|rollout-api) shift 2; kits_rollout_api "$@";;

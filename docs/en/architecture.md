@@ -111,10 +111,14 @@ with `/opt/g41/k3s/host/g41-image-build.sh` (no argument = every deployed module
 | `kits install <m>` | verify dependencies, export and build the target if needed, then deploy in full | install a module, not an isolated update |
 | `kits uninstall <m>` | disable: withdraw content/site, scale independent Deployment to zero, keep data | non-core modules without dependants or shared Pods |
 | `kits deploy [<m>]` | full by default; with a module, only its independent workload and CR | [playbook](deploy-playbook.md) |
-| `kits upgrade <m> --to <v>` | record previous version, update declaration and image reference | upgrade independent self-built images |
-| `kits rollback <m>` | restore the version recorded by `kits upgrade` and reconcile | does not restore source or data |
+| `kits upgrade <m> --to <v>` | write `state/versions/<m>.history` and `.prev`, update declaration and image reference | upgrade independent self-built images |
+| `kits rollback <m> [<v>] [--no-apply]` | return to the previous or a recorded version; self-built images roll back live, content modules/`--no-apply` change metadata only | does not restore source or data |
+| `kits history <m>` | show `state/versions/<m>.history` | trace upgrades and rollbacks |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | dependency-closure batch enable/disable (disable preflights protection) | batch toggles |
+| `kits persist list|restore|prune` | manage `kits/<m>/.persist` snapshots (restore requires disabled) | persisted snapshots |
+| `kits reconcile [--plan]` | trigger reconciler; `--plan` previews apply/prune differences read-only | preview before changes |
 | `kits status [--cluster]` | ledger: version / pod group / image / content keys | "what is installed right now" |
-| `kits health` | five checks | "does production match the repository" |
+| `kits health` | seven checks (including local state consistency) | "does production match the repository" |
 | `kits images --verify` | are the manifest-referenced tags present in containerd | before applying |
 | `kits remote <url>` | preview a remote manifest; only apply with `--apply` | check external extensions |
 
@@ -127,7 +131,7 @@ in k3s mode. Use `kits install` / `kits disable` (uninstall = disable).
 |-------|----------|-----------|---------------|
 | Repository checks | GitHub Actions (every push) | syntax, manifest schema, byte-exact content round-trip, image tag matching version, ConfigMap reference closure, README and health self-tests | this commit should not merge |
 | 32 loader self-tests | inside the container (`G41_FS_SELFTEST=1`) | seed key parsing, map-driven behaviour, stale-key pruning, readDir filtering | the loader logic is broken |
-| 5 production checks | deploy host, every six hours (`g41-health.timer`) | image presence, drift, content seed matching the repo key by key, api source matching, site returning 200 | production diverged from the repository; **notified only on state change** |
+| 7 production checks | deploy host, every six hours (`g41-health.timer`) | image presence, drift, content seed matching the repo key by key, api source matching, site returning 200, workload readiness, local state consistency | production diverged from the repository; **notified only on state change** |
 | Three-state rule | every check | 0 pass / 1 failure / 2 could not verify | 2 is not a pass |
 
 ## Known limits

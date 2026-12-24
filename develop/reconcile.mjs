@@ -16,13 +16,22 @@
  */
 import { readFileSync, readdirSync, existsSync, statSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join, relative } from "node:path";
+import { join, relative, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { plan } from './module-plan.mjs';
 
 const ROOT = process.cwd();
 const KITS = join(ROOT, "kits");
 const TYPES_FILE = join(KITS, "types.json");
+const STATUS_FILE = process.env.KITS_STATUS_FILE || join(ROOT, "state", "reconcile.status.json");
+function writeStatus(status) {
+  try {
+    mkdirSync(dirname(STATUS_FILE), { recursive: true });
+    writeFileSync(STATUS_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), ...status }, null, 2) + "\n");
+  } catch (err) {
+    console.error(`状态文件写入失败：${STATUS_FILE}（${err.message}）`);
+  }
+}
 
 function readJSON(file) {
   try {
@@ -238,13 +247,15 @@ function renderAll(report) {
  * 把渲染结果写进集群：site ConfigMap、workload、Module CR 的 status。
  * 只在 `--apply` 下调用；需要 kubectl 在 PATH 里（Job 镜像已装）。
  */
-function applyAll(report, only) {
+function applyAll(report, only, status = {}) {
   // kubectl 自行读取 Pod 的 ServiceAccount，凭据不进入参数和错误栈。
   const kubectl = (args, input) => execFileSync("kubectl", args, {
     input, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"],
   });
   const site = only ? {} : renderSite(report);
   const workload = renderWorkload(report);
+  status.site = Object.keys(site).map((l) => `nginx-conf-${l}`);
+  status.workload = workload.map((w) => w.name);
   if (only) {
     // 目录名不是对象所有权：拒绝夹带共享配置、别人的 Service 或 Deployment。
     const format = 'jsonpath={.kind}{"/"}{.metadata.namespace}{"/"}{.metadata.name}{"\\n"}';
@@ -283,7 +294,10 @@ function applyAll(report, only) {
   for (const m of report.filter(m => m.disabled && m.workload.files.length)) {
     const name = m.name.replaceAll('_','-');
     const d = live.get(name);
-    if (d && d.spec.replicas !== 0) kubectl(['patch','deployment',name,'-n','g41','--type=merge','-p','{"spec":{"replicas":0}}']);
+    if (d && d.spec.replicas !== 0) {
+      kubectl(['patch','deployment',name,'-n','g41','--type=merge','-p','{"spec":{"replicas":0}}']);
+      (status.scaled ??= []).push(name);
+    }
   }
   function phaseFor(mod) {
     if (mod.disabled) return "Disabled";
@@ -311,7 +325,9 @@ function applyAll(report, only) {
         } catch (error) { console.error(`${deployment}: ${error.message}`); }
       }
       if (phaseFor(mod) === 'Degraded') {
-        console.error(`${deployment}: Degraded（${degradedDetail(mod, live.get(deployment))}）${must ? '' : '（非本次引入，不阻塞全量发布）'}`);
+        const detail = degradedDetail(mod, live.get(deployment));
+        (status.degraded ??= []).push({ name: deployment, detail, introduced: !!must });
+        console.error(`${deployment}: Degraded（${detail}）${must ? '' : '（非本次引入，不阻塞全量发布）'}`);
         if (must) process.exitCode = 1;
       }
     }
@@ -325,6 +341,8 @@ function applyAll(report, only) {
     const needApply = !cur || cur.spec?.version !== version || cur.spec?.kind !== mod.kind;
     let generation = cur?.metadata.generation;
     if (needApply) {
+      if (cur) (status.crUpdated ??= []).push(crName);
+      else (status.crCreated ??= []).push(crName);
       const manifest = {
         apiVersion: "kits.g41.moe/v1alpha1",
         kind: "Module",
@@ -358,20 +376,90 @@ function applyAll(report, only) {
   // prune：不属于当前 report 的 Module（旧下划线名、已退役模块）删掉。
   // 没有这一步，「删了仓库文件」与「集群里还留着」在 kubectl 里看起来一样。
   if (!only) for (const item of existing) {
-    if (item.metadata.labels?.['app.kubernetes.io/managed-by'] === 'kits-reconciler' && !wanted.has(item.metadata.name)) kubectl(["delete", "modules.kits.g41.moe", item.metadata.name, "-n", "g41", "--ignore-not-found"]);
+    if (item.metadata.labels?.['app.kubernetes.io/managed-by'] === 'kits-reconciler' && !wanted.has(item.metadata.name)) {
+      kubectl(["delete", "modules.kits.g41.moe", item.metadata.name, "-n", "g41", "--ignore-not-found"]);
+      (status.pruned ??= []).push(item.metadata.name);
+    }
   }
   console.log(`applied: ${only || 'all'}（workload ${workload.length}，site ConfigMap ${Object.keys(site).length}，CR 范围 ${wanted.size}）`);
+}
+
+function planAll(report, only, status) {
+  const kubectl = (args) => execFileSync("kubectl", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const site = only ? {} : renderSite(report);
+  const workload = renderWorkload(report).map((w) => w.name);
+  const planned = {
+    siteConfigMaps: Object.keys(site).map((l) => `nginx-conf-${l}`),
+    workloads: workload,
+    crCreate: [], crUpdate: [], crPrune: [], scaleToZero: [],
+  };
+  const unknown = [];
+  let existing = null;
+  try {
+    const out = JSON.parse(kubectl(["get", "modules.kits.g41.moe", "-n", "g41", "-o", "json"]));
+    if (!Array.isArray(out.items)) throw Error("bad");
+    existing = out.items;
+  } catch {
+    unknown.push("modules");
+  }
+  const byName = new Map((existing ?? []).map((i) => [i.metadata.name, i]));
+  const wanted = new Set();
+  for (const mod of report) {
+    if (!mod.kind) continue;
+    const crName = mod.name.replace(/_/g, "-");
+    wanted.add(crName);
+    const version = mod.version ?? "0.0.0";
+    const cur = byName.get(crName);
+    if (!cur) planned.crCreate.push(crName);
+    else if (cur.spec?.version !== version || cur.spec?.kind !== mod.kind) planned.crUpdate.push(crName);
+  }
+  if (!only && existing) {
+    for (const item of existing) {
+      if (item.metadata.labels?.["app.kubernetes.io/managed-by"] === "kits-reconciler" && !wanted.has(item.metadata.name)) {
+        planned.crPrune.push(item.metadata.name);
+      }
+    }
+  }
+  let deployments = null;
+  try {
+    deployments = new Map(JSON.parse(kubectl(["get", "deployments", "-n", "g41", "-o", "json"])).items.map((d) => [d.metadata.name, d]));
+  } catch {
+    unknown.push("deployments");
+  }
+  if (deployments) {
+    for (const mod of report.filter((m) => m.disabled && (m.workload?.files?.length ?? 0))) {
+      const name = mod.name.replaceAll("_", "-");
+      const d = deployments.get(name);
+      if (d && d.spec?.replicas !== 0) planned.scaleToZero.push(name);
+    }
+  }
+  if (unknown.length) status.unknown = unknown;
+  status.planned = planned;
+  const blockedNames = report.filter((m) => m.blocked || m.conflict || m.error).map((m) => m.name);
+  console.log(`plan: ${only || 'all'}（site ConfigMap ${planned.siteConfigMaps.length}，workload ${planned.workloads.length}，CR 新建 ${planned.crCreate.length} / 更新 ${planned.crUpdate.length} / 清理 ${planned.crPrune.length}，停用缩容 ${planned.scaleToZero.length}${status.blocked ? `，阻塞 ${status.blocked}` : ''}）`);
+  for (const x of planned.crCreate) console.log(`  CR + ${x}`);
+  for (const x of planned.crUpdate) console.log(`  CR ~ ${x}`);
+  for (const x of planned.crPrune) console.log(`  CR - ${x}`);
+  for (const x of planned.scaleToZero) console.log(`  scale 0 ${x}`);
+  for (const x of planned.siteConfigMaps) console.log(`  ConfigMap ${x}`);
+  for (const x of planned.workloads) console.log(`  workload ${x}`);
+  if (blockedNames.length) console.error(`阻塞：${blockedNames.join(", ")}`);
+  if (unknown.length) console.error(`没能验到：${unknown.join(", ")}`);
 }
 
 function main() {
   const argv = process.argv.slice(2);
   const expected = process.env.KITS_RECONCILER_SHA256;
   if (expected && createHash('sha256').update(readFileSync(process.argv[1])).digest('hex') !== expected) throw new Error('协调器版本不一致，拒绝写入');
+  const applyMode = argv.includes('--apply');
+  const planMode = argv.includes('--plan');
   const oi = argv.indexOf('--only');
   const only = oi < 0 ? null : argv[oi+1];
-  if (argv.includes('--apply') && (argv.length !== (oi < 0 ? 1 : 3) || argv[0] !== '--apply' || oi > 1)) throw new Error('用法: --apply [--only <mod>]');
-  if (oi >= 0 && (!argv.includes('--apply') || !only || !/^[a-z0-9][a-z0-9_-]*$/.test(only))) throw new Error('缺少或无效的 --only 模块名');
-  if (argv.includes('--apply')) plan(only, only ? 'only' : 'validate');
+  const modeFlag = applyMode ? '--apply' : planMode ? '--plan' : null;
+  if (applyMode && planMode) throw new Error('用法: --apply|--plan [--only <mod>]');
+  if (modeFlag && (argv.length !== (oi < 0 ? 1 : 3) || argv[0] !== modeFlag || oi > 1)) throw new Error('用法: --apply|--plan [--only <mod>]');
+  if (oi >= 0 && (!modeFlag || !only || !/^[a-z0-9][a-z0-9_-]*$/.test(only))) throw new Error('缺少或无效的 --only 模块名');
+  if (modeFlag) plan(only, applyMode ? (only ? 'only' : 'validate') : 'validate');
   const disabled = new Set();
   // 标记目录：kits disable 写 state/disabled/<m>，enable 删它。
   // 命令行 --disable 仍保留（临时/一次性用）。
@@ -509,11 +597,49 @@ function k3sPortsVolumes(file) {
     }
   }
 
-  if (process.argv.includes("--apply")) {
-    if (blocked) throw new Error(`拒绝写入：${blocked} 项阻塞（检查 info.json、content、.local 和 Pod 冲突）`);
-    for (const m of report.filter(m => m.disabled)) plan(m.name, 'disable');
-    if (only && (!report[0]?.workload?.files.length || report[0].disabled)) throw new Error(`${only} 不存在、禁用或无独立工作负载，拒绝单模块应用`);
-    applyAll(report, only);
+  const status = {
+    mode: applyMode ? 'apply' : planMode ? 'plan' : process.argv.includes('--render') ? 'render' : 'report',
+    only: only ?? null,
+    blocked,
+    blockedModules: report.filter((m) => m.blocked || m.conflict || m.error).map((m) => m.name),
+    conflicts: report.filter((m) => m.conflict).map((m) => ({ name: m.name, conflict: m.conflict })),
+  };
+
+  if (applyMode) {
+    if (blocked) {
+      status.ok = false;
+      status.error = `阻塞 ${blocked} 项`;
+      writeStatus(status);
+      throw new Error(`拒绝写入：${blocked} 项阻塞（检查 info.json、content、.local 和 Pod 冲突）`);
+    }
+    try {
+      for (const m of report.filter(m => m.disabled)) plan(m.name, 'disable');
+      if (only && (!report[0]?.workload?.files.length || report[0].disabled)) throw new Error(`${only} 不存在、禁用或无独立工作负载，拒绝单模块应用`);
+      applyAll(report, only, status);
+      status.ok = !process.exitCode;
+      writeStatus(status);
+    } catch (err) {
+      status.ok = false;
+      status.error = err.message;
+      writeStatus(status);
+      throw err;
+    }
+    return;
+  }
+
+  if (planMode) {
+    try {
+      planAll(report, only, status);
+      const unknown = status.unknown?.length ?? 0;
+      status.ok = blocked === 0 && unknown === 0;
+      writeStatus(status);
+      process.exitCode = blocked > 0 ? 1 : unknown > 0 ? 2 : 0;
+    } catch (err) {
+      status.ok = false;
+      status.error = err.message;
+      writeStatus(status);
+      throw err;
+    }
     return;
   }
 

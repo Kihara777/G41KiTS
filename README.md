@@ -28,10 +28,12 @@ cp .env.example .env
 
 ```bash
 ./g41.sh kits status --cluster   # 现状账：状态 / 版本 / Pod 组 / 清单镜像 / 内容键 + 集群实际镜像
-./g41.sh kits health             # 体检：镜像存在性 / drift / 内容种子 / api 源码 / 站点可访问
+./g41.sh kits health             # 体检：镜像 / drift / 内容种子 / api 源码 / 站点 / 工作负载 / 本地状态一致性
 ./g41.sh kits ui                 # / 搜索，p 按 phase 排序，Esc 取消或清除，q 退出
-./g41.sh kits upgrade <模块> --to <版本> # 记录上一版再改版本
-./g41.sh kits rollback <模块>    # 读 state/versions/<模块>.prev；不是恢复旧源码
+./g41.sh kits upgrade <模块> --to <版本> # 写 history/prev 再改版本
+./g41.sh kits rollback <模块> [<版本>]   # 回上一版/历史版本；不是恢复旧源码
+./g41.sh kits history <模块>     # 查看 state/versions/<模块>.history
+./g41.sh kits reconcile --plan   # 只读展示将 apply/prune 的差异
 ./g41.sh kits images --verify    # 清单引用的镜像 tag 是否都在本机 containerd
 ```
 

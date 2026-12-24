@@ -37,11 +37,11 @@ The `kits-reconciler` ServiceAccount is bound in `g41`. These are permissions, n
 
 ## 3. Inputs and mounts
 
-`kits reconcile` starts `g41k3s/reconciler:local` and runs `node develop/reconcile.mjs --apply` in `/opt/g41`. The only hostPath is read-only `/opt/g41`. Scripts, modules, `.local/` and `state/` come from the host, not a Git pull. The Job checks the script digest supplied by the CLI; this is not a signature over the entire repository.
+`kits reconcile` starts `g41k3s/reconciler:local` and runs `node develop/reconcile.mjs --apply` in `/opt/g41` (`--plan` is a read-only preview). There are two hostPaths: read-only `/opt/g41` and writable `/opt/g41/state` (mounted at `/status`; `KITS_STATUS_FILE` writes `reconcile.status.json`). Scripts, modules, `.local/` and `state/` come from the host, not a Git pull. The Job checks the script digest supplied by the CLI; this is not a signature over the entire repository.
 
 ## 4. Outputs
 
-Host steps in `kits deploy` generate and apply `g41-content` and `g41-api-src` using `kits content` and `kits api-src`. The full Job writes `nginx-conf-{zones,upstreams,servers,locations}`, workloads and CRs. Scoped `kits reconcile <m>` passes `--only <m>` and only writes the same-name independent Deployment, optional same-name Service and target CR, without touching shared resources or pruning other CRs.
+Host steps in `kits deploy` generate and apply `g41-content` and `g41-api-src` using `kits content` and `kits api-src`. The full Job writes `nginx-conf-{zones,upstreams,servers,locations}`, workloads and CRs. Scoped `kits reconcile <m>` passes `--only <m>` and only writes the same-name independent Deployment, optional same-name Service and target CR, without touching shared resources or pruning other CRs. Both apply and `--plan` write a result summary to `state/reconcile.status.json` (mode/ok/blocked/degraded/pruned/planned, etc.); `kits reconcile --plan` lists planned apply/prune differences read-only without changing the cluster.
 
 `MissingLocal` or conflicts can stop the Job before writes, leaving the previous CR unchanged. Phase is a snapshot: `Disabled` when disabled; enabled modules without workloads may be `Ready`. Workloads require current Deployment generation and updated, available and ready replica counts; otherwise `Degraded`, and the condition message records the exact gap (missing Deployment, observedGeneration or updated/ready/available mismatch); a changed gap is patched again. No endpoint wait or proof that the page changed. A full reconcile fails when a workload it created or changed, or one that regressed from `Ready`, is not ready; pre-existing `Degraded` workloads warn without blocking other modules.
 
