@@ -97,6 +97,7 @@ try {
     return {
       name: cs.animationName, life: after.animationName, dur: cs.animationDuration,
       iter: cs.animationIterationCount,
+      scheme: getComputedStyle(document.documentElement).colorScheme,
       starts: dots.map(d => getComputedStyle(d).getPropertyValue('--start').trim()),
       delays: dots.map(d => getComputedStyle(d).animationDelay),
       widths: dots.map(d => getComputedStyle(d, '::after').width),
@@ -108,6 +109,8 @@ try {
   assert.equal(motion.life, 'g41-life')
   assert.equal(motion.dur, '4.305s')
   assert.equal(motion.iter, 'infinite')
+  assert.equal(motion.scheme, 'dark')
+  assert.equal(await page.locator('meta[name="color-scheme"]').getAttribute('content'), 'dark')
   assert.deepEqual(motion.starts, ['-110deg', '-116deg', '-122deg', '-128deg', '-134deg'])
   assert.deepEqual(motion.delays, ['0s', '0.167s', '0.334s', '0.501s', '0.668s'])
   assert.equal(new Set(motion.widths).size, 1)
@@ -182,6 +185,19 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('#g41-loading').waitFor({state: 'detached'})
   assert.ok(await focused(loadPreview))
+  // 手动高对比度：加载预览里的点也要是高对比度纯白
+  await page.locator('#g41-contrast').click()
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('g41-hc')))
+  await loadPreview.click()
+  await page.locator('#g41-loading .g41-ring').waitFor()
+  assert.equal(
+    await page.locator('#g41-loading .g41-ring i').first().evaluate(d => getComputedStyle(d, '::after').backgroundColor),
+    'rgb(255, 255, 255)')
+  await page.locator('#g41-loading-back').click()
+  await page.locator('#g41-loading').waitFor({state: 'detached'})
+  await page.locator('#g41-contrast').click()
+  assert.ok(await page.evaluate(() => !document.documentElement.classList.contains('g41-hc')))
+  await page.evaluate(() => localStorage.removeItem('g41-hc'))
   // 语言切换：面板标题、指标行与预览一起切到英文，再切回中文。
   await page.locator('#g41-lang').click()
   await page.locator('.lang-opt[data-lang="en"]').click()
@@ -257,6 +273,28 @@ try {
   await dialog.waitFor({state:'hidden'})
   assert.deepEqual(errors.filter(e => !e.includes('503')), [])
   console.log('通过：桌面 503 反馈、独立读取、刷新、背景关闭')
+  // 系统高对比度：页面自动进入 g41-hc 主题并声明自己处理强制颜色，加载环点纯白
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.waitForFunction(() => document.documentElement.classList.contains('g41-hc'))
+  const fc = await page.evaluate(() => ({
+    adjust: getComputedStyle(document.documentElement).forcedColorAdjust,
+    scheme: getComputedStyle(document.documentElement).colorScheme,
+  }))
+  assert.equal(fc.adjust, 'none')
+  assert.equal(fc.scheme, 'dark')
+  await loadPreview.click()
+  await page.locator('#g41-loading .g41-ring').waitFor()
+  assert.equal(
+    await page.locator('#g41-loading .g41-ring i').first().evaluate(d => getComputedStyle(d, '::after').backgroundColor),
+    'rgb(255, 255, 255)')
+  assert.equal(
+    await page.locator('#g41-loading').evaluate(e => getComputedStyle(e).backgroundColor),
+    'rgb(0, 0, 0)')
+  await page.locator('#g41-loading-back').click()
+  await page.locator('#g41-loading').waitFor({state: 'detached'})
+  await page.emulateMedia({ forcedColors: 'none' })
+  await page.waitForFunction(() => !document.documentElement.classList.contains('g41-hc'))
+  console.log('通过：系统高对比度自动主题、forced-color-adjust 声明与纯白加载点')
   if (process.argv.includes('--public-data')) {
     const read = path => JSON.parse(execFileSync('curl', ['-fsS', '--max-time', '15', 'https://g41.moe/data/' + path]))
     metrics = read('metrics')

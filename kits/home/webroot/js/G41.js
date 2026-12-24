@@ -76,9 +76,24 @@ function init(){
   ['g41-title','g41-greet','g41-character','g41-char-img','g41-char-msg',
    'g41-tiles','g41-contrast','g41-bg-img','g41-detail-title','g41-detail-body',
    'g41-back','g41-view-main','g41-view-detail','g41-lang'].forEach(function(id){dom[id]=document.getElementById(id);});
-  if(localStorage.getItem('g41-hc')==='1')document.documentElement.classList.add('g41-hc');
+  // 高对比度：系统强制颜色/prefers-contrast: more 时自动挂 g41-hc 主题；
+  // 浏览器已经处于高对比度模式，页面声明自己接管（CSS forced-color-adjust:none），
+  // 避免浏览器的自动调节在我们主题上再改一遍。手动按钮可显式开关（'0' 表示手动关掉）。
+  var hcMQ=window.matchMedia?window.matchMedia('(forced-colors: active), (prefers-contrast: more)'):null;
+  function applyHC(){
+    var pref=localStorage.getItem('g41-hc');
+    var on=pref==='1'||(pref!=='0'&&!!(hcMQ&&hcMQ.matches));
+    document.documentElement.classList.toggle('g41-hc',on);
+  }
+  applyHC();
+  if(hcMQ){
+    if(hcMQ.addEventListener)hcMQ.addEventListener('change',applyHC);
+    else if(hcMQ.addListener)hcMQ.addListener(applyHC);
+  }
   dom['g41-contrast'].addEventListener('click',function(){
-    var on=document.documentElement.classList.toggle('g41-hc');localStorage.setItem('g41-hc',on?'1':'0');
+    var on=!document.documentElement.classList.contains('g41-hc');
+    localStorage.setItem('g41-hc',on?'1':'0');
+    applyHC();
   });
   var langMenu=document.getElementById('g41-lang-menu'),langBtn=dom['g41-lang'];
   LANGS.forEach(function(l){
