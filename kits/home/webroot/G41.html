@@ -114,8 +114,9 @@ body{font-family:'Segoe UI','Segoe WP','Noto Sans CJK SC','Noto Sans CJK JP',san
    中间 6 段关键帧带多组 KeySpline（KeySpline 属于**到达该关键帧**的那一段，
    所以 0% 用 .433s 帧的 0.02,0.33,0.38,0.77）；没有「停在 0°/360°」的段落；
    点的大小和半径全程不变，只有 transform 与 opacity 在动。
+   2026-12-24 追加：整个图案逆时针旋转 30°（.g41-ring 的 rotate(-30deg)），点的轨迹与回位不变。
    旧 v6 的「淡入→360°→淡出」不是官方机制；点径也曾被误记成「头大尾小」——官方全部同径。 */
-.g41-ring{--dot:clamp(9px,1.7vmin,15px);position:relative;width:clamp(5.5rem,24vmin,11rem);height:clamp(5.5rem,24vmin,11rem)}
+.g41-ring{--dot:clamp(9px,1.7vmin,15px);position:relative;width:clamp(5.5rem,24vmin,11rem);height:clamp(5.5rem,24vmin,11rem);transform:rotate(-30deg)}
 .g41-ring i{--start:-110deg;--delay:0s;position:absolute;inset:0;animation:g41-angle 4.305s linear infinite;animation-delay:var(--delay)}
 .g41-ring i::after{content:"";position:absolute;left:50%;top:0;width:var(--dot);height:var(--dot);margin-left:calc(var(--dot) / -2);border-radius:50%;background:currentColor;opacity:0;animation:g41-life 4.305s linear infinite;animation-delay:var(--delay)}
 .g41-ring i:nth-child(1){--start:-110deg;--delay:0s}

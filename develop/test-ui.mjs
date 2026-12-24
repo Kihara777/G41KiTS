@@ -100,6 +100,7 @@ try {
       starts: dots.map(d => getComputedStyle(d).getPropertyValue('--start').trim()),
       delays: dots.map(d => getComputedStyle(d).animationDelay),
       widths: dots.map(d => getComputedStyle(d, '::after').width),
+      tilt: getComputedStyle(document.querySelector('#g41-loading .g41-ring')).transform,
       angleKf: kf['g41-angle'] || '', lifeKf: kf['g41-life'] || '',
     }
   })
@@ -110,6 +111,11 @@ try {
   assert.deepEqual(motion.starts, ['-110deg', '-116deg', '-122deg', '-128deg', '-134deg'])
   assert.deepEqual(motion.delays, ['0s', '0.167s', '0.334s', '0.501s', '0.668s'])
   assert.equal(new Set(motion.widths).size, 1)
+  const tilt = motion.tilt.match(/matrix\(([^)]+)\)/)
+  assert.ok(tilt, '启动环整体没有 transform 旋转')
+  const [ta, tb] = tilt[1].split(',').map(Number)
+  const tiltDeg = Math.atan2(tb, ta) * 180 / Math.PI
+  assert.ok(Math.abs(tiltDeg + 30) <= 0.5, `启动环整体应逆时针旋转 30°，实测 ${tiltDeg.toFixed(2)}°`)
   assert.match(motion.angleKf, /rotate\(var\(--start\)\)/)
   assert.match(motion.angleKf, /720deg/)
   assert.doesNotMatch(motion.angleKf, /695deg/)
