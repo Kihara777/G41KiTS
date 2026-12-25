@@ -83,7 +83,16 @@ node develop/check-types.mjs          # 0 成
 ./g41.sh kits verify <m>              # 磁貼翻訳鍵検査
 ./g41.sh kits install <m>             # 配置機：検証 → 構築 → 内容 → reconcile
 kubectl get module <m-with-hyphens> -n g41   # 最近観測、另確認 workload 與接続先
+# 4. 日常操作與只読快照
+./g41.sh kits status --json            # 統一既読快照（status / ui / Web 同源）
+./g41.sh kits history <m>              # 昇降歴史（state/versions/<m>.history）
+./g41.sh kits enable <m> --with-deps   # 先有効化欠落依存；一次調整與公開
+./g41.sh kits disable <m> --cascade [--dry-run]  # 逆依存閉包預検與保護
+./g41.sh kits persist list|restore|prune ...   # persist 快照管理
+./g41.sh kits reconcile --plan         # 只読預演（書 state/reconcile.plan.json）
 ```
+
+状態與 lock：全部状態変更（deploy / 単体或一括 enable/disable / upgrade/rollback / persist restore/prune）共用 `state/deploy.lock`。一括切替先全量預検、再一次改標記、一次調整與内容公開、失敗時回滾本次標記。`kits health` 7/7 実行 `module-state audit`：依存閉包一致、共有 Pod 禁用保護、孤児 `.persist`、調整状態文件結構；6/7 報告不再匹配未就緒 workload 之健康豁免。
 
 ## 七・行禁止事項
 

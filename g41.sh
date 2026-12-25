@@ -272,7 +272,7 @@ kits_help() {
   echo "  kits rollback <mod> [<ver>] [--no-apply]   回退到上一版或历史版本；不重建镜像，--no-apply 只改本地声明"
   echo "  kits history <mod>                          查看版本变更记录（state/versions/<m>.history）"
   echo "  kits persist list|restore|prune ...         管理 kits/<m>/.persist 快照（restore 需先禁用模块）"
-  echo "  kits status [mod] [--cluster]               状态（--cluster 读 Module CR 与集群对象）"
+  echo "  kits status [mod] [--cluster] [--json]      状态（--cluster 读 Module CR 与集群对象；--json 输出统一只读快照）"
   echo "  kits validate [mod]                         v2 字段与 .local 校验（MissingLocal 失败）"
   echo "  kits verify <mod>                           L1 自身 → L2 依赖 → L4 .local"
   echo "  kits health [--self-test]                   本地状态/一致性/站点体检 + 工作负载就绪（豁免：state/health-allow-degraded）"
@@ -1047,7 +1047,7 @@ kits_content() {
   # 模块状态数据（data.home.modules）：homete 的模块面板（目录事实 + CR phase）。
   # 读不到集群时 clusterReadable:false——不冒充 Ready。
   local mddata; mddata=$(mktemp) || return 1
-  node develop/modules-data.mjs > "$mddata" && [ -s "$mddata" ] || { echo '模块快照生成失败'; return 1; }
+  node develop/module-snapshot.mjs --cluster > "$mddata" && [ -s "$mddata" ] || { echo '模块快照生成失败'; return 1; }
   printf 'data.home.modules.json\t%s\thome\n' "$mddata" >> "$plan"
 
   # 同一个类型可能被多个 provider 以**不同目录**声明，那才是真冲突；取第一个并提示。
@@ -1208,10 +1208,11 @@ kits_install() {
 }
 
 kits_status() {
-  local only="" cluster=""
+  local only="" cluster="" json=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --cluster) cluster="1";;
+      --json) json="1";;
       -*) echo "ERROR: unknown flag $1"; return 1;;
       *) [ -z "$only" ] && [ -n "$1" ] || return 1; only="$1";;
     esac
@@ -1219,40 +1220,26 @@ kits_status() {
   done
 
   [ -z "$only" ] || node develop/module-plan.mjs validate "$only" || return 1
+  local snap_flags=()
+  [ -n "$cluster" ] && snap_flags+=(--cluster) || snap_flags+=(--no-cluster)
+  [ -z "$only" ] || snap_flags+=(--only "$only")
+  if [ -n "$json" ]; then
+    node develop/module-snapshot.mjs "${snap_flags[@]}"
+    return $?
+  fi
+  local snap m state ver pod img content target=""
+  snap=$(mktemp) || return 1
+  if ! node develop/module-snapshot.mjs "${snap_flags[@]}" > "$snap"; then
+    rm -f "$snap"
+    return 1
+  fi
   printf '%-14s %-8s %-8s %-10s %-24s %s\n' MODULE STATE VERSION POD IMAGES CONTENT
   printf '%-14s %-8s %-8s %-10s %-24s %s\n' ------ ----- ------- --- ------ -------
-  local m d ver pod img content state
-  for d in kits/*/; do
-    m=$(basename "$d")
-    [ -f "$d/info.json" ] || continue
-    [ -n "$only" ] && [ "$only" != "$m" ] && continue
-    ver=$(kit_version "$m")
-    pod=$(jq -r '.k3s.pod // ""' "$d/info.json" 2>/dev/null || true)
-    if [ -z "$pod" ] || [ "$pod" = "null" ]; then
-      # 没有显式组的模块自成一组（有清单才算）
-      if [ -d "$d/k3s" ]; then pod="$m"; else pod="-"; fi
-    fi
-
-    img="-"
-    # 镜像可能写在同组别的模块文件里（bt 的 tag 在 aria2 的 deployment 里），
-    # 所以按模块名在全部清单里找，而不是只看自己的目录。
-    if [ -d "$d/k3s" ] || [ "$pod" != "-" ]; then
-      img=$(grep -rhoE "g41k3s/$m:[A-Za-z0-9._+-]+" kits/*/k3s/*.yaml 2>/dev/null | sort -u | head -2 | tr '\n' ' ' || true)
-      img=${img% }
-      [ -n "$img" ] || img="-"
-    fi
-
-    content=""
-    [ -f "$d/tile.json" ] && content="${content}tile "
-    [ -f "$d/app.json" ] && content="${content}app "
-    [ -f "$d/link.json" ] && content="${content}link "
-    [ -d "$d/i18n" ] && content="${content}i18n($(ls "$d"i18n/*.json 2>/dev/null | wc -l | tr -d ' ')) "
-    [ -d "$d/data" ] && content="${content}data($(ls "$d"data/*.json 2>/dev/null | wc -l | tr -d ' ')) "
-    [ -n "$content" ] || content="-"
-    if [ -f "state/disabled/$m" ]; then state=disabled; else state=enabled; fi
-
+  jq -r '.modules[] | [.name, .state, (.version // "" | if . == "" then "local" else . end), .podDisplay, ((.images // [])[0:2] | if length == 0 then "-" else join(" ") end), .contentSummary] | @tsv' "$snap" | while IFS=$'\t' read -r m state ver pod img content; do
     printf '%-14s %-8s %-8s %-10s %-22s %s\n' "$m" "$state" "$ver" "$pod" "$img" "$content"
   done
+  [ -z "$only" ] || target=$(jq -r '.modules[0].podDisplay // ""' "$snap" 2>/dev/null | tr '_' '-')
+  rm -f "$snap"
 
   if [ -n "$cluster" ]; then
     echo
@@ -1260,8 +1247,6 @@ kits_status() {
     command -v kubectl >/dev/null 2>&1 || command -v k3s >/dev/null 2>&1 || {
       echo "  没能验到：找不到 kubectl/k3s"; return 2; }
     local kc="kubectl"; command -v kubectl >/dev/null 2>&1 || kc="k3s kubectl"
-    local target=""
-    [ -z "$only" ] || target="${pod//_/-}"
     $kc get deployments -n g41 -o json | jq -r --arg target "$target" '.items[] | select($target=="" or .metadata.name==$target) | [.metadata.name, "\(.status.readyReplicas // 0)/\(.spec.replicas // 1)", .spec.template.spec.containers[].image] | @tsv' || {
       echo "  没能验到：读不到 Deployment"; return 2; }
     echo
@@ -1275,6 +1260,10 @@ kits_status() {
     echo
     jq -r '"最近协调：\(.generatedAt // "?")  mode=\(.mode // "?")  ok=\(.ok // false)  blocked=\(.blocked // 0)  degraded=\((.degraded // [])|length)  pruned=\((.pruned // [])|length)"' state/reconcile.status.json 2>/dev/null \
       || echo '最近协调：state/reconcile.status.json 无法解析'
+  fi
+  if [ -f state/reconcile.plan.json ]; then
+    jq -r '"最近预演：\(.generatedAt // "?")  ok=\(.ok // false)  blocked=\(.blocked // 0)  CR+\((.planned.crCreate // [])|length)/~\((.planned.crUpdate // [])|length)/-\((.planned.crPrune // [])|length)"' state/reconcile.plan.json 2>/dev/null \
+      || echo '最近预演：state/reconcile.plan.json 无法解析'
   fi
 }
 
@@ -1356,6 +1345,22 @@ kits_images() {
 # kits deploy [--dry-run] [--no-build] [mod]：一条命令把「改完的模块」推到生效。
 # 顺序同 deploy.yml 的 Apply 段：validate → 镜像（缺则构建）→ content → api-src → apply → reconcile。
 # 每步报结果，任一步失败就停（不静默通过）。
+# 共享状态变更锁：deploy / toggle / upgrade / rollback / persist 写操作共用 state/deploy.lock。
+# module-state 在线升级会以子进程再调 `kits deploy --no-build`：父进程持锁时导出
+# G41_STATE_LOCK_HELD=1，子进程识别后不再抢同一把锁。
+state_lock_acquire() {
+  local msg="${1:-已有部署正在进行，未启动本次操作}" fd
+  [ "${G41_STATE_LOCK_HELD:-}" = 1 ] && return 0
+  mkdir -p state || return 1
+  exec {fd}>state/deploy.lock || return 1
+  if ! flock -n "$fd"; then
+    echo "$msg"
+    return 1
+  fi
+  export G41_STATE_LOCK_HELD=1
+  return 0
+}
+
 kits_deploy() {
   local dry="" nobuild="" replace_api="" mod="" rc=0
   while [ $# -gt 0 ]; do
@@ -1373,15 +1378,10 @@ kits_deploy() {
   if [ "$be" != "k3s" ]; then
     echo "ERROR: backend=$be —— kits deploy 只实现 k3s 路径"; return 2
   fi
-  # 两个并发发布（例如 CD 与手工 install）会互相改内容种子，等待 /seed 的摘要永远对不上。
-  # 全量部署持一把机器级锁；锁只覆盖发布过程，不阻止读操作。
-  local deploy_lock=""
+  # 两个并发发布（例如 CD 与手工 install / 批量启停）会互相改内容种子/标记，
+  # 所有状态变更共用同一把机器级锁；锁只覆盖变更过程，不阻止读操作。
   if [ -z "$dry" ]; then
-    mkdir -p state || return 1
-    exec {deploy_lock}>state/deploy.lock || return 1
-    if ! flock -n "$deploy_lock"; then
-      echo '已有部署正在进行，未启动本次发布'; return 1
-    fi
+    state_lock_acquire '已有部署正在进行，未启动本次发布' || return 1
   fi
   echo "== 1/5 validate =="
   if [ -z "$mod" ]; then
@@ -1480,8 +1480,40 @@ kits_reconcile() {
   return "$rc"
 }
 
+kits_toggle_preflight() {
+  local op="$1" m="$2" wl="" wf
+  # 启停只校验目标模块。无关模块缺 .local / 缺镜像，或 API 源码漂移，都不该把
+  # 「禁用坏模块 / 重新启用它」堵死。disable 不要求目标 .local 存在，也不看镜像；
+  # enable 的 .local 由 module-plan enable 检查，目标有清单时只核对所在 Pod 组镜像。
+  if [ "$op" = disable ]; then
+    G41_CI=1 kits_validate "$m" || return 1
+  else
+    G41_CI=0 kits_validate "$m" || return 1
+    if [ -d "kits/$m/k3s" ]; then
+      for wf in "kits/$m/k3s"/*.yaml "kits/$m/k3s"/*.yml; do
+        if [ -f "$wf" ]; then wl=1; break; fi
+      done
+      [ -z "$wl" ] || kits_images --verify "$m" || return $?
+    fi
+  fi
+}
+
+kits_persist_snapshot() {
+  local m="$1" pdir backup
+  pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json") || return 1
+  [ -n "$pdir" ] || return 0
+  [[ "$pdir" =~ ^\.[a-zA-Z0-9_-]+$ ]] && [ ! -L "$pdir" ] || { echo 'persist 路径非法'; return 1; }
+  if [ -d "$pdir" ]; then
+    mkdir -p "kits/$m/.persist" || return 1
+    backup=$(mktemp -d "kits/$m/.persist/snapshot.XXXXXXXX") || return 1
+    cp -a "$pdir/." "$backup/" || return 1
+    echo "文件快照：$backup（非事务备份）"
+  fi
+  return 0
+}
+
 kits_toggle() {
-  local op="$1" m='' dry='' with_deps='' cascade='' pdir marker backup arg
+  local op="$1" m='' dry='' with_deps='' cascade='' marker arg x closure order list="" batch=0
   shift
   for arg in "$@"; do
     case "$arg" in
@@ -1497,7 +1529,7 @@ kits_toggle() {
   if [ -n "$cascade" ] && [ "$op" != disable ]; then echo '--cascade 只用于 kits disable'; return 1; fi
   marker="state/disabled/$m"
   if [ -n "$with_deps" ]; then
-    local closure list="" x
+    batch=1
     closure=$(node develop/module-plan.mjs closure "$m") || return 1
     while IFS= read -r x; do
       [ -n "$x" ] || continue
@@ -1505,11 +1537,8 @@ kits_toggle() {
     done <<< "$closure"
     if [ -z "$list" ]; then echo "$m 未禁用"; return 1; fi
     if [ -n "$dry" ]; then echo "dry-run：enable --with-deps $m：${list# }"; return 0; fi
-    for x in $list; do kits_toggle enable "$x" || return $?; done
-    return 0
-  fi
-  if [ -n "$cascade" ]; then
-    local order list="" x
+  elif [ -n "$cascade" ]; then
+    batch=1
     order=$(node develop/module-plan.mjs cascade "$m") || return 1
     while IFS= read -r x; do
       [ -n "$x" ] || continue
@@ -1517,59 +1546,58 @@ kits_toggle() {
     done <<< "$order"
     if [ -z "$list" ]; then echo '没有启用中的模块可禁用'; return 0; fi
     if [ -n "$dry" ]; then echo "dry-run：disable --cascade $m：${list# }"; return 0; fi
-    for x in $list; do kits_toggle disable "$x" || return $?; done
-    return 0
-  fi
-  node develop/module-plan.mjs "$op" "$m" || return 1
-  if [ "$op" = enable ] && [ ! -f "$marker" ]; then echo "$m 未禁用"; return 1; fi
-  if [ -n "$dry" ]; then echo "dry-run：$op $m，未写标记"; return 0; fi
-  [ "$(backend_get)" = k3s ] && k3s_ready || { echo '需要可访问的 k3s 后端'; return 2; }
-  # 启停只校验目标模块。无关模块缺 .local / 缺镜像，或 API 源码漂移，都不该把
-  # 「禁用坏模块 / 重新启用它」堵死。disable 不要求目标 .local 存在，也不看镜像；
-  # enable 的 .local 由 module-plan enable 检查，目标有清单时只核对所在 Pod 组镜像。
-  if [ "$op" = disable ]; then
-    G41_CI=1 kits_validate "$m" || return 1
   else
-    G41_CI=0 kits_validate "$m" || return 1
-    if [ -d "kits/$m/k3s" ]; then
-      local wl="" wf
-      for wf in "kits/$m/k3s"/*.yaml "kits/$m/k3s"/*.yml; do
-        if [ -f "$wf" ]; then wl=1; break; fi
-      done
-      if [ -n "$wl" ]; then
-        kits_images --verify "$m" || return $?
-      fi
-    fi
+    node develop/module-plan.mjs "$op" "$m" || return 1
+    if [ "$op" = enable ] && [ ! -f "$marker" ]; then echo "$m 未禁用"; return 1; fi
+    if [ -n "$dry" ]; then echo "dry-run：$op $m，未写标记"; return 0; fi
+    list="$m"
+  fi
+  state_lock_acquire || return 1
+  [ "$(backend_get)" = k3s ] && k3s_ready || { echo '需要可访问的 k3s 后端'; return 2; }
+  # 全部预检通过后才动标记；批量操作一次写/删、一次协调与发布，失败回滚本次标记。
+  for x in $list; do
+    kits_toggle_preflight "$op" "$x" || return $?
+  done
+  if [ "$op" = disable ]; then
+    for x in $list; do kits_persist_snapshot "$x" || return 1; done
   fi
   mkdir -p state/disabled || return 1
   if [ "$op" = disable ]; then
-    pdir=$(jq -r 'if (.persist|type)=="string" then .persist else (.persist.dir // empty) end' "kits/$m/info.json") || return 1
-    if [ -n "$pdir" ]; then
-      [[ "$pdir" =~ ^\.[a-zA-Z0-9_-]+$ ]] && [ ! -L "$pdir" ] || { echo 'persist 路径非法'; return 1; }
-      if [ -d "$pdir" ]; then
-        mkdir -p "kits/$m/.persist" || return 1
-        backup=$(mktemp -d "kits/$m/.persist/snapshot.XXXXXXXX") || return 1
-        cp -a "$pdir/." "$backup/" || return 1
-        echo "文件快照：$backup（非事务备份）"
-      fi
-    fi
-    : > "$marker" || return 1
+    for x in $list; do : > "state/disabled/$x" || return 1; done
   else
-    rm -- "$marker" || return 1
+    for x in $list; do rm -- "state/disabled/$x" || return 1; done
   fi
-  echo "已记录期望状态 $op $m，原地保留 persist，不覆盖运行数据"
+  for x in $list; do echo "已记录期望状态 $op $x，原地保留 persist，不覆盖运行数据"; done
   if ! kits_reconcile || ! kits_publish_content; then
-    echo '未确认生效，已保留期望状态。排除错误后执行 ./g41.sh kits deploy --no-build' >&2
+    if [ "$batch" = 1 ]; then
+      if [ "$op" = disable ]; then
+        for x in $list; do rm -f -- "state/disabled/$x"; done
+        echo '未确认生效，已回滚本次批量禁用的标记。排除错误后重试' >&2
+      else
+        mkdir -p state/disabled
+        for x in $list; do : > "state/disabled/$x"; done
+        echo '未确认生效，已回滚本次批量启用的标记。排除错误后重试' >&2
+      fi
+    else
+      echo '未确认生效，已保留期望状态。排除错误后执行 ./g41.sh kits deploy --no-build' >&2
+    fi
     return 1
   fi
 }
 kits_disable() { kits_toggle disable "$@"; }
 kits_enable() { kits_toggle enable "$@"; }
 kits_uninstall() { kits_disable "$@"; }
-kits_upgrade() { node develop/module-state.mjs upgrade "$@"; }
-kits_rollback() { node develop/module-state.mjs rollback "$@"; }
+kits_upgrade() { state_lock_acquire || return 1; node develop/module-state.mjs upgrade "$@"; }
+kits_rollback() { state_lock_acquire || return 1; node develop/module-state.mjs rollback "$@"; }
 kits_history() { node develop/module-state.mjs history "$@"; }
-kits_persist() { node develop/module-state.mjs persist "$@"; }
+kits_persist() {
+  local sub="${1:-}" arg has_dry=0
+  for arg in "$@"; do [ "$arg" = "--dry-run" ] && has_dry=1; done
+  case "$sub" in
+    restore|prune) [ "$has_dry" = 1 ] || state_lock_acquire || return 1;;
+  esac
+  node develop/module-state.mjs persist "$@"
+}
 
 # 生产体检（2026-11-11）。
 #
@@ -1785,7 +1813,7 @@ MAP
   if ! command -v kubectl >/dev/null 2>&1; then
     echo "  没能验到：找不到 kubectl"; unverified=$((unverified+1))
   else
-    local dejson bad name exempt=0 bad_n=0
+    local dejson bad name exempt=0 bad_n=0 stale="" line
     if ! dejson=$(kubectl get deployments -n g41 -o json 2>/dev/null); then
       echo "  没能验到：读不到 Deployments"; unverified=$((unverified+1))
     elif ! bad=$(jq -r '.items[] | select((.spec.replicas // 1) > 0) | select((.status.observedGeneration == .metadata.generation and .status.updatedReplicas == .spec.replicas and .status.readyReplicas == .spec.replicas and .status.availableReplicas == .spec.replicas) | not) | .metadata.name' <<<"$dejson" 2>&1); then
@@ -1799,7 +1827,16 @@ MAP
           bad_n=$((bad_n+1))
         fi
       done
-      if [ "$bad_n" -gt 0 ]; then
+      if [ -f state/health-allow-degraded ]; then
+        while IFS= read -r line; do
+          [ -n "$line" ] || continue
+          case " $bad " in *" $line "*) ;; *) stale="$stale $line";; esac
+        done < state/health-allow-degraded
+      fi
+      if [ -n "$stale" ]; then
+        echo "  ⚠ 健康豁免已不匹配未就绪工作负载：$stale（请清理 state/health-allow-degraded）"
+      fi
+      if [ "$bad_n" -gt 0 ] || [ -n "$stale" ]; then
         failed=$((failed+1))
       elif [ "$exempt" -gt 0 ]; then
         echo "  全部就绪（$exempt 个未就绪工作负载由 state/health-allow-degraded 声明豁免）"

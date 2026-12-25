@@ -24,12 +24,13 @@ const ROOT = process.cwd();
 const KITS = join(ROOT, "kits");
 const TYPES_FILE = join(KITS, "types.json");
 const STATUS_FILE = process.env.KITS_STATUS_FILE || join(ROOT, "state", "reconcile.status.json");
-function writeStatus(status) {
+const PLAN_FILE = process.env.KITS_PLAN_FILE || join(ROOT, "state", "reconcile.plan.json");
+function writeStatus(status, file = STATUS_FILE) {
   try {
-    mkdirSync(dirname(STATUS_FILE), { recursive: true });
-    writeFileSync(STATUS_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), ...status }, null, 2) + "\n");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ generatedAt: new Date().toISOString(), ...status }, null, 2) + "\n");
   } catch (err) {
-    console.error(`状态文件写入失败：${STATUS_FILE}（${err.message}）`);
+    console.error(`状态文件写入失败：${file}（${err.message}）`);
   }
 }
 
@@ -632,12 +633,12 @@ function k3sPortsVolumes(file) {
       planAll(report, only, status);
       const unknown = status.unknown?.length ?? 0;
       status.ok = blocked === 0 && unknown === 0;
-      writeStatus(status);
+      writeStatus(status, PLAN_FILE);
       process.exitCode = blocked > 0 ? 1 : unknown > 0 ? 2 : 0;
     } catch (err) {
       status.ok = false;
       status.error = err.message;
-      writeStatus(status);
+      writeStatus(status, PLAN_FILE);
       throw err;
     }
     return;

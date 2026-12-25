@@ -114,11 +114,11 @@ with `/opt/g41/k3s/host/g41-image-build.sh` (no argument = every deployed module
 | `kits upgrade <m> --to <v>` | write `state/versions/<m>.history` and `.prev`, update declaration and image reference | upgrade independent self-built images |
 | `kits rollback <m> [<v>] [--no-apply]` | return to the previous or a recorded version; self-built images roll back live, content modules/`--no-apply` change metadata only | does not restore source or data |
 | `kits history <m>` | show `state/versions/<m>.history` | trace upgrades and rollbacks |
-| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | dependency-closure batch enable/disable (disable preflights protection) | batch toggles |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | dependency-closure batch toggle; one preflight, one marker write, one reconcile/publish, rollback on failure | batch toggles |
 | `kits persist list|restore|prune` | manage `kits/<m>/.persist` snapshots (restore requires disabled) | persisted snapshots |
-| `kits reconcile [--plan]` | trigger reconciler; `--plan` previews apply/prune differences read-only | preview before changes |
-| `kits status [--cluster]` | ledger: version / pod group / image / content keys | "what is installed right now" |
-| `kits health` | seven checks (including local state consistency) | "does production match the repository" |
+| `kits reconcile [--plan]` | trigger reconciler; `--plan` previews differences read-only and writes plan.json without overwriting status.json | preview before changes |
+| `kits status [--cluster] [--json]` | ledger (table or unified read-only snapshot; --cluster adds CR/workloads) | "what is installed right now" |
+| `kits health` | seven checks (including local audit of dependency closure, shared Pods, snapshots, reconcile files) | "does production match the repository" |
 | `kits images --verify` | are the manifest-referenced tags present in containerd | before applying |
 | `kits remote <url>` | preview a remote manifest; only apply with `--apply` | check external extensions |
 

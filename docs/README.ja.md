@@ -28,12 +28,15 @@ cp .env.example .env
 
 ```bash
 ./g41.sh kits status --cluster   # 台帳：状態 / バージョン / Pod グループ / マニフェストのイメージ / コンテンツキー + 実イメージ
+./g41.sh kits status --json      # 統一既読スナップショット（status / ui / Web 共通。--cluster で CR phase 付加）
+./g41.sh kits enable <モジュール> --with-deps --dry-run # 閉包を 1 回事前検査。実行時は調整・公開を 1 回
+./g41.sh kits disable <モジュール> --cascade --dry-run  # 逆依存閉包の事前検査と保護
 ./g41.sh kits health             # 点検：イメージ存在 / drift / コンテンツシード / api ソース / サイト / ワークロード / ローカル状態一致
 ./g41.sh kits ui                 # / 検索、p phase 順、Esc 取消・解除、q 終了
 ./g41.sh kits upgrade <モジュール> --to <バージョン> # history/prev を書いてから変更
 ./g41.sh kits rollback <モジュール> [<バージョン>]  # 直前版/記録済み版へ。旧ソースは戻らない
 ./g41.sh kits history <モジュール>   # state/versions/<モジュール>.history を表示
-./g41.sh kits reconcile --plan   # apply/prune の差異を読取専用で表示
+./g41.sh kits reconcile --plan   # 差異を読取専用で表示し state/reconcile.plan.json を書く（apply 状態は上書きしない）
 ./g41.sh kits images --verify    # マニフェストが参照するイメージタグが containerd にあるか
 ```
 

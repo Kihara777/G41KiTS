@@ -89,7 +89,16 @@ node develop/check-types.mjs          # 0 であること
 ./g41.sh kits verify <m>              # タイルの翻訳キーも検査
 ./g41.sh kits install <m>             # デプロイ機：検証 → ビルド → 内容 → reconcile
 kubectl get module <m-with-hyphens> -n g41   # 直近の観測。ワークロードと接続先も別途確認
+# 4. 日常操作と読み取り専用スナップショット
+./g41.sh kits status --json            # 統一スナップショット（status / ui / Web で共通）
+./g41.sh kits history <m>              # 更新・切り戻し履歴（state/versions/<m>.history）
+./g41.sh kits enable <m> --with-deps   # 不足している依存を先に有効化。調整・公開は 1 回
+./g41.sh kits disable <m> --cascade [--dry-run]  # 逆依存の閉包を事前検査し保護規則を適用
+./g41.sh kits persist list|restore|prune ...   # persist スナップショット管理
+./g41.sh kits reconcile --plan         # 読み取り専用の予行（state/reconcile.plan.json を書く）
 ```
+
+状態とロック：すべての状態変更（deploy / 単体・一括 enable/disable / upgrade/rollback / persist restore/prune）は `state/deploy.lock` を共有する。一括切替は全対象を事前検査してからマーカーを一度に書き換え、調整と内容公開を 1 回だけ実行し、失敗時は今回のマーカーを戻す。`kits health` 7/7 は `module-state audit` を実行し、依存閉包の一貫性、共有 Pod の無効化保護、孤児 `.persist`、調整状態ファイルの構造を検査する。6/7 は未就緒ワークロードに一致しなくなった健康免除を報告する。
 
 ## 7. やってはいけないこと
 

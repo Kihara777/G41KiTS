@@ -90,7 +90,16 @@ node develop/check-types.mjs          # must be 0
 ./g41.sh kits verify <m>              # includes tile translation keys
 ./g41.sh kits install <m>             # on the deployment machine: verify → build → content → reconcile
 kubectl get module <m-with-hyphens> -n g41   # last observation; check workload and endpoint separately
+# 4. Daily operations and read-only snapshot
+./g41.sh kits status --json            # unified read-only snapshot (status / ui / Web share it)
+./g41.sh kits history <m>              # upgrade/rollback history (state/versions/<m>.history)
+./g41.sh kits enable <m> --with-deps   # enable missing dependencies first; one reconcile/publish
+./g41.sh kits disable <m> --cascade [--dry-run]  # reverse-dependency closure preflight and guards
+./g41.sh kits persist list|restore|prune ...   # persist snapshot management
+./g41.sh kits reconcile --plan         # read-only preview (writes state/reconcile.plan.json)
 ```
+
+State and locks: every state mutation (deploy / single or batch enable/disable / upgrade/rollback / persist restore/prune) shares `state/deploy.lock`; batch enable/disable preflights all targets, then changes all markers once and runs one reconcile and content publish, rolling back this batch's markers on failure. `kits health` 7/7 runs `module-state audit`: dependency-closure consistency, shared-Pod disable guards, orphan `.persist` snapshots, and reconcile status-file structure; 6/7 reports health exemptions that no longer match any unready workload.
 
 ## 7. Do not
 

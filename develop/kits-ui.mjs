@@ -10,14 +10,9 @@
  *
  * 判据式：读不到集群时 phase 显示 `?` 并在底栏说「没能验到」——**不冒充 Ready**。
  */
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
 import { emitKeypressEvents } from 'node:readline'
-import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { buildSnapshot } from './module-snapshot.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const REPO = process.env.KITSUNOME_DIR ?? join(HERE, '..')
 const once = process.argv.includes('--once')
 const noCluster = process.argv.includes('--no-cluster')
 const interactive = !once && process.stdin.isTTY && process.stdout.isTTY
@@ -27,56 +22,29 @@ const ESC = '\x1b['
 const hideCursor = () => process.stdout.write(ESC + '?25l')
 const showCursor = () => process.stdout.write(ESC + '?25h')
 
-function readModules() {
-  const dir = join(REPO, 'kits')
-  const out = []
-  for (const m of readdirSync(dir)) {
-    const f = join(dir, m, 'info.json')
-    if (!existsSync(f)) continue
-    try {
-      const j = JSON.parse(readFileSync(f, 'utf8'))
-      out.push({
-        name: m,
-        disabled: existsSync(join(REPO, 'state', 'disabled', m)),
-        kind: j.kind ?? 'core',
-        version: j.version ?? '',
-        content: (j.content ?? []).join(' '),
-        pod: j.k3s?.pod ?? '',
-        depends: (j.depends ?? j.requires ?? []).join(' '),
-        persist: typeof j.persist === 'string' ? j.persist : (j.persist?.dir ?? ''),
-      })
-    } catch {
-      out.push({ name: m, kind: '?', invalid: true })
-    }
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name))
+let mods = []
+let cluster = null
+function load() {
+  const snap = buildSnapshot({ cluster: !noCluster })
+  cluster = snap.clusterReadable === true
+    ? new Map(snap.modules.filter(m => m.hasCr).map(m => [
+        m.name.replaceAll('_', '-'),
+        { phase: phases.has(m.phase) ? m.phase : '?', message: m.phase === 'Ready' ? '' : m.message },
+      ]))
+    : null
+  mods = snap.modules.map(m => ({
+    name: m.name,
+    disabled: m.state === 'disabled',
+    kind: m.kind,
+    version: m.version,
+    content: (m.content ?? []).join(' '),
+    pod: m.pod,
+    depends: [...(m.depends ?? []), ...(m.requires ?? [])].join(' '),
+    persist: m.persist,
+    invalid: Boolean(m.invalid),
+  }))
 }
-
-function readCluster() {
-  if (noCluster) return null
-  try {
-    const out = execFileSync('kubectl', ['get', 'modules', '-n', 'g41', '-o', 'json'], {
-      encoding: 'utf8',
-      timeout: 5000,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    const { items } = JSON.parse(out)
-    if (!Array.isArray(items)) return null
-    const map = new Map()
-    for (const it of items) {
-      const name = it.metadata.name, phase = it.status?.phase
-      if (!name || map.has(name)) return null
-      const message = typeof it.status?.conditions?.[0]?.message === 'string' ? it.status.conditions[0].message : ''
-      map.set(name, { phase: phases.has(phase) ? phase : '?', message: phase === 'Ready' ? '' : message })
-    }
-    return map
-  } catch {
-    return null
-  }
-}
-
-let mods = readModules()
-let cluster = readCluster()
+load()
 let sel = 0
 let detail = false
 let filter = ''
@@ -169,8 +137,7 @@ if (!interactive) {
 }
 
 function refresh() {
-  mods = readModules()
-  cluster = readCluster()
+  load()
   const list = visible()
   if (sel >= list.length) sel = Math.max(0, list.length - 1)
 }

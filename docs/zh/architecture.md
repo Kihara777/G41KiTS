@@ -109,11 +109,11 @@ git push
 | `kits upgrade <m> --to <v>` | 写 `state/versions/<m>.history` 与 `.prev`，更新声明和镜像引用 | 独立自建镜像升级 |
 | `kits rollback <m> [<v>] [--no-apply]` | 返回上一版或历史版本；自建镜像在线回滚，内容模块/`--no-apply` 只改元数据 | 不恢复旧源码或数据 |
 | `kits history <m>` | 查看 `state/versions/<m>.history` | 追溯升降级 |
-| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依赖闭包批量启停（停用先校验保护规则） | 批量启停 |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依赖闭包批量启停；全量预检后一次改标记、一次协调/发布，失败回滚 | 批量启停 |
 | `kits persist list|restore|prune` | 管理 `kits/<m>/.persist` 快照（恢复前须禁用） | 持久化快照 |
-| `kits reconcile [--plan]` | 触发协调器；`--plan` 只读展示将 apply/prune 的差异 | 变更前预览 |
-| `kits status [--cluster]` | 现状账：版本 / Pod 组 / 镜像 / 内容键 | 「现在装了什么」 |
-| `kits health` | 七项体检（含本地状态一致性） | 「线上和仓库是否一致」 |
+| `kits reconcile [--plan]` | 触发协调器；`--plan` 只读展示差异并写 plan.json，不覆盖 status.json | 变更前预览 |
+| `kits status [--cluster] [--json]` | 现状账（表格或统一只读快照；--cluster 附 CR/工作负载） | 「现在装了什么」 |
+| `kits health` | 七项体检（含依赖闭包/共享 Pod/快照/协调文件的本地状态审计） | 「线上和仓库是否一致」 |
 | `kits images --verify` | 清单引用的 tag 在不在 containerd | apply 之前 |
 | `kits remote <url>` | 默认预览远程清单，显式 `--apply` 才应用 | 检查外部扩展 |
 

@@ -82,15 +82,36 @@ function audit() {
       if (e.isDirectory() && existsSync(`kits/${e.name}/info.json`)) names.add(e.name);
     }
   }
+  const infos = new Map();
+  for (const name of names) {
+    try { infos.set(name, json(`kits/${name}/info.json`)); } catch { infos.set(name, null); }
+  }
+  const disabled = new Set(existsSync('state/disabled') ? readdirSync('state/disabled') : []);
+  const depsOf = info => info
+    ? [...(Array.isArray(info.depends) ? info.depends : []), ...(Array.isArray(info.requires) ? info.requires : [])].filter(d => d !== 'core')
+    : [];
   if (existsSync('state/disabled')) {
     for (const name of readdirSync('state/disabled')) {
       if (!names.has(name)) { issues.push(`禁用标记指向不存在的模块：state/disabled/${name}`); continue; }
-      let info = null;
-      try { info = json(`kits/${name}/info.json`); } catch {}
+      const info = infos.get(name);
       if (!info) { issues.push(`禁用模块声明不可解析：${name}`); continue; }
       if (!info.kind || info.kind === 'inject') {
         issues.push(`禁用标记落在不可启停模块：${name}（kind=${info.kind ?? 'core'}）`);
+      } else {
+        const pod = name.replaceAll('_','-');
+        const shared = (info.k3s?.pod && info.k3s.pod !== pod)
+          || [...names].some(other => other !== name
+            && (other.replaceAll('_','-') === pod || infos.get(other)?.k3s?.pod === pod));
+        if (shared) issues.push(`禁用标记落在共享 Pod 模块：${name}`);
       }
+    }
+  }
+  for (const name of names) {
+    const info = infos.get(name);
+    if (!info) continue;
+    for (const dep of depsOf(info)) {
+      if (!names.has(dep)) issues.push(`模块 ${name} 依赖不存在的模块 ${dep}`);
+      else if (!disabled.has(name) && disabled.has(dep)) issues.push(`启用模块 ${name} 依赖已禁用模块 ${dep}`);
     }
   }
   if (existsSync('state/versions')) {
@@ -120,8 +141,8 @@ function audit() {
     }
   }
   for (const name of names) {
-    let info;
-    try { info = json(`kits/${name}/info.json`); } catch { issues.push(`声明不可解析：${name}`); continue; }
+    const info = infos.get(name);
+    if (!info) { issues.push(`声明不可解析：${name}`); continue; }
     const expected = info.version ?? 'local';
     const kdir = `kits/${name}/k3s`;
     if (existsSync(kdir)) {
@@ -138,6 +159,32 @@ function audit() {
     }
     if (/^test_/.test(name) && !existsSync(`kits/${name}/.kits-fixture`)) {
       issues.push(`夹具目录缺少所有权标记：${name}`);
+    }
+  }
+  for (const name of names) {
+    const p = `kits/${name}/.persist`;
+    let st = null;
+    try { st = lstatSync(p); } catch {}
+    if (!st) continue;
+    if (st.isSymbolicLink()) { issues.push(`快照目录是符号链接：${p}`); continue; }
+    if (!st.isDirectory()) { issues.push(`快照路径不是目录：${p}`); continue; }
+    const info = infos.get(name);
+    const pdir = info && (typeof info.persist === 'string' ? info.persist : info.persist?.dir);
+    if (!pdir) issues.push(`存在 persist 快照目录但未声明 persist：${p}`);
+    for (const e of readdirSync(p)) {
+      if (!/^snapshot\.[A-Za-z0-9_-]+$/.test(e)) issues.push(`persist 快照名称无效：${p}/${e}`);
+    }
+  }
+  for (const [p, mode] of [['state/reconcile.status.json','apply'],['state/reconcile.plan.json','plan']]) {
+    if (!existsSync(p)) continue;
+    try {
+      const d = json(p);
+      if (!d || typeof d !== 'object' || Array.isArray(d)) throw Error('不是 JSON 对象');
+      if (d.mode !== mode) issues.push(`协调状态文件 mode 应为 ${mode}：${p}（${String(d.mode)}）`);
+      if (typeof d.generatedAt !== 'string' || !d.generatedAt) issues.push(`协调状态文件缺少 generatedAt：${p}`);
+      if (typeof d.ok !== 'boolean') issues.push(`协调状态文件缺少 ok：${p}`);
+    } catch {
+      issues.push(`协调状态文件无法解析：${p}`);
     }
   }
   if (issues.length) {

@@ -37,13 +37,13 @@
 
 `kits deploy <m>` 和 `kits reconcile <m>` 仅限独立工作负载及目标 CR。内容、站点、API、webroot 走全量；`kits install` 也会触及共享资源。限制见[部署手册](deploy-playbook.md)。
 
-`kits disable`（同 `kits uninstall`）拒绝核心、共享 Pod 和仍被依赖的模块。允许时撤回站点和内容，独立 Deployment 缩到 0，保留对象、私有输入和原地数据。`kits enable` 重新协调，不用旧备份覆盖新数据。
+`kits disable`（同 `kits uninstall`）拒绝核心、共享 Pod 和仍被依赖的模块。允许时撤回站点和内容，独立 Deployment 缩到 0，保留对象、私有输入和原地数据。`kits enable` 重新协调，不用旧备份覆盖新数据。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` 先对整个闭包预检，再一次性改全部标记、只做一次协调与内容发布；发布失败会回滚本次标记。所有状态变更共用 `state/deploy.lock`。单模块启停失败保留期望状态。
 
 `kits upgrade <m> --to <v>` 写 `state/versions/<m>.history`（在线时也写 `.prev`）。`kits rollback <m> [<v>] [--no-apply]` 默认回到上一版，也可指定历史里记录过的版本；独立自建镜像可在线回滚，内容模块或 `--no-apply` 只改元数据声明，不恢复源码或数据。`kits history <m>` 查看记录。
 
 ## 六、状态账本（CRD `Module`）
 
-`kits status` 主表读目录与 `state/disabled/<m>`（`STATE` 列显示 enabled/disabled）；`kits status --cluster` 加集群观测，非 Ready 的 Module 行在 phase 后附 condition message（如 `Degraded` 的具体差距）。`kubectl -n g41 get modules` 的 phase 是最近协调快照，不是持续监测；详情见[协调器](kits-reconciler-v2.md)。最近协调结果写入 `state/reconcile.status.json`（`kits status` 末尾展示摘要），`kits reconcile --plan` 只读展示将 apply/prune 的差异。
+`kits status` 主表读目录与 `state/disabled/<m>`（`STATE` 列显示 enabled/disabled）；`kits status --cluster` 加集群观测，非 Ready 的 Module 行在 phase 后附 condition message（如 `Degraded` 的具体差距）。`kubectl -n g41 get modules` 的 phase 是最近协调快照，不是持续监测；详情见[协调器](kits-reconciler-v2.md)。最近协调结果写入 `state/reconcile.status.json`（`kits status` 末尾展示摘要），`kits reconcile --plan` 只读展示将 apply/prune 的差异。 `kits status --json` 输出统一只读快照（与 `kits ui`、Web `/data/home/modules` 同源）。apply 写 `state/reconcile.status.json`，`kits reconcile --plan` 写 `state/reconcile.plan.json` 且不覆盖 apply 状态；`kits status` 分别显示最近协调与最近预演。`kits health` 的本地审计涵盖依赖闭包一致、共享 Pod 禁用保护、孤儿 `.persist` 与协调状态文件结构，并报告已失效的健康豁免。
 
 ## 七、core 包
 

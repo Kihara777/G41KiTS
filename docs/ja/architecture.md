@@ -113,11 +113,11 @@ git push
 | `kits upgrade <m> --to <v>` | `state/versions/<m>.history` と `.prev` を書き、宣言とイメージ参照を更新 | 独立した自前イメージの更新 |
 | `kits rollback <m> [<v>] [--no-apply]` | 直前版または記録済み版へ戻す。自前イメージはオンライン、内容モジュール/`--no-apply` はメタデータのみ | ソースやデータの復元ではない |
 | `kits history <m>` | `state/versions/<m>.history` を表示 | 更新・切り戻しの追跡 |
-| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依存閉包の一括有効/無効（無効は保護規則を先に検査） | 一括切替 |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依存閉包の一括切替。事前検査後、マーカー変更→調整/公開を各 1 回、失敗時は戻す | 一括切替 |
 | `kits persist list|restore|prune` | `kits/<m>/.persist` スナップショット管理（復元は停止が必要） | 永続スナップショット |
-| `kits reconcile [--plan]` | 調整器を起動。`--plan` は apply/prune の差異を読取専用で表示 | 変更前の確認 |
-| `kits status [--cluster]` | 台帳：バージョン / Pod グループ / イメージ / コンテンツキー | 「いま何が入っているか」 |
-| `kits health` | 七項目の点検（ローカル状態一致を含む） | 「本番とリポジトリが一致しているか」 |
+| `kits reconcile [--plan]` | 調整器を起動。`--plan` は差異を読取専用で表示し plan.json を書き、status.json を上書きしない | 変更前の確認 |
+| `kits status [--cluster] [--json]` | 台帳（表または統一出力スナップショット。--cluster で CR/workload も表示） | 「いま何が入っているか」 |
+| `kits health` | 七項目の点検（依存閉包・共有 Pod・スナップショット・調整ファイルのローカル監査を含む） | 「本番とリポジトリが一致しているか」 |
 | `kits images --verify` | マニフェスト参照のタグが containerd にあるか | apply の前に |
 | `kits remote <url>` | 外部マニフェストを確認し、明示的な `--apply` でのみ適用 | 外部拡張の確認 |
 

@@ -34,13 +34,13 @@
 
 `kits deploy <m>` 與 `kits reconcile <m>` 只処理独立 workload 與対象 CR。内容、站点、API、webroot 要全体配備。`kits install` 亦変更共有資源。参照[配備手順](deploy-playbook.md)。
 
-`kits disable`（同義 `kits uninstall`）拒否 core、共有 Pod 與仍有逆依存之部品。許可時撤回站点與内容、独立 Deployment 縮小至 0、原地保留対象、私有入力與資料。`kits enable` 再調整、不以旧備份上書新資料。
+`kits disable`（同義 `kits uninstall`）拒否 core、共有 Pod 與仍有逆依存之部品。許可時撤回站点與内容、独立 Deployment 縮小至 0、原地保留対象、私有入力與資料。`kits enable` 再調整、不以旧備份上書新資料。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` 先全閉包預検、再一次改全部標記、只做一次調整與内容公開；公開失敗回滾本次標記。全部状態変更共用 `state/deploy.lock`。単体切替失敗保持期待状態。
 
 `kits upgrade <m> --to <v>` 記録 `state/versions/<m>.history`（線上時亦書 `.prev`）。`kits rollback <m> [<v>] [--no-apply]` 既定回直前版、亦可指定記録版；独立自建影像線上復帰、内容部品或 `--no-apply` 只改元資料宣言、不復元原稿與資料。`kits history <m>` 表示記録。
 
 ## 六・状態台帳（CRD `Module`）
 
-`kits status` 読取目録與 `state/disabled/<m>`（`STATE` 列表示 enabled/disabled）、`kits status --cluster` 追加集団観測、非 Ready 之 Module 行 phase 後附 condition message（如 `Degraded` 之具体差）。`kubectl -n g41 get modules` 之 phase 為最近調整時記録、非常時監視。参照[調整器](kits-reconciler-v2.md)。最近調整結果書於 `state/reconcile.status.json`（`kits status` 末尾表示摘要）、`kits reconcile --plan` 只読展示将 apply/prune 之差。
+`kits status` 読取目録與 `state/disabled/<m>`（`STATE` 列表示 enabled/disabled）、`kits status --cluster` 追加集団観測、非 Ready 之 Module 行 phase 後附 condition message（如 `Degraded` 之具体差）。`kubectl -n g41 get modules` 之 phase 為最近調整時記録、非常時監視。参照[調整器](kits-reconciler-v2.md)。最近調整結果書於 `state/reconcile.status.json`（`kits status` 末尾表示摘要）、`kits reconcile --plan` 只読展示将 apply/prune 之差。 `kits status --json` 輸出統一既読快照（與 `kits ui`、Web `/data/home/modules` 同源）。apply 書 `state/reconcile.status.json`，`kits reconcile --plan` 書 `state/reconcile.plan.json` 且不覆写 apply 状態；`kits status` 分別表示最近調整與最近預演。`kits health` 本地審計含依存閉包一致、共有 Pod 禁用保護、孤児 `.persist` 與調整状態文件結構，並報告失効健康豁免。
 
 ## 七・core 包
 

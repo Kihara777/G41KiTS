@@ -108,7 +108,16 @@ node develop/check-types.mjs          # 应 0
 # 3. 部署（部署机上）
 ./g41.sh kits install <m>             # 校验 → 构建 → 刷新内容 → reconcile
 kubectl get module <m-连字符> -n g41  # 最近一次协调的 phase，另查工作负载和实际端点
+# 4. 日常操作与只读快照
+./g41.sh kits status --json            # 统一只读快照（status / ui / Web 同源）
+./g41.sh kits history <m>              # 升降级历史（state/versions/<m>.history）
+./g41.sh kits enable <m> --with-deps   # 先启用缺失依赖；一次协调/发布
+./g41.sh kits disable <m> --cascade [--dry-run]  # 逆依赖闭包预检与保护
+./g41.sh kits persist list|restore|prune ...   # persist 快照管理
+./g41.sh kits reconcile --plan         # 只读预演（写 state/reconcile.plan.json）
 ```
+
+状态与锁：所有状态变更（deploy / 批量或单模块 enable/disable / upgrade/rollback / persist restore/prune）共用 `state/deploy.lock`；批量启停先全量预检，再一次性改标记、一次协调与内容发布，失败回滚本次标记。`kits health` 第 7/7 项运行 `module-state audit`：依赖闭包一致、禁用共享 Pod 保护、孤儿 `.persist` 与协调状态文件结构；第 6/7 项会报出未匹配未就绪工作负载的健康豁免。
 
 ## 7. 不要做的事
 

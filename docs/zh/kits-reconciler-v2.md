@@ -37,11 +37,11 @@ status:
 
 ## 三、输入与挂载
 
-`kits reconcile` 启动 `g41k3s/reconciler:local`，在 `/opt/g41` 执行 `node develop/reconcile.mjs --apply`（`--plan` 只读预演）。hostPath 有两个：只读 `/opt/g41` 与可写 `/opt/g41/state`（挂到 `/status`，经 `KITS_STATUS_FILE` 写 `reconcile.status.json`）。脚本、模块、`.local/` 与 `state/` 来自部署机副本，不从 Git 拉取。Job 验证 CLI 传入的脚本摘要；不是整棵仓库的签名。
+`kits reconcile` 启动 `g41k3s/reconciler:local`，在 `/opt/g41` 执行 `node develop/reconcile.mjs --apply`（`--plan` 只读预演）。hostPath 有两个：只读 `/opt/g41` 与可写 `/opt/g41/state`（挂到 `/status`，apply 经 `KITS_STATUS_FILE` 写 `reconcile.status.json`，`--plan` 经 `KITS_PLAN_FILE` 写 `reconcile.plan.json`）。脚本、模块、`.local/` 与 `state/` 来自部署机副本，不从 Git 拉取。Job 验证 CLI 传入的脚本摘要；不是整棵仓库的签名。
 
 ## 四、输出
 
-`kits deploy` 的宿主步骤用 `kits content`、`kits api-src` 生成并应用 `g41-content`、`g41-api-src`。全量 Job 写 `nginx-conf-{zones,upstreams,servers,locations}`、工作负载和模块 CR。单模块 `kits reconcile <m>` 传 `--only <m>`，只写同名独立 Deployment、可选同名 Service 以及该模块 CR，不改共享资源、不清理其他 CR。apply 与 `--plan` 都把结果摘要写入 `state/reconcile.status.json`（mode/ok/blocked/degraded/pruned/planned 等）；`kits reconcile --plan` 以只读方式列出将 apply/prune 的差异，不改集群。
+`kits deploy` 的宿主步骤用 `kits content`、`kits api-src` 生成并应用 `g41-content`、`g41-api-src`。全量 Job 写 `nginx-conf-{zones,upstreams,servers,locations}`、工作负载和模块 CR。单模块 `kits reconcile <m>` 传 `--only <m>`，只写同名独立 Deployment、可选同名 Service 以及该模块 CR，不改共享资源、不清理其他 CR。apply 把结果摘要写入 `state/reconcile.status.json`（mode/ok/blocked/degraded/pruned 等），`--plan` 写入 `state/reconcile.plan.json`（含 planned，不覆盖 apply 状态）；`kits status` 分别显示最近协调与最近预演；`kits reconcile --plan` 以只读方式列出将 apply/prune 的差异，不改集群。
 
 `MissingLocal` 或冲突可能在写入前就失败，旧 CR 不一定变化。phase 是最近一次协调观测：禁用为 `Disabled`，无工作负载的启用模块可为 `Ready`；工作负载查 Deployment 的 generation 与更新、可用、就绪副本数，未满足时为 `Degraded`；condition message 写出具体差距（Deployment 不存在、observedGeneration 或 updated/ready/available 不符），差距变化会重新 patch。不等待应用端点，不证明页面生效。全量协调对本次新建、变更或从 `Ready` 回退的工作负载未就绪返回非零；存量未就绪只警告，不阻塞其他模块。
 

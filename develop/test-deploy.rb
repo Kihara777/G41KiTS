@@ -11,7 +11,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
   Dir.chdir(root) do
     files = `git ls-files kits k3s develop/fixtures`.lines.map(&:chomp)
     abort '未列到模块' unless $?.success? && files.include?('kits/ajar/info.json')
-    (files + %w[g41.sh develop/reconcile.mjs develop/module-plan.mjs develop/modules-data.mjs develop/module-state.mjs develop/seed-check.mjs]).each do |file|
+    (files + %w[g41.sh develop/reconcile.mjs develop/module-plan.mjs develop/module-snapshot.mjs develop/modules-data.mjs develop/module-state.mjs develop/seed-check.mjs]).each do |file|
       next unless File.file?(file)
       dest = File.join(tmp, file)
       FileUtils.mkdir_p(File.dirname(dest))
@@ -78,6 +78,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         log "Job #{args.join(' ')}"
         jobenv = job['env'].to_h{|e| [e['name'],e['value']]}
         jobenv['KITS_STATUS_FILE'] = 'state/reconcile.status.json' if jobenv['KITS_STATUS_FILE']
+        jobenv['KITS_PLAN_FILE'] = 'state/reconcile.plan.json' if jobenv['KITS_PLAN_FILE']
         exec(jobenv, node, 'develop/reconcile.mjs', *args)
       elsif ARGV[0] == 'apply'
         File.write('.applied','1')
@@ -132,16 +133,23 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       end
     end
     run('./g41.sh kits reconcile --plan',ok:true,writes:['Job --plan'],match:/plan: all/)
-    st = JSON.parse(File.read('state/reconcile.status.json'))
+    st = JSON.parse(File.read('state/reconcile.plan.json'))
     abort 'plan 状态文件不对' unless st['mode']=='plan' && st['only'].nil? && st['ok']==true && st['planned']['crPrune'].include?('neighbor')
     run('./g41.sh kits reconcile --plan ajar',ok:true,writes:['Job --plan --only ajar'],match:/plan: ajar/)
-    abort unless File.read('state/reconcile.status.json').include?('"mode": "plan"')
+    abort unless File.read('state/reconcile.plan.json').include?('"mode": "plan"')
+    abort '--plan 覆盖了上次 apply 状态文件' unless JSON.parse(File.read('state/reconcile.status.json'))['mode']=='apply'
+    output, status = Open3.capture2e('./g41.sh','kits','status')
+    abort "kits status 未同时展示协调与预演：#{output}" unless status.success? && output.match?(/最近协调：.*mode=apply/) && output.include?('最近预演：')
+    puts '✔ 协调状态分离：apply 写 status.json，plan 写 plan.json；kits status 分别摘要'
     local_touched.reverse_each { |src| FileUtils.rm_rf(src) }
     Dir['kits/*/.local'].each { |d| Dir.rmdir(d) if Dir.empty?(d) rescue nil }
     File.write('writes','')
     out, err, st = Open3.capture3('bash','-c','mkdir -p state; exec 9>state/deploy.lock; flock -n 9; ./g41.sh kits deploy ajar')
     abort "部署锁未拒绝并发：#{out}#{err}" unless st.exitstatus == 1 && out.include?('已有部署正在进行')
     puts '✔ 部署互斥锁：已有部署进行中时拒绝 (0 写入)'
+    out, err, st = Open3.capture3('bash','-c','mkdir -p state; exec 9>state/deploy.lock; flock -n 9; ./g41.sh kits upgrade tile_flake --to 2.0.0 --no-apply')
+    abort "状态锁未拦住升级：#{out}#{err}" unless st.exitstatus == 1 && out.include?('已有部署正在进行')
+    puts '✔ 共享状态锁：部署持锁时升级/状态变更也拒绝'
     run('./g41.sh kits deploy ajar',env:{'FAIL_WAIT'=>'1'},writes:one,match:/logs ok/)
     run('./g41.sh kits deploy ajar',env:{'NOT_READY'=>'1'},writes:one.map{|l| l.sub('Ready','Degraded')},match:%r{Degraded（ready 0/1, available 0/1）})
     run('./g41.sh kits deploy ajar --replace-api',match:/只用于全量部署/)
@@ -233,7 +241,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits validate test_both',env:{'G41_CI'=>'0'},match:/MissingLocal/)
     run('./g41.sh kits validate test_both',env:{'G41_CI'=>'1'},ok:true)
     run('./g41.sh kits install test_both --dry-run',env:{'G41_CI'=>'1'},match:/MissingLocal/)
-    toggle_fn=File.read('g41.sh').match(/^kits_toggle\(\) \{.*?^\}/m).to_s
+    toggle_fn=File.read('g41.sh').scan(/^(?:state_lock_acquire|kits_toggle_preflight|kits_persist_snapshot|kits_toggle)\(\) \{.*?^\}/m).join("\n")
     abort '未能提取 kits_toggle' if toggle_fn.empty?
     abort unless system('bash','-eo','pipefail','-c', toggle_fn+"\n"+<<~'SH')
       backend_get() { echo k3s; }
@@ -249,7 +257,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         [ "$*" = "--verify test_both" ] && return 0
         return 1
       }
-      kits_reconcile() { echo reconcile >> toggle.log; }
+      kits_reconcile() { echo reconcile >> toggle.log; [ -f fail_reconcile ] && return 1; return 0; }
       kits_publish_content() { echo publish >> toggle.log; }
       : > toggle.log
       kits_toggle disable test_both
@@ -280,10 +288,31 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       kits_toggle enable ajar
       [ ! -f state/disabled/ajar ]
       grep -qx 'images:--verify ajar' toggle.log
+      # 批量启用：闭包内全部预检通过后一次改标记、一次 reconcile、一次 publish
+      : > toggle.log
+      mkdir -p state/disabled
+      : > state/disabled/tile_links
+      : > state/disabled/link_7zip
+      kits_toggle enable --with-deps link_7zip
+      [ ! -f state/disabled/tile_links ] && [ ! -f state/disabled/link_7zip ]
+      [ "$(grep -c '^reconcile$' toggle.log)" = 1 ]
+      [ "$(grep -c '^publish$' toggle.log)" = 1 ]
+      grep -q 'validate:tile_links:0' toggle.log && grep -q 'validate:link_7zip:0' toggle.log
+      # 发布失败：回滚本次全部标记，只尝试一次 reconcile、不 publish
+      : > toggle.log
+      : > state/disabled/tile_links
+      : > state/disabled/link_7zip
+      touch fail_reconcile
+      if kits_toggle enable --with-deps link_7zip 2> toggle.err; then exit 1; fi
+      rm -f fail_reconcile
+      [ -f state/disabled/tile_links ] && [ -f state/disabled/link_7zip ]
+      [ "$(grep -c '^reconcile$' toggle.log)" = 1 ]
+      ! grep -q '^publish$' toggle.log
+      rm -f state/disabled/tile_links state/disabled/link_7zip
       : > state/disabled/test_both
       rm -f toggle.log toggle.err
     SH
-    puts '✔ 启停只校验目标：缺 .local 可禁用，内容模块不查镜像，工作负载缺镜像保留标记'
+    puts '✔ 启停只校验目标；批量启停一次协调/发布，失败回滚标记'
     images_fn=File.read('g41.sh').scan(/^(?:kits_images|kit_k3s_pod|kit_k3s_group)\(\) \{.*?^\}/m).join("\n")
     abort '未能提取 kits_images' if images_fn.empty?
     abort unless system('bash','-eo','pipefail','-c', images_fn+"\n"+<<~'SH')
@@ -377,6 +406,22 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     MOCK
     FileUtils.chmod(0755,'bin/curl')
     probe={'PROBE'=>'1'}
+    out, status = Open3.capture2e('./g41.sh','kits','status','--json')
+    abort "kits status --json 失败：#{out}" unless status.success?
+    snap = JSON.parse(out)
+    ajar = snap['modules'].find{|m| m['name']=='ajar'}
+    apps = snap['modules'].find{|m| m['name']=='tile_apps'}
+    abort 'kits status --json：统一快照字段缺失/形状不对' unless snap['clusterReadable'].nil? && ajar &&
+      ajar['state']=='enabled' && ajar['podDisplay']=='ajar' && ajar['hasWorkload']==true &&
+      ajar['images'].is_a?(Array) && ajar['depends'].is_a?(Array) && ajar['dependents'].is_a?(Array) &&
+      apps && apps['dependents'].include?('aria2') && ajar['contentSummary'].is_a?(String)
+    out, status = Open3.capture2e('./g41.sh','kits','status','--json','ajar')
+    abort 'kits status --json --only 过滤失败' unless status.success? && JSON.parse(out)['modules'].length == 1
+    out, status = Open3.capture2e({ 'PROBE'=>'1' }, './g41.sh','kits','status','--json','--cluster','ajar')
+    js = JSON.parse(out)
+    abort "kits status --json --cluster：#{out}" unless status.success? && js['clusterReadable']==true &&
+      js['modules'].length == 1 && js['modules'][0]['phase']=='Degraded'
+    puts '✔ kits status --json：统一快照字段、--only、--cluster 阶段'
     run('./g41.sh kits core-ready',ok:true,env:probe)
     run('./g41.sh kits core-ready',env:probe.merge('OLD'=>'1'),match:/未就绪/)
     run('./g41.sh kits health',ok:true,env:probe)
@@ -386,7 +431,23 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits status ajar --cluster',ok:true,env:probe,match:%r{ajar\tDegraded\tajar: Degraded（ready 0/1, available 0/1）})
     FileUtils.mkdir_p('state'); File.write('state/health-allow-degraded',"broken\n")
     run('./g41.sh kits health',ok:true,env:probe.merge('DEGRADED'=>'1'),match:/声明豁免/)
+    run('./g41.sh kits health',env:probe,match:/健康豁免已不匹配未就绪工作负载/)
     FileUtils.rm_f('state/health-allow-degraded')
+    # 本地审计：依赖闭包/禁用保护/孤儿快照/协调状态结构
+    FileUtils.touch('state/disabled/tile_links')
+    run('./g41.sh kits health',env:probe,match:/启用模块 link_7zip 依赖已禁用模块 tile_links/)
+    FileUtils.rm_f('state/disabled/tile_links')
+    FileUtils.touch('state/disabled/bt')
+    run('./g41.sh kits health',env:probe,match:/禁用标记落在共享 Pod 模块：bt/)
+    FileUtils.rm_f('state/disabled/bt')
+    FileUtils.mkdir_p('kits/tile_flake/.persist/snapshot.x')
+    run('./g41.sh kits health',env:probe,match:/存在 persist 快照目录但未声明 persist/)
+    FileUtils.rm_rf('kits/tile_flake/.persist')
+    st_raw = File.read('state/reconcile.status.json')
+    File.write('state/reconcile.status.json','{')
+    run('./g41.sh kits health',env:probe,match:/协调状态文件无法解析/)
+    File.write('state/reconcile.status.json',st_raw)
+    run('./g41.sh kits health',env:probe,ok:true)
     FileUtils.touch('state/disabled/ghost')
     run('./g41.sh kits health',env:probe,match:/禁用标记指向不存在的模块/)
     FileUtils.rm_f('state/disabled/ghost')

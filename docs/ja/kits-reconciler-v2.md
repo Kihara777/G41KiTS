@@ -37,11 +37,11 @@ status:
 
 ## 3. 入力とマウント
 
-`kits reconcile` は `g41k3s/reconciler:local` で `/opt/g41` 内の `node develop/reconcile.mjs --apply` を実行（`--plan` は読取専用の予行）。hostPath は読取専用 `/opt/g41` と書込可能 `/opt/g41/state`（`/status` に掛け、`KITS_STATUS_FILE` で `reconcile.status.json` を書く）の二つ。スクリプト・モジュール・`.local/`・`state/` は配備機から読み、Git から取得しない。CLI が渡すスクリプトのダイジェストを確認するがリポジトリ全体の署名ではない。
+`kits reconcile` は `g41k3s/reconciler:local` で `/opt/g41` 内の `node develop/reconcile.mjs --apply` を実行（`--plan` は読取専用の予行）。hostPath は読取専用 `/opt/g41` と書込可能 `/opt/g41/state`（`/status` に掛け、apply は `KITS_STATUS_FILE` で `reconcile.status.json`、`--plan` は `KITS_PLAN_FILE` で `reconcile.plan.json` を書く）の二つ。スクリプト・モジュール・`.local/`・`state/` は配備機から読み、Git から取得しない。CLI が渡すスクリプトのダイジェストを確認するがリポジトリ全体の署名ではない。
 
 ## 4. 出力
 
-`kits deploy` のホスト側で `kits content` と `kits api-src` により `g41-content`、`g41-api-src` を生成・適用。全体 Job は `nginx-conf-{zones,upstreams,servers,locations}`、ワークロード、CR を書く。`kits reconcile <m>` は `--only <m>` を渡し、同名の独立 Deployment、任意の同名 Service、対象 CR のみを書く。共有資源の変更や他 CR の削除はしない。apply と `--plan` は結果概要を `state/reconcile.status.json`（mode/ok/blocked/degraded/pruned/planned など）に書き、`kits reconcile --plan` はクラスタを変えずに apply/prune の差異を読取専用で示す。
+`kits deploy` のホスト側で `kits content` と `kits api-src` により `g41-content`、`g41-api-src` を生成・適用。全体 Job は `nginx-conf-{zones,upstreams,servers,locations}`、ワークロード、CR を書く。`kits reconcile <m>` は `--only <m>` を渡し、同名の独立 Deployment、任意の同名 Service、対象 CR のみを書く。共有資源の変更や他 CR の削除はしない。apply は結果概要を `state/reconcile.status.json`（mode/ok/blocked/degraded/pruned など）に書き、`--plan` は `state/reconcile.plan.json`（planned を含み apply 状態を上書きしない）に書く。`kits status` は直近の調整と直近の予行を別々に表示し、`kits reconcile --plan` はクラスタを変えずに apply/prune の差異を読取専用で示す。
 
 `MissingLocal` や競合では書込前に止まり、古い CR が残り得る。phase は観測値。無効時は `Disabled`。ワークロードなしなら有効時 `Ready` になり得る。Deployment は世代と更新・利用可能・準備済みの各レプリカ数を確認し、不足時は `Degraded`。condition message に具体的な不足（Deployment 不在、observedGeneration や updated/ready/available の不一致）を書き、不足が変化すれば再 patch する。接続先の応答やページ反映は保証しない。全体調整は、今回作成・変更したワークロードや `Ready` から後退したワークロードが未準備なら非零。既存の `Degraded` は警告のみで、他のモジュールを阻まない。
 

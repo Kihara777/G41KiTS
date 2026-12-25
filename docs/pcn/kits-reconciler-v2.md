@@ -37,11 +37,11 @@ status:
 
 ## 三・入力与掛載
 
-`kits reconcile` 起動 `g41k3s/reconciler:local`、於 `/opt/g41` 実行 `node develop/reconcile.mjs --apply`（`--plan` 為読取専用預演）。hostPath 有二：読取専用 `/opt/g41` 與可書 `/opt/g41/state`（掛於 `/status`、経 `KITS_STATUS_FILE` 書 `reconcile.status.json`）。脚本、部品、`.local/` 與 `state/` 来自配備機副本、非 Git 取得。Job 核対 CLI 提供之脚本摘要、非倉庫全体署名。
+`kits reconcile` 起動 `g41k3s/reconciler:local`、於 `/opt/g41` 実行 `node develop/reconcile.mjs --apply`（`--plan` 為読取専用預演）。hostPath 有二：読取専用 `/opt/g41` 與可書 `/opt/g41/state`（掛於 `/status`、apply 経 `KITS_STATUS_FILE` 書 `reconcile.status.json`、`--plan` 経 `KITS_PLAN_FILE` 書 `reconcile.plan.json`）。脚本、部品、`.local/` 與 `state/` 来自配備機副本、非 Git 取得。Job 核対 CLI 提供之脚本摘要、非倉庫全体署名。
 
 ## 四・出力
 
-`kits deploy` 宿主側以 `kits content` 與 `kits api-src` 生成適用 `g41-content`、`g41-api-src`。全体 Job 書込 `nginx-conf-{zones,upstreams,servers,locations}`、workload 與 CR。`kits reconcile <m>` 伝入 `--only <m>`、只書込同名独立 Deployment、任意同名 Service 與対象 CR。不改共有資源、不削他 CR。apply 與 `--plan` 皆書結果摘要於 `state/reconcile.status.json`（mode/ok/blocked/degraded/pruned/planned 等）；`kits reconcile --plan` 只読列出将 apply/prune 之差、不改集群。
+`kits deploy` 宿主側以 `kits content` 與 `kits api-src` 生成適用 `g41-content`、`g41-api-src`。全体 Job 書込 `nginx-conf-{zones,upstreams,servers,locations}`、workload 與 CR。`kits reconcile <m>` 伝入 `--only <m>`、只書込同名独立 Deployment、任意同名 Service 與対象 CR。不改共有資源、不削他 CR。apply 書結果摘要於 `state/reconcile.status.json`（mode/ok/blocked/degraded/pruned 等），`--plan` 書 `state/reconcile.plan.json`（含 planned、不覆写 apply 状態）；`kits status` 分別表示最近調整與最近預演；`kits reconcile --plan` 只読列出将 apply/prune 之差、不改集群。
 
 `MissingLocal` 又競合可能書込前停止、旧 CR 不変。phase 最近観測：無効時 `Disabled`、有効且無 workload 可為 `Ready`。有 workload 時確認 Deployment 世代、更新・利用可能・準備済複製数、不足時 `Degraded`；condition message 書具体差（Deployment 不在、observedGeneration 或 updated/ready/available 不合），差変即再 patch。不保証端点応答與頁面反映。全体調整、今回作成・変更又 `Ready` 後退 workload 未準備者返非零。既存 `Degraded` 只警告、不阻他 module。
 
