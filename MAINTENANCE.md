@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-25（模块系统收尾：补偿协调与生命周期账）
+
+**摘要**：批量失败补补偿协调、生命周期账与状态展示、共享规则单一来源、TUI/Web 快照与 persist 提醒。
+
+- 批量事务：回滚标记后补一次补偿协调，失败明确报「集群可能领先本地」；补真实 mock Job 协调/发布失败回归；`kits_reconcile` 释放锁以便同进程重试。
+- 生命周期/规则：新增 `module-lifecycle.mjs`（`state/lifecycle.jsonl`）记录启停/部署/升降级结果，`status`/`--json`/`ui` 展示最近变更与未确认项；`module-rules.mjs` 统一依赖/共享 Pod/启停保护，reconcile 对禁用模块共用保护。
+- UI/文档：TUI/Web 展示 dependents、missingLocal、persist 快照计数与提醒；`status --cluster` 复用快照 Module 阶段；四语文档同步。
+
+| 提交 | 说明 |
+|------|------|
+| `34bc96f` | 模块系统收尾：批量失败补偿协调、生命周期账、共享规则来源与 UI/快照补全 |
+
 ## 2026-12-25（模块系统深化优化）
 
 **摘要**：批量启停事务化与共享锁、审计/体检补盲、统一只读快照与 `status --json`、apply/plan 状态分离。

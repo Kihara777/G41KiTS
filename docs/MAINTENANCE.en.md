@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-25 (module-system wrap-up: compensation and lifecycle ledger)
+
+**Summary**: Compensating reconcile for failed batch toggles, lifecycle ledger and status display, a single rule source, snapshot/UI completion and persist reminders.
+
+- Batch transactions: after rolling back markers, run one best-effort compensating reconcile and report "cluster may lead local" if it fails; add real mock-Job regressions for reconcile/publish failures; `kits_reconcile` releases its lock so retries work in the same process.
+- Lifecycle/rules: new `module-lifecycle.mjs` (`state/lifecycle.jsonl`) records enable/disable/deploy/upgrade/rollback results; `status`/`--json`/`ui` show the latest change and unconfirmed items; `module-rules.mjs` is the single source for dependency/shared-Pod/toggle guards, shared with reconcile for disabled modules.
+- UI/docs: TUI/Web show dependents, missingLocal, persist snapshot counts/reminders; `status --cluster` reuses snapshot Module phases; four-language docs synced.
+
+| Commit | Description |
+|------|------|
+| `34bc96f` | 模块系统收尾：批量失败补偿协调、生命周期账、共享规则来源与 UI/快照补全 |
+
 ## 2026-12-25 (module-system deepening)
 
 **Summary**: Transactional batch toggle and shared lock, audit/health blind-spot fixes, unified snapshot and `status --json`, apply/plan status split, and guide sync.
