@@ -431,7 +431,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits status ajar --cluster',ok:true,env:probe,match:%r{ajar\tDegraded\tajar: Degraded（ready 0/1, available 0/1）})
     FileUtils.mkdir_p('state'); File.write('state/health-allow-degraded',"broken\n")
     run('./g41.sh kits health',ok:true,env:probe.merge('DEGRADED'=>'1'),match:/声明豁免/)
-    run('./g41.sh kits health',env:probe,match:/健康豁免已不匹配未就绪工作负载/)
+    run('./g41.sh kits health',env:probe,ok:true,match:/健康豁免已不匹配未就绪工作负载/)
     FileUtils.rm_f('state/health-allow-degraded')
     # 本地审计：依赖闭包/禁用保护/孤儿快照/协调状态结构
     FileUtils.touch('state/disabled/tile_links')

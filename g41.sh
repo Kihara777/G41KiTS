@@ -1836,7 +1836,7 @@ MAP
       if [ -n "$stale" ]; then
         echo "  ⚠ 健康豁免已不匹配未就绪工作负载：$stale（请清理 state/health-allow-degraded）"
       fi
-      if [ "$bad_n" -gt 0 ] || [ -n "$stale" ]; then
+      if [ "$bad_n" -gt 0 ]; then
         failed=$((failed+1))
       elif [ "$exempt" -gt 0 ]; then
         echo "  全部就绪（$exempt 个未就绪工作负载由 state/health-allow-degraded 声明豁免）"
