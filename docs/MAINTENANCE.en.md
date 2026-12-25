@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-25 (module-system deepening)
+
+**Summary**: Transactional batch toggle and shared lock, audit/health blind-spot fixes, unified snapshot and `status --json`, apply/plan status split, and guide sync.
+
+- Transactions/locks: deploy/toggle/upgrade/rollback/persist share `state/deploy.lock`; batch toggle preflights, then changes markers once with one reconcile and content publish, rolling back on failure; single-module failures keep desired state.
+- Audit/status: `module-state audit` adds dependency-closure/shared-Pod/orphan `.persist`/reconcile-file checks; health 6/7 reports stale exemptions; apply writes `reconcile.status.json`, `--plan` writes `reconcile.plan.json`, and `kits status` summarises both.
+- Snapshot/docs: new `module-snapshot.mjs` (shared by status table/--json, TUI, Web); four-language guide/playbook/spec/architecture/README synced with new commands and semantics; regressions and doc sync pass.
+
+| Commit | Description |
+|------|------|
+| `66df82b` | 模块系统深化：批量启停事务与共享锁、审计补盲、统一只读快照/status --json、apply/plan 状态分离 |
+
 ## 2026-12-24 (home: real loading screen reads localStorage high contrast)
 
 **Summary**: The real loading screen now reads the localStorage high-contrast preference before first paint via `/js/hc.js` in the head, so manual and system high contrast apply from the first frame.

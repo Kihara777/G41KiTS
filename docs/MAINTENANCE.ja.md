@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-25（モジュールシステム深化）
+
+**概要**：一括切替のトランザクション化と共有ロック、監査/点検の盲点補修、統一スナップショットと `status --json`、apply/plan 状態分離、ガイド同期。
+
+- トランザクション/ロック：deploy/toggle/upgrade/rollback/persist が `state/deploy.lock` を共有。一括切替は事前検査後、マーカーを一度に変更し調整と内容公開を 1 回だけ実行、失敗時は戻す。単体失敗は期待状態を保持。
+- 監査/状態：`module-state audit` に依存閉包・共有 Pod・孤児 `.persist`・調整ファイル構造の検査を追加。health 6/7 は失効した免除を報告。apply は `reconcile.status.json`、`--plan` は `reconcile.plan.json` に書き、`kits status` が両方を要約。
+- スナップショット/文書：`module-snapshot.mjs` を新設（status 表/--json、TUI、Web で共通）。四言語ガイド/手順書/仕様/構成/README を同期。回帰と文書同期は通過。
+
+| コミット | 説明 |
+|------|------|
+| `66df82b` | 模块系统深化：批量启停事务与共享锁、审计补盲、统一只读快照/status --json、apply/plan 状态分离 |
+
 ## 2026-12-24（ホーム：実読み込み画面が localStorage の高コントラストを読む）
 
 **概要**：実読み込み画面が head の `/js/hc.js` で初回描画前に localStorage の高コントラスト設定を読み、手動/システム高コントラストを最初のフレームから反映する。

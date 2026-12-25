@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-25（模块系统深化优化）
+
+**摘要**：批量启停事务化与共享锁、审计/体检补盲、统一只读快照与 `status --json`、apply/plan 状态分离。
+
+- 事务/锁：deploy/toggle/upgrade/rollback/persist 共用 `state/deploy.lock`；批量启停先预检再一次性改标记、一次协调与内容发布，失败回滚。
+- 审计/状态：`module-state audit` 增依赖闭包/共享 Pod/孤儿 `.persist`/协调文件结构检查；health 6/7 报失效豁免；apply 写 `reconcile.status.json`，`--plan` 写 `reconcile.plan.json`，`kits status` 分别摘要。
+- 快照/文档：新增 `module-snapshot.mjs`（status 表格/--json、TUI、Web 同源）；四语文档同步；回归与文档校验通过。
+
+| 提交 | 说明 |
+|------|------|
+| `66df82b` | 模块系统深化：批量启停事务与共享锁、审计补盲、统一只读快照/status --json、apply/plan 状态分离 |
+
 ## 2026-12-24（主页：真加载界面读 localStorage 高对比度）
 
 **摘要**：真加载界面通过 head 的 `/js/hc.js` 在首绘前读 localStorage 高对比度偏好，手动/系统高对比都从第一帧生效。
