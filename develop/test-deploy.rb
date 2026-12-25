@@ -11,7 +11,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
   Dir.chdir(root) do
     files = `git ls-files kits k3s develop/fixtures`.lines.map(&:chomp)
     abort '未列到模块' unless $?.success? && files.include?('kits/ajar/info.json')
-    (files + %w[g41.sh develop/reconcile.mjs develop/module-plan.mjs develop/module-snapshot.mjs develop/modules-data.mjs develop/module-state.mjs develop/seed-check.mjs]).each do |file|
+    (files + %w[g41.sh develop/reconcile.mjs develop/module-plan.mjs develop/module-rules.mjs develop/module-lifecycle.mjs develop/module-snapshot.mjs develop/modules-data.mjs develop/module-state.mjs develop/seed-check.mjs]).each do |file|
       next unless File.file?(file)
       dest = File.join(tmp, file)
       FileUtils.mkdir_p(File.dirname(dest))
@@ -72,6 +72,10 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       elsif ARGV[0]=='delete' && ARGV[2]=='neighbor'
         log 'delete neighbor'
       elsif ARGV[0] == 'create'
+        if ENV['FAIL_RECONCILE_ONCE'] && !File.exist?('.fail_reconcile_used')
+          File.write('.fail_reconcile_used','1')
+          abort 'simulated reconcile create failure'
+        end
         job = JSON.parse(STDIN.read).dig('spec','template','spec','containers',0)
         node, file, *args = job.fetch('command')
         abort unless file == '/opt/g41/develop/reconcile.mjs'
@@ -81,8 +85,13 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         jobenv['KITS_PLAN_FILE'] = 'state/reconcile.plan.json' if jobenv['KITS_PLAN_FILE']
         exec(jobenv, node, 'develop/reconcile.mjs', *args)
       elsif ARGV[0] == 'apply'
+        objs = YAML.load_stream(STDIN.read).compact
+        if ENV['FAIL_CONTENT_APPLY'] && objs.any?{|o| o['kind']=='ConfigMap' && o.dig('metadata','name')=='g41-content'}
+          log 'FAIL content apply'
+          exit 1
+        end
         File.write('.applied','1')
-        YAML.load_stream(STDIN.read).compact.each do |obj|
+        objs.each do |obj|
           log "#{obj['kind']} #{obj.dig('metadata','name')}"
           puts JSON.generate(metadata:{generation:7}) if obj['kind']=='Module'
         end
@@ -132,6 +141,26 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         local_touched << src
       end
     end
+    # 批量事务真实 Job 路径：先失败后补偿、发布失败也补偿
+    FileUtils.mkdir_p('state/disabled')
+    batch_mods = Open3.capture2e('node','develop/module-plan.mjs','cascade','tile_links').first.lines.map(&:chomp).reject(&:empty?)
+    abort '未取到 cascade 闭包' unless batch_mods.include?('tile_links') && batch_mods.include?('link_7zip')
+    batch_mods.each{|m| FileUtils.touch("state/disabled/#{m}") }
+    FileUtils.rm_f(['.fail_reconcile_used','.applied','state/lifecycle.jsonl'])
+    out, err, st = Open3.capture3({'FAIL_RECONCILE_ONCE'=>'1'}, './g41.sh','kits','enable','--with-deps','link_7zip')
+    abort "批量启用失败路径不对：#{out}#{err}" unless st.exitstatus == 1 && (out+err).include?('补偿协调完成')
+    abort '批量失败后标记未回滚' unless File.exist?('state/disabled/tile_links') && File.exist?('state/disabled/link_7zip')
+    abort '批量失败未触发补偿协调' unless File.exist?('.fail_reconcile_used')
+    lc = File.readlines('state/lifecycle.jsonl', chomp:true).map{|l| JSON.parse(l) rescue nil}.compact
+    abort '生命周期未记录 rolled-back' unless lc.any?{|e| e['module']=='link_7zip' && e['op']=='enable' && e['status']=='rolled-back'}
+    FileUtils.rm_f('.fail_reconcile_used'); FileUtils.rm_f('.applied')
+    out, err, st = Open3.capture3({'FAIL_CONTENT_APPLY'=>'1'}, './g41.sh','kits','enable','--with-deps','link_7zip')
+    abort "批量发布失败路径不对：#{out}#{err}" unless st.exitstatus == 1 && (out+err).include?('补偿协调完成')
+    abort '发布失败后标记未回滚' unless File.exist?('state/disabled/tile_links') && File.exist?('state/disabled/link_7zip')
+    batch_mods.each{|m| FileUtils.rm_f("state/disabled/#{m}") }
+    FileUtils.rm_f('.applied')
+    FileUtils.rm_rf('dist'); FileUtils.rm_rf('.wr')
+    puts '✔ 批量启停真实 Job：协调/发布失败都回滚标记并执行补偿协调，生命周期记录 rolled-back'
     run('./g41.sh kits reconcile --plan',ok:true,writes:['Job --plan'],match:/plan: all/)
     st = JSON.parse(File.read('state/reconcile.plan.json'))
     abort 'plan 状态文件不对' unless st['mode']=='plan' && st['only'].nil? && st['ok']==true && st['planned']['crPrune'].include?('neighbor')
@@ -139,7 +168,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     abort unless File.read('state/reconcile.plan.json').include?('"mode": "plan"')
     abort '--plan 覆盖了上次 apply 状态文件' unless JSON.parse(File.read('state/reconcile.status.json'))['mode']=='apply'
     output, status = Open3.capture2e('./g41.sh','kits','status')
-    abort "kits status 未同时展示协调与预演：#{output}" unless status.success? && output.match?(/最近协调：.*mode=apply/) && output.include?('最近预演：')
+    abort "kits status 未同时展示协调与预演：#{output}" unless status.success? && output.match?(/最近协调：.*mode=apply/) && output.include?('最近预演：') && output.include?('最近变更：')
     puts '✔ 协调状态分离：apply 写 status.json，plan 写 plan.json；kits status 分别摘要'
     local_touched.reverse_each { |src| FileUtils.rm_rf(src) }
     Dir['kits/*/.local'].each { |d| Dir.rmdir(d) if Dir.empty?(d) rescue nil }
@@ -241,7 +270,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits validate test_both',env:{'G41_CI'=>'0'},match:/MissingLocal/)
     run('./g41.sh kits validate test_both',env:{'G41_CI'=>'1'},ok:true)
     run('./g41.sh kits install test_both --dry-run',env:{'G41_CI'=>'1'},match:/MissingLocal/)
-    toggle_fn=File.read('g41.sh').scan(/^(?:state_lock_acquire|kits_toggle_preflight|kits_persist_snapshot|kits_toggle)\(\) \{.*?^\}/m).join("\n")
+    toggle_fn=File.read('g41.sh').scan(/^(?:state_lock_acquire|kits_lifecycle_record|kits_toggle_preflight|kits_persist_snapshot|kits_toggle)\(\) \{.*?^\}/m).join("\n")
     abort '未能提取 kits_toggle' if toggle_fn.empty?
     abort unless system('bash','-eo','pipefail','-c', toggle_fn+"\n"+<<~'SH')
       backend_get() { echo k3s; }
@@ -258,7 +287,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
         return 1
       }
       kits_reconcile() { echo reconcile >> toggle.log; [ -f fail_reconcile ] && return 1; return 0; }
-      kits_publish_content() { echo publish >> toggle.log; }
+      kits_publish_content() { echo publish >> toggle.log; [ -f fail_publish ] && return 1; return 0; }
       : > toggle.log
       kits_toggle disable test_both
       [ -f state/disabled/test_both ]
@@ -298,7 +327,7 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       [ "$(grep -c '^reconcile$' toggle.log)" = 1 ]
       [ "$(grep -c '^publish$' toggle.log)" = 1 ]
       grep -q 'validate:tile_links:0' toggle.log && grep -q 'validate:link_7zip:0' toggle.log
-      # 发布失败：回滚本次全部标记，只尝试一次 reconcile、不 publish
+      # 首次协调失败：回滚标记后再补一次补偿协调（同样失败则报集群可能领先）
       : > toggle.log
       : > state/disabled/tile_links
       : > state/disabled/link_7zip
@@ -306,8 +335,20 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
       if kits_toggle enable --with-deps link_7zip 2> toggle.err; then exit 1; fi
       rm -f fail_reconcile
       [ -f state/disabled/tile_links ] && [ -f state/disabled/link_7zip ]
-      [ "$(grep -c '^reconcile$' toggle.log)" = 1 ]
+      [ "$(grep -c '^reconcile$' toggle.log)" = 2 ]
       ! grep -q '^publish$' toggle.log
+      grep -q '补偿协调失败' toggle.err
+      # reconcile 成功而 publish 失败：回滚标记 + 补偿协调成功
+      : > toggle.log
+      : > state/disabled/tile_links
+      : > state/disabled/link_7zip
+      touch fail_publish
+      if kits_toggle enable --with-deps link_7zip 2> toggle.err; then exit 1; fi
+      rm -f fail_publish
+      [ -f state/disabled/tile_links ] && [ -f state/disabled/link_7zip ]
+      [ "$(grep -c '^reconcile$' toggle.log)" = 2 ]
+      [ "$(grep -c '^publish$' toggle.log)" = 1 ]
+      grep -q '补偿协调完成' toggle.err
       rm -f state/disabled/tile_links state/disabled/link_7zip
       : > state/disabled/test_both
       rm -f toggle.log toggle.err
@@ -367,6 +408,9 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     run('./g41.sh kits rollback tile_flake',ok:true)
     abort unless !JSON.parse(File.read(flake_info)).key?('version')
     File.write(flake_info, flake_raw)
+    lc = File.readlines('state/lifecycle.jsonl', chomp:true).map{|l| JSON.parse(l) rescue nil}.compact
+    abort '升降级未写生命周期记录' unless lc.any?{|e| e['module']=='tracker' && e['op']=='upgrade' && e['status']=='metadata'} &&
+      lc.any?{|e| e['module']=='tracker' && e['op']=='rollback' && e['status']=='metadata'}
     puts '✔ 升降级历史：metadata 写 history 不写 prev；可按默认/指定版本回滚；内容模块自动按元数据回滚'
     File.write('.env',"G41_BACKEND=compose\n")
     run('./g41.sh kits disable tile_mail')
@@ -414,7 +458,9 @@ Dir.mktmpdir('kits-deploy-') do |tmp|
     abort 'kits status --json：统一快照字段缺失/形状不对' unless snap['clusterReadable'].nil? && ajar &&
       ajar['state']=='enabled' && ajar['podDisplay']=='ajar' && ajar['hasWorkload']==true &&
       ajar['images'].is_a?(Array) && ajar['depends'].is_a?(Array) && ajar['dependents'].is_a?(Array) &&
-      apps && apps['dependents'].include?('aria2') && ajar['contentSummary'].is_a?(String)
+      apps && apps['dependents'].include?('aria2') && ajar['contentSummary'].is_a?(String) &&
+      ajar['persistSnapshots'].is_a?(Hash) && ajar.key?('lastLifecycle') &&
+      snap['lifecycle'].is_a?(Hash) && snap['persistWarnings'].is_a?(Array)
     out, status = Open3.capture2e('./g41.sh','kits','status','--json','ajar')
     abort 'kits status --json --only 过滤失败' unless status.success? && JSON.parse(out)['modules'].length == 1
     out, status = Open3.capture2e({ 'PROBE'=>'1' }, './g41.sh','kits','status','--json','--cluster','ajar')

@@ -28,7 +28,7 @@ cp .env.example .env
 
 ```bash
 ./g41.sh kits status --cluster   # 现状账：状态 / 版本 / Pod 组 / 清单镜像 / 内容键 + 集群实际镜像
-./g41.sh kits status --json      # 统一只读快照（status / ui / Web 同源；--cluster 附 CR phase）
+./g41.sh kits status --json      # 统一只读快照（含依赖/生命周期/未确认；--cluster 附 CR phase）
 ./g41.sh kits enable <模块> --with-deps --dry-run # 一次预检闭包；实际执行一次协调与内容发布
 ./g41.sh kits disable <模块> --cascade --dry-run  # 逆依赖闭包预检与保护规则
 ./g41.sh kits health             # 体检：镜像 / drift / 内容种子 / api 源码 / 站点 / 工作负载 / 本地状态一致性

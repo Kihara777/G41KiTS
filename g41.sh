@@ -1227,7 +1227,7 @@ kits_status() {
     node develop/module-snapshot.mjs "${snap_flags[@]}"
     return $?
   fi
-  local snap m state ver pod img content target=""
+  local snap m state ver pod img content target="" module_lines="" modules_readable=""
   snap=$(mktemp) || return 1
   if ! node develop/module-snapshot.mjs "${snap_flags[@]}" > "$snap"; then
     rm -f "$snap"
@@ -1239,6 +1239,13 @@ kits_status() {
     printf '%-14s %-8s %-8s %-10s %-22s %s\n' "$m" "$state" "$ver" "$pod" "$img" "$content"
   done
   [ -z "$only" ] || target=$(jq -r '.modules[0].podDisplay // ""' "$snap" 2>/dev/null | tr '_' '-')
+  jq -r '(.lifecycle.recent // [])[0:1][] | "最近变更：\(.time)  \(.module)  \(.op)  [\(.status)]" + (if (.detail // "") == "" then "" else "  \(.detail)" end)' "$snap" 2>/dev/null || true
+  jq -r '(.lifecycle.unconfirmed // [])[] | "⚠ 未确认变更：\(.time)  \(.module)  \(.op)  \(.detail // "")"' "$snap" 2>/dev/null || true
+  jq -r '(.persistWarnings // [])[] | "⚠ persist 快照提醒：\(.name) 有 \(.count) 个快照（\((.bytes / 1048576 * 10 | round) / 10) MiB），可用 ./g41.sh kits persist prune \(.name)"' "$snap" 2>/dev/null || true
+  if [ -n "$cluster" ]; then
+    modules_readable=$(jq -r '.clusterReadable' "$snap" 2>/dev/null || echo null)
+    module_lines=$(jq -r --arg name "${only//_/-}" '.modules[] | select(.hasCr) | select($name=="" or (.name|gsub("_";"-"))==$name) | "  \(.name|gsub("_";"-"))\t\(.phase // "?")" + (if (.phase // "") == "Ready" then "" else "\t\(.message // "")" end)' "$snap" | sort)
+  fi
   rm -f "$snap"
 
   if [ -n "$cluster" ]; then
@@ -1251,9 +1258,11 @@ kits_status() {
       echo "  没能验到：读不到 Deployment"; return 2; }
     echo
     echo '=== Module（reconciler 的观测状态）==='
-    $kc get modules -n g41 -o json 2>/dev/null \
-      | jq -r --arg name "${only//_/-}" '.items[] | select($name=="" or .metadata.name==$name) | "  \(.metadata.name)\t\(.status.phase // "?")" + (if (.status.phase // "") == "Ready" then "" else "\t\(.status.conditions[0]?.message // "")" end)' | sort \
-      || { echo "  没能验到：读不到 Module"; return 2; }
+    if [ "$modules_readable" = true ]; then
+      [ -z "$module_lines" ] || printf '%s\n' "$module_lines"
+    else
+      echo "  没能验到：读不到 Module"; return 2
+    fi
   fi
 
   if [ -f state/reconcile.status.json ]; then
@@ -1361,6 +1370,13 @@ state_lock_acquire() {
   return 0
 }
 
+kits_lifecycle_record() {
+  local module="$1" op="$2" status="$3" detail="${4:-}"
+  if ! node develop/module-lifecycle.mjs record "$module" "$op" "$status" "$detail" >/dev/null 2>&1; then
+    echo "⚠ 生命周期记录失败：$module $op [$status]" >&2
+  fi
+}
+
 kits_deploy() {
   local dry="" nobuild="" replace_api="" mod="" rc=0
   while [ $# -gt 0 ]; do
@@ -1399,7 +1415,13 @@ kits_deploy() {
   fi
   if [ -n "$dry" ]; then echo "dry-run：${mod:-全量}，不构建、不写入"; return 0; fi
   if [ -n "$mod" ]; then
-    kits_reconcile "$mod" || return $?
+    rc=0
+    kits_reconcile "$mod" || rc=$?
+    if [ "$rc" != 0 ]; then
+      kits_lifecycle_record "$mod" deploy unconfirmed "单模块发布协调失败"
+      return "$rc"
+    fi
+    kits_lifecycle_record "$mod" deploy applied
     echo "已协调 $mod 的工作负载与 CR；未改共享内容、站点、API 或 webroot"
     return 0
   fi
@@ -1416,16 +1438,31 @@ kits_deploy() {
   kubectl apply -f k3s/rbac/ || return 1
   kubectl create configmap nginx-main -n g41 --from-file=nginx.conf=.gx/nginx.conf --from-file=mime.types=.gx/mime.types \
     --dry-run=client -o yaml | kubectl apply -f - || return 1
-  kits_reconcile || return $?
-  kits_publish_content || return 1
+  rc=0
+  kits_reconcile || rc=$?
+  if [ "$rc" != 0 ]; then
+    kits_lifecycle_record '*' deploy unconfirmed "全量部署协调失败"
+    return "$rc"
+  fi
+  if ! kits_publish_content; then
+    kits_lifecycle_record '*' deploy unconfirmed "全量部署内容发布失败"
+    return 1
+  fi
   if ! kits_api_loaded; then
     if [ -n "$replace_api" ]; then
-      kits_rollout_api || return $?
+      rc=0
+      kits_rollout_api || rc=$?
+      if [ "$rc" != 0 ]; then
+        kits_lifecycle_record '*' deploy unconfirmed "API 替换失败"
+        return "$rc"
+      fi
     else
+      kits_lifecycle_record '*' deploy unconfirmed "API 源码未加载"
       return 1
     fi
   fi
   echo '已全量应用配置、清单并刷新内容'
+  kits_lifecycle_record '*' deploy applied
 }
 
 kits_fixture() {
@@ -1468,15 +1505,27 @@ kits_reconcile() {
   # 在单机上串行化检查、替换及等待；阻止后到者删除先到者刚创建的同名任务。
   local lock
   exec {lock}<k3s/reconciler/job.yaml || return 1
-  flock -n "$lock" || { echo '已有协调任务在运行，未中断'; return 1; }
-  previous=$(kubectl get job kits-reconciler -n g41 --ignore-not-found -o json) || return 2
-  if [ -n "$previous" ]; then
-    jq -e 'any(.status.conditions[]?; (.type=="Complete" or .type=="Failed") and .status=="True")' <<<"$previous" >/dev/null || { echo '已有协调任务在运行，未中断'; return 1; }
-    kubectl delete job kits-reconciler -n g41 --wait=true || return 1
+  if ! flock -n "$lock"; then
+    exec {lock}<&-
+    echo '已有协调任务在运行，未中断'
+    return 1
   fi
-  kubectl create -f - <<<"$manifest" || return 1
+  previous=$(kubectl get job kits-reconciler -n g41 --ignore-not-found -o json) || { exec {lock}<&-; return 2; }
+  if [ -n "$previous" ]; then
+    if ! jq -e 'any(.status.conditions[]?; (.type=="Complete" or .type=="Failed") and .status=="True")' <<<"$previous" >/dev/null; then
+      exec {lock}<&-
+      echo '已有协调任务在运行，未中断'
+      return 1
+    fi
+    kubectl delete job kits-reconciler -n g41 --wait=true || { exec {lock}<&-; return 1; }
+  fi
+  kubectl create -f - <<<"$manifest" || { exec {lock}<&-; return 1; }
   kubectl wait --for=condition=complete job/kits-reconciler -n g41 --timeout=120s || rc=$?
-  kubectl logs -n g41 job/kits-reconciler --tail=200 || return 1
+  if ! kubectl logs -n g41 job/kits-reconciler --tail=200; then
+    exec {lock}<&-
+    return 1
+  fi
+  exec {lock}<&-
   return "$rc"
 }
 
@@ -1568,21 +1617,38 @@ kits_toggle() {
     for x in $list; do rm -- "state/disabled/$x" || return 1; done
   fi
   for x in $list; do echo "已记录期望状态 $op $x，原地保留 persist，不覆盖运行数据"; done
-  if ! kits_reconcile || ! kits_publish_content; then
+  local reconcile_ok=1 publish_ok=1
+  kits_reconcile || reconcile_ok=0
+  if [ "$reconcile_ok" = 1 ]; then
+    kits_publish_content || publish_ok=0
+  fi
+  if [ "$reconcile_ok" = 0 ] || [ "$publish_ok" = 0 ]; then
     if [ "$batch" = 1 ]; then
       if [ "$op" = disable ]; then
         for x in $list; do rm -f -- "state/disabled/$x"; done
-        echo '未确认生效，已回滚本次批量禁用的标记。排除错误后重试' >&2
+        echo '未确认生效，已回滚本次批量禁用的标记。' >&2
       else
         mkdir -p state/disabled
         for x in $list; do : > "state/disabled/$x"; done
-        echo '未确认生效，已回滚本次批量启用的标记。排除错误后重试' >&2
+        echo '未确认生效，已回滚本次批量启用的标记。' >&2
       fi
+      echo '正在补一次补偿协调，把集群拉回本地标记…' >&2
+      local lifecycle_status="rolled-back" lifecycle_detail="批量 $op 失败，标记已回滚"
+      if ! kits_reconcile; then
+        lifecycle_status="unconfirmed"
+        lifecycle_detail="批量 $op 失败，标记已回滚，补偿协调失败；集群可能领先本地"
+        echo '补偿协调失败：集群可能仍领先于本地标记；请检查后重试 ./g41.sh kits reconcile' >&2
+      else
+        echo '补偿协调完成，集群与本地标记一致' >&2
+      fi
+      for x in $list; do kits_lifecycle_record "$x" "$op" "$lifecycle_status" "$lifecycle_detail"; done
     else
+      kits_lifecycle_record "$m" "$op" unconfirmed "标记保留，发布未确认"
       echo '未确认生效，已保留期望状态。排除错误后执行 ./g41.sh kits deploy --no-build' >&2
     fi
     return 1
   fi
+  for x in $list; do kits_lifecycle_record "$x" "$op" applied; done
 }
 kits_disable() { kits_toggle disable "$@"; }
 kits_enable() { kits_toggle enable "$@"; }

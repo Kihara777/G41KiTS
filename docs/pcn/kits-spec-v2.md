@@ -34,7 +34,7 @@
 
 `kits deploy <m>` 與 `kits reconcile <m>` 只処理独立 workload 與対象 CR。内容、站点、API、webroot 要全体配備。`kits install` 亦変更共有資源。参照[配備手順](deploy-playbook.md)。
 
-`kits disable`（同義 `kits uninstall`）拒否 core、共有 Pod 與仍有逆依存之部品。許可時撤回站点與内容、独立 Deployment 縮小至 0、原地保留対象、私有入力與資料。`kits enable` 再調整、不以旧備份上書新資料。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` 先全閉包預検、再一次改全部標記、只做一次調整與内容公開；公開失敗回滾本次標記。全部状態変更共用 `state/deploy.lock`。単体切替失敗保持期待状態。
+`kits disable`（同義 `kits uninstall`）拒否 core、共有 Pod 與仍有逆依存之部品。許可時撤回站点與内容、独立 Deployment 縮小至 0、原地保留対象、私有入力與資料。`kits enable` 再調整、不以旧備份上書新資料。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` 先全閉包預検、再一次改全部標記、只做一次調整與内容公開；公開失敗回滾本次標記，若調整已成功則補一次補償調整。状態変更・配備結果記入 `state/lifecycle.jsonl`；全部状態変更共用 `state/deploy.lock`。単体切替失敗保持期待状態。
 
 `kits upgrade <m> --to <v>` 記録 `state/versions/<m>.history`（線上時亦書 `.prev`）。`kits rollback <m> [<v>] [--no-apply]` 既定回直前版、亦可指定記録版；独立自建影像線上復帰、内容部品或 `--no-apply` 只改元資料宣言、不復元原稿與資料。`kits history <m>` 表示記録。
 

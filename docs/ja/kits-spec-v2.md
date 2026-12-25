@@ -37,7 +37,7 @@
 
 `kits deploy <m>` と `kits reconcile <m>` は独立ワークロードと対象 CR のみ。内容、サイト、API、webroot は全体配備が必要。`kits install` も共有資源を扱う。[配備手順](deploy-playbook.md)参照。
 
-`kits disable`（`kits uninstall` と同義）は core、共有 Pod、逆依存のある対象を拒否。他はサイトと内容を撤回し、独立 Deployment を 0 に縮小。オブジェクト、非公開入力、元のデータは残す。`kits enable` は旧バックアップで上書きせず再調整。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` は閉包全体を事前検査し、全マーカーを一度に変更して調整と内容公開を 1 回だけ実行する。公開失敗時は今回のマーカーを戻す。すべての状態変更は `state/deploy.lock` を共有する。単体切替の失敗は期待状態を保持する。
+`kits disable`（`kits uninstall` と同義）は core、共有 Pod、逆依存のある対象を拒否。他はサイトと内容を撤回し、独立 Deployment を 0 に縮小。オブジェクト、非公開入力、元のデータは残す。`kits enable` は旧バックアップで上書きせず再調整。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` は閉包全体を事前検査し、全マーカーを一度に変更して調整と内容公開を 1 回だけ実行する。公開失敗時は今回のマーカーを戻し、調整が既に成功していれば補償調整を 1 回実行する。状態変更・配備結果は `state/lifecycle.jsonl` に記録し、すべての状態変更は `state/deploy.lock` を共有する。単体切替の失敗は期待状態を保持する。
 
 `kits upgrade <m> --to <v>` は `state/versions/<m>.history`（オンライン時は `.prev` も）を書く。`kits rollback <m> [<v>] [--no-apply]` は既定で直前版、記録済み版も指定可。独立自前イメージはオンライン、内容モジュールや `--no-apply` はメタデータだけ変更。ソースやデータは戻らない。`kits history <m>` で履歴表示。
 

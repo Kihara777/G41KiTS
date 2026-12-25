@@ -37,7 +37,7 @@
 
 `kits deploy <m>` 和 `kits reconcile <m>` 仅限独立工作负载及目标 CR。内容、站点、API、webroot 走全量；`kits install` 也会触及共享资源。限制见[部署手册](deploy-playbook.md)。
 
-`kits disable`（同 `kits uninstall`）拒绝核心、共享 Pod 和仍被依赖的模块。允许时撤回站点和内容，独立 Deployment 缩到 0，保留对象、私有输入和原地数据。`kits enable` 重新协调，不用旧备份覆盖新数据。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` 先对整个闭包预检，再一次性改全部标记、只做一次协调与内容发布；发布失败会回滚本次标记。所有状态变更共用 `state/deploy.lock`。单模块启停失败保留期望状态。
+`kits disable`（同 `kits uninstall`）拒绝核心、共享 Pod 和仍被依赖的模块。允许时撤回站点和内容，独立 Deployment 缩到 0，保留对象、私有输入和原地数据。`kits enable` 重新协调，不用旧备份覆盖新数据。 `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` 先对整个闭包预检，再一次性改全部标记、只做一次协调与内容发布；失败回滚本次标记，协调已成功时补一次补偿协调。状态变更/部署结果记入 `state/lifecycle.jsonl`；所有状态变更共用 `state/deploy.lock`。单模块启停失败保留期望状态。
 
 `kits upgrade <m> --to <v>` 写 `state/versions/<m>.history`（在线时也写 `.prev`）。`kits rollback <m> [<v>] [--no-apply]` 默认回到上一版，也可指定历史里记录过的版本；独立自建镜像可在线回滚，内容模块或 `--no-apply` 只改元数据声明，不恢复源码或数据。`kits history <m>` 查看记录。
 

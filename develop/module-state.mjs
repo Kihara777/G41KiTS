@@ -3,6 +3,8 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { plan } from './module-plan.mjs';
+import { depsOf, sharedPodConflict } from './module-rules.mjs';
+import { recordLifecycle, validateLifecycleEntry } from './module-lifecycle.mjs';
 const [op, m, ...tail] = process.argv.slice(2);
 const check = (v, why) => { if (!v) throw new Error(why); };
 const read = p => readFileSync(p,'utf8');
@@ -87,9 +89,7 @@ function audit() {
     try { infos.set(name, json(`kits/${name}/info.json`)); } catch { infos.set(name, null); }
   }
   const disabled = new Set(existsSync('state/disabled') ? readdirSync('state/disabled') : []);
-  const depsOf = info => info
-    ? [...(Array.isArray(info.depends) ? info.depends : []), ...(Array.isArray(info.requires) ? info.requires : [])].filter(d => d !== 'core')
-    : [];
+  const infoOf = name => infos.get(name);
   if (existsSync('state/disabled')) {
     for (const name of readdirSync('state/disabled')) {
       if (!names.has(name)) { issues.push(`禁用标记指向不存在的模块：state/disabled/${name}`); continue; }
@@ -97,12 +97,8 @@ function audit() {
       if (!info) { issues.push(`禁用模块声明不可解析：${name}`); continue; }
       if (!info.kind || info.kind === 'inject') {
         issues.push(`禁用标记落在不可启停模块：${name}（kind=${info.kind ?? 'core'}）`);
-      } else {
-        const pod = name.replaceAll('_','-');
-        const shared = (info.k3s?.pod && info.k3s.pod !== pod)
-          || [...names].some(other => other !== name
-            && (other.replaceAll('_','-') === pod || infos.get(other)?.k3s?.pod === pod));
-        if (shared) issues.push(`禁用标记落在共享 Pod 模块：${name}`);
+      } else if (sharedPodConflict(name, info, names, infoOf)) {
+        issues.push(`禁用标记落在共享 Pod 模块：${name}`);
       }
     }
   }
@@ -185,6 +181,18 @@ function audit() {
       if (typeof d.ok !== 'boolean') issues.push(`协调状态文件缺少 ok：${p}`);
     } catch {
       issues.push(`协调状态文件无法解析：${p}`);
+    }
+  }
+  if (existsSync('state/lifecycle.jsonl')) {
+    for (const line of read('state/lifecycle.jsonl').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const why = validateLifecycleEntry(JSON.parse(line));
+        if (why) issues.push(`生命周期记录条目无效：${why}`);
+      } catch {
+        issues.push('生命周期记录无法解析：state/lifecycle.jsonl');
+        break;
+      }
     }
   }
   if (issues.length) {
@@ -415,6 +423,8 @@ function release() {
   if (metadataOnly) {
     console.log(`${m}: ${cur} → ${to}（元数据）`);
     console.log('仅修改本地声明，未构建或发布；已写入 state/versions 历史');
+    try { recordLifecycle({ module: m, op, status: 'metadata', detail: `${cur} → ${to}` }); }
+    catch (err) { console.error(`⚠ 生命周期记录失败：${err.message}`); }
     return;
   }
   try {
@@ -422,10 +432,14 @@ function release() {
   } catch {
     entry.status = 'unconfirmed';
     try { writeHistory(entries); } catch {}
+    try { recordLifecycle({ module: m, op, status: 'unconfirmed', detail: `${cur} → ${to}；发布未确认` }); }
+    catch (err) { console.error(`⚠ 生命周期记录失败：${err.message}`); }
     throw new Error(`发布未确认：本地声明已改为 ${to}，集群未确认；上一版 ${cur} 已记入 prev/history，核查后可重试 deploy 或 rollback ${m}`);
   }
   entry.status = 'applied';
   writeHistory(entries);
+  try { recordLifecycle({ module: m, op, status: 'applied', detail: `${cur} → ${to}` }); }
+  catch (err) { console.error(`⚠ 生命周期记录失败：${err.message}`); }
   console.log(`${m}: ${cur} → ${to}`);
 }
 

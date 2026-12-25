@@ -141,6 +141,9 @@
           phaseCell.textContent = phase || (core ? T.modules_row_nocr : T.modules_row_unknown);
           if (phase) phaseCell.className = phase;
           row.insertCell().textContent = [m.kind || '—', m.version, m.pod && `Pod: ${m.pod}`,
+            Array.isArray(m.dependents) && m.dependents.length && `Dependents: ${m.dependents.join(', ')}`,
+            Array.isArray(m.missingLocal) && m.missingLocal.length && `Missing: ${m.missingLocal.join(', ')}`,
+            m.lastLifecycle && `Last: ${m.lastLifecycle.op} ${m.lastLifecycle.status}`,
             typeof m.message === 'string' && m.message].filter(Boolean).join(' · ');
         }
       }

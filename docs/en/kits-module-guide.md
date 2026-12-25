@@ -99,7 +99,7 @@ kubectl get module <m-with-hyphens> -n g41   # last observation; check workload 
 ./g41.sh kits reconcile --plan         # read-only preview (writes state/reconcile.plan.json)
 ```
 
-State and locks: every state mutation (deploy / single or batch enable/disable / upgrade/rollback / persist restore/prune) shares `state/deploy.lock`; batch enable/disable preflights all targets, then changes all markers once and runs one reconcile and content publish, rolling back this batch's markers on failure. `kits health` 7/7 runs `module-state audit`: dependency-closure consistency, shared-Pod disable guards, orphan `.persist` snapshots, and reconcile status-file structure; 6/7 reports health exemptions that no longer match any unready workload.
+State and locks: every state mutation (deploy / single or batch enable/disable / upgrade/rollback / persist restore/prune) shares `state/deploy.lock`; batch enable/disable preflights all targets, then changes all markers once and runs one reconcile and content publish; on failure it rolls back this batch's markers and, if reconcile had already succeeded, runs one compensating reconcile. Status changes and deploy results are recorded in `state/lifecycle.jsonl`, and `kits status` / `--json` / `ui` show the latest change and unconfirmed items. `kits health` 7/7 runs `module-state audit`: dependency-closure consistency, shared-Pod disable guards, orphan `.persist` snapshots, and reconcile status-file structure; 6/7 reports health exemptions that no longer match any unready workload.
 
 ## 7. Do not
 

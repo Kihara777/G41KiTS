@@ -98,7 +98,7 @@ kubectl get module <m-with-hyphens> -n g41   # 直近の観測。ワークロー
 ./g41.sh kits reconcile --plan         # 読み取り専用の予行（state/reconcile.plan.json を書く）
 ```
 
-状態とロック：すべての状態変更（deploy / 単体・一括 enable/disable / upgrade/rollback / persist restore/prune）は `state/deploy.lock` を共有する。一括切替は全対象を事前検査してからマーカーを一度に書き換え、調整と内容公開を 1 回だけ実行し、失敗時は今回のマーカーを戻す。`kits health` 7/7 は `module-state audit` を実行し、依存閉包の一貫性、共有 Pod の無効化保護、孤児 `.persist`、調整状態ファイルの構造を検査する。6/7 は未就緒ワークロードに一致しなくなった健康免除を報告する。
+状態とロック：すべての状態変更（deploy / 単体・一括 enable/disable / upgrade/rollback / persist restore/prune）は `state/deploy.lock` を共有する。一括切替は全対象を事前検査してからマーカーを一度に書き換え、調整と内容公開を 1 回だけ実行する。失敗時は今回のマーカーを戻し、調整が既に成功していた場合は補償調整を 1 回実行する。状態変更と配備結果は `state/lifecycle.jsonl` に記録され、`kits status` / `--json` / `ui` が最新変更と未確認項目を表示する。`kits health` 7/7 は `module-state audit` を実行し、依存閉包の一貫性、共有 Pod の無効化保護、孤児 `.persist`、調整状態ファイルの構造を検査する。6/7 は未就緒ワークロードに一致しなくなった健康免除を報告する。
 
 ## 7. やってはいけないこと
 

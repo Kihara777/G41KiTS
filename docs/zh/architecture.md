@@ -109,7 +109,7 @@ git push
 | `kits upgrade <m> --to <v>` | 写 `state/versions/<m>.history` 与 `.prev`，更新声明和镜像引用 | 独立自建镜像升级 |
 | `kits rollback <m> [<v>] [--no-apply]` | 返回上一版或历史版本；自建镜像在线回滚，内容模块/`--no-apply` 只改元数据 | 不恢复旧源码或数据 |
 | `kits history <m>` | 查看 `state/versions/<m>.history` | 追溯升降级 |
-| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依赖闭包批量启停；全量预检后一次改标记、一次协调/发布，失败回滚 | 批量启停 |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依赖闭包批量启停；全量预检后一次改标记、一次协调/发布，失败回滚并补补偿协调；结果记入生命周期账 | 批量启停 |
 | `kits persist list|restore|prune` | 管理 `kits/<m>/.persist` 快照（恢复前须禁用） | 持久化快照 |
 | `kits reconcile [--plan]` | 触发协调器；`--plan` 只读展示差异并写 plan.json，不覆盖 status.json | 变更前预览 |
 | `kits status [--cluster] [--json]` | 现状账（表格或统一只读快照；--cluster 附 CR/工作负载） | 「现在装了什么」 |

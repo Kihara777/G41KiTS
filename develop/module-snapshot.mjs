@@ -11,9 +11,38 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { lifecycleSummary } from './module-lifecycle.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = process.env.KITSUNOME_DIR ?? join(HERE, '..')
+
+function dirBytes(p) {
+  let total = 0
+  try {
+    for (const e of readdirSync(p, { withFileTypes: true })) {
+      const q = join(p, e.name)
+      if (e.isDirectory()) total += dirBytes(q)
+      else if (e.isFile()) { try { total += statSync(q).size } catch {} }
+    }
+  } catch {}
+  return total
+}
+
+function persistSnapshots(base) {
+  const root = join(base, '.persist')
+  if (!existsSync(root)) return { count: 0, bytes: 0 }
+  let count = 0, bytes = 0
+  try {
+    for (const e of readdirSync(root, { withFileTypes: true })) {
+      if (!/^snapshot\.[A-Za-z0-9_-]+$/.test(e.name)) continue
+      count += 1
+      const p = join(root, e.name)
+      if (e.isDirectory()) bytes += dirBytes(p)
+      else if (e.isFile()) { try { bytes += statSync(p).size } catch {} }
+    }
+  } catch {}
+  return { count, bytes }
+}
 
 function readModules() {
   const dir = join(REPO, 'kits')
@@ -34,7 +63,8 @@ function readModules() {
         name, state: existsSync(join(REPO, 'state', 'disabled', name)) ? 'disabled' : 'enabled',
         kind: '?', version: '', pod: '', podDisplay: '-', content: [], contentSummary: '-',
         images: [], persist: '', depends: [], requires: [], dependents: [],
-        missingLocal: [], hasWorkload: false, invalid: true, error: error?.message ?? String(error),
+        missingLocal: [], hasWorkload: false, persistSnapshots: { count: 0, bytes: 0 },
+        invalid: true, error: error?.message ?? String(error),
       })
       continue
     }
@@ -67,7 +97,7 @@ function readModules() {
       persist: typeof persist === 'string' ? persist : '',
       depends: Array.isArray(info.depends) ? info.depends : [],
       requires: Array.isArray(info.requires) ? info.requires : [],
-      dependents: [], missingLocal, hasWorkload, invalid: false,
+      dependents: [], missingLocal, hasWorkload, persistSnapshots: persistSnapshots(base), invalid: false,
     })
   }
   // 镜像引用（可在同 Pod 组的其他模块清单里）；按模块名在全仓 k3s/*.yaml 找。
@@ -133,17 +163,25 @@ export function buildSnapshot({ cluster = true, only = null } = {}) {
   const modules = readModules().map(m => {
     const crName = m.name.replaceAll('_', '-')
     const cr = clusterReadable ? phases.get(crName) : null
+    const lc = lifecycleSummary(REPO, { limit: 50, only: m.name }).latest[m.name] ?? null
     return {
       ...m,
       phase: cr?.phase ?? null,
       message: cr && cr.phase && cr.phase !== 'Ready' ? cr.message : '',
       hasCr: Boolean(clusterReadable && phases.has(crName)),
+      lastLifecycle: lc,
     }
   })
+  const lc = lifecycleSummary(REPO, { limit: 20, only })
+  const persistWarnings = modules
+    .filter(m => m.persistSnapshots.count > 10 || m.persistSnapshots.bytes > 256 * 1024 * 1024)
+    .map(m => ({ name: m.name, count: m.persistSnapshots.count, bytes: m.persistSnapshots.bytes }))
   return {
     generatedAt: new Date().toISOString(),
     clusterReadable,
     modules: only ? modules.filter(m => m.name === only) : modules,
+    lifecycle: { recent: lc.recent, unconfirmed: lc.unconfirmed },
+    persistWarnings,
   }
 }
 

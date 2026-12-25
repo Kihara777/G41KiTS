@@ -92,7 +92,7 @@ kubectl get module <m-with-hyphens> -n g41   # 最近観測、另確認 workload
 ./g41.sh kits reconcile --plan         # 只読預演（書 state/reconcile.plan.json）
 ```
 
-状態與 lock：全部状態変更（deploy / 単体或一括 enable/disable / upgrade/rollback / persist restore/prune）共用 `state/deploy.lock`。一括切替先全量預検、再一次改標記、一次調整與内容公開、失敗時回滾本次標記。`kits health` 7/7 実行 `module-state audit`：依存閉包一致、共有 Pod 禁用保護、孤児 `.persist`、調整状態文件結構；6/7 報告不再匹配未就緒 workload 之健康豁免。
+状態與 lock：全部状態変更（deploy / 単体或一括 enable/disable / upgrade/rollback / persist restore/prune）共用 `state/deploy.lock`。一括切替先全量預検、再一次改標記、一次調整與内容公開；失敗時回滾本次標記，若調整已成功則再補一次補償調整。状態変更與配備結果記入 `state/lifecycle.jsonl`、`kits status` / `--json` / `ui` 表示最近変更與未確認項。`kits health` 7/7 実行 `module-state audit`：依存閉包一致、共有 Pod 禁用保護、孤児 `.persist`、調整状態文件結構；6/7 報告不再匹配未就緒 workload 之健康豁免。
 
 ## 七・行禁止事項
 

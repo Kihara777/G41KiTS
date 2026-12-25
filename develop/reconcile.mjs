@@ -19,6 +19,7 @@ import { execFileSync } from "node:child_process";
 import { join, relative, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { plan } from './module-plan.mjs';
+import { requiresOf, toggleProblems } from './module-rules.mjs';
 
 const ROOT = process.cwd();
 const KITS = join(ROOT, "kits");
@@ -195,7 +196,7 @@ function orderByRequires(report) {
     if (stack.has(m.name)) throw new Error(`requires 环：${[...stack, m.name].join(' → ')}`);
     if (seen.has(m.name)) return;
     stack.add(m.name);
-    for (const dep of Array.isArray(m.requires) ? m.requires : []) {
+    for (const dep of requiresOf(m)) {
       const d = byName.get(dep);
       if (!d || (!m.disabled && d.disabled)) throw new Error(`${m.name}: requires ${dep} 缺失或禁用`);
       visit(d, stack);
@@ -481,6 +482,15 @@ function main() {
     console.error("没能验到：kits/ 下没有任何带 info.json 的模块");
     process.exit(2);
   }
+  const infoCache = new Map();
+  const getInfo = name => {
+    if (!infoCache.has(name)) {
+      let info = null;
+      try { info = readJSON(join(KITS, name, "info.json")); } catch { info = null; }
+      infoCache.set(name, info);
+    }
+    return infoCache.get(name);
+  };
 
   const report = [];
   let blocked = 0;
@@ -488,7 +498,7 @@ function main() {
   for (const name of modules) {
     if (only && name !== only) continue;
     const moduleDir = join(KITS, name);
-    const info = readJSON(join(moduleDir, "info.json"));
+    const info = getInfo(name);
     if (!info) {
       report.push({ name, error: "info.json 不可解析" });
       blocked += 1;
@@ -509,8 +519,10 @@ function main() {
     const site = collectSite(moduleDir, info.site ?? {});
     const local = collectLocal(moduleDir, info.local);
     const workload = collectWorkload(moduleDir);
+    const toggleIssues = disabled.has(name) ? toggleProblems(name, info, modules, getInfo) : [];
 
     if (local.missing.length > 0 && !disabled.has(name)) blocked += 1;
+    if (toggleIssues.length) blocked += 1;
     if (content.some(c => !c.exists || !c.files?.length)) blocked += 1;
 
     report.push({
@@ -525,9 +537,10 @@ function main() {
       workload,
       local,
       persist: info.persist ?? null,
-      requires: info.requires ?? [],
+      requires: requiresOf(info),
       k3sPod: info.k3s?.pod ?? null,
       k3sContainers: Array.isArray(info.k3s?.containers) ? info.k3s.containers : [],
+      conflict: toggleIssues.length ? toggleIssues.join("；") : null,
       blocked: local.missing.length > 0,
     });
   }

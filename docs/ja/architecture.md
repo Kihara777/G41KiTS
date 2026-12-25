@@ -113,7 +113,7 @@ git push
 | `kits upgrade <m> --to <v>` | `state/versions/<m>.history` と `.prev` を書き、宣言とイメージ参照を更新 | 独立した自前イメージの更新 |
 | `kits rollback <m> [<v>] [--no-apply]` | 直前版または記録済み版へ戻す。自前イメージはオンライン、内容モジュール/`--no-apply` はメタデータのみ | ソースやデータの復元ではない |
 | `kits history <m>` | `state/versions/<m>.history` を表示 | 更新・切り戻しの追跡 |
-| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依存閉包の一括切替。事前検査後、マーカー変更→調整/公開を各 1 回、失敗時は戻す | 一括切替 |
+| `kits enable <m> --with-deps` / `kits disable <m> --cascade [--dry-run]` | 依存閉包の一括切替。事前検査後、マーカー変更→調整/公開を各 1 回、失敗時は戻して補償調整を 1 回。結果はライフサイクル台帳に記録 | 一括切替 |
 | `kits persist list|restore|prune` | `kits/<m>/.persist` スナップショット管理（復元は停止が必要） | 永続スナップショット |
 | `kits reconcile [--plan]` | 調整器を起動。`--plan` は差異を読取専用で表示し plan.json を書き、status.json を上書きしない | 変更前の確認 |
 | `kits status [--cluster] [--json]` | 台帳（表または統一出力スナップショット。--cluster で CR/workload も表示） | 「いま何が入っているか」 |

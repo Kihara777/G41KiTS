@@ -40,7 +40,11 @@ function load() {
     content: (m.content ?? []).join(' '),
     pod: m.pod,
     depends: [...(m.depends ?? []), ...(m.requires ?? [])].join(' '),
+    dependents: (m.dependents ?? []).join(' '),
+    missingLocal: (m.missingLocal ?? []).join(' '),
     persist: m.persist,
+    persistSnapshots: m.persistSnapshots ?? { count: 0, bytes: 0 },
+    lastLifecycle: m.lastLifecycle ?? null,
     invalid: Boolean(m.invalid),
   }))
 }
@@ -86,8 +90,9 @@ function render() {
     footer.push(`== ${m.name} ==  CR phase=${phaseOf(m)}`)
     if (cl?.message) footer.push(`  原因=${cl.message}`)
     if (m.invalid) footer.push('! info.json 读取或解析失败')
-    else footer.push(`  state=${stateOf(m)}  kind=${m.kind}  version=${m.version || '-'}  pod=${m.pod || '-'}  persist=${m.persist || '-'}`,
-      `  content=${m.content || '-'}  depends=${m.depends || '-'}`)
+    else footer.push(`  state=${stateOf(m)}  kind=${m.kind}  version=${m.version || '-'}  pod=${m.pod || '-'}  persist=${m.persist || '-'}  snapshots=${m.persistSnapshots.count}`,
+      `  content=${m.content || '-'}  depends=${m.depends || '-'}  dependents=${m.dependents || '-'}`,
+      `  missingLocal=${m.missingLocal || '-'}` + (m.lastLifecycle ? `  last=${m.lastLifecycle.time} ${m.lastLifecycle.op}[${m.lastLifecycle.status}]` : ''))
   }
   if (!cluster) footer.push(noCluster ? '未查询集群（--no-cluster）' : '! 集群读不到（kubectl 失败或数据无效，没能验到）')
   if (searchMode) footer.push(`搜索：${searchBuf}▌（回车确认 / Esc 取消）`)

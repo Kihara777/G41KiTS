@@ -28,7 +28,7 @@ cp .env.example .env
 
 ```bash
 ./g41.sh kits status --cluster   # 台帳：状態 / バージョン / Pod グループ / マニフェストのイメージ / コンテンツキー + 実イメージ
-./g41.sh kits status --json      # 統一既読スナップショット（status / ui / Web 共通。--cluster で CR phase 付加）
+./g41.sh kits status --json      # 統一既読スナップショット（依存・ライフサイクル・未確認を含む。--cluster で CR phase 付加）
 ./g41.sh kits enable <モジュール> --with-deps --dry-run # 閉包を 1 回事前検査。実行時は調整・公開を 1 回
 ./g41.sh kits disable <モジュール> --cascade --dry-run  # 逆依存閉包の事前検査と保護
 ./g41.sh kits health             # 点検：イメージ存在 / drift / コンテンツシード / api ソース / サイト / ワークロード / ローカル状態一致

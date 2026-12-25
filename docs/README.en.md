@@ -28,7 +28,7 @@ cp .env.example .env
 
 ```bash
 ./g41.sh kits status --cluster   # ledger: state / version / pod group / manifest image / content keys + live images
-./g41.sh kits status --json      # unified read-only snapshot (status / ui / Web share it; --cluster adds CR phase)
+./g41.sh kits status --json      # unified read-only snapshot (includes deps/lifecycle/unconfirmed; --cluster adds CR phase)
 ./g41.sh kits enable <module> --with-deps --dry-run # preflight closure once; real run publishes/reconciles once
 ./g41.sh kits disable <module> --cascade --dry-run  # reverse-dependency closure preflight and guards
 ./g41.sh kits health             # health: image presence / drift / content seed / api source / site / workload / local state consistency

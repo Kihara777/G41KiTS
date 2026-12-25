@@ -1,6 +1,7 @@
 // CLI 与 Job 共用的离线预检。只访问目标的依赖闭包；全量时检查整个目录。
 import {existsSync, readFileSync, readdirSync, lstatSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {depsOf, requiresOf, sharedPodConflict, toggleProblems} from './module-rules.mjs';
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const disabled = m => existsSync(`state/disabled/${m}`);
@@ -11,17 +12,16 @@ export function plan(target, mode = 'validate') {
   const types = json('kits/types.json').types;
   const names = readdirSync('kits', {withFileTypes:true}).filter(e => e.isDirectory()).map(e => e.name);
   check(names.length && (!target || (validName(target) && names.includes(target))), `模块不存在或名称非法：${target || 'kits/'}`);
+  const infoCache = new Map();
+  const getInfo = name => {
+    if (!infoCache.has(name)) infoCache.set(name, json(`kits/${name}/info.json`));
+    return infoCache.get(name);
+  };
   function dependencyClosure(name) {
-    const info = json(`kits/${name}/info.json`);
-    return [...(info.depends ?? []).filter(d => d !== 'core'), ...(Array.isArray(info.requires) ? info.requires : [])];
+    return depsOf(getInfo(name));
   }
   function toggleCheck(name) {
-    const info = json(`kits/${name}/info.json`);
-    check(info.kind && info.kind !== 'inject', `${name}: 不可单独启停 core 或注入模块`);
-    const pod = name.replaceAll('_','-');
-    check((!info.k3s?.pod || info.k3s.pod === pod) && names.every(other => other === name ||
-      (other.replaceAll('_','-') !== pod && (json(`kits/${other}/info.json`).k3s?.pod ?? null) !== pod)),
-      `${name}: 共享 Pod 或对象重名，拒绝单独操作`);
+    for (const why of toggleProblems(name, getInfo(name), names, getInfo)) check(false, `${name}: ${why}`);
   }
   function reverseClosure(name) {
     if (mode === 'dependents' || mode === 'cascade') {
@@ -235,18 +235,16 @@ export function plan(target, mode = 'validate') {
     }
     if (!pdir && (info.local ?? []).some(e => e && e.to !== undefined)) check(false, `${m}: local 的 to 需要先声明 persist`);
     if (m === target && ['only','disable','enable'].includes(mode)) {
-      const pod = m.replaceAll('_','-');
-      check((!info.k3s?.pod || info.k3s.pod === pod) && names.every(other => other === m ||
-        (other.replaceAll('_','-') !== pod && json(`kits/${other}/info.json`).k3s?.pod !== pod)), `${m}: 共享 Pod 或对象重名，拒绝单独操作`);
+      check(!sharedPodConflict(m, info, names, getInfo), `${m}: 共享 Pod 或对象重名，拒绝单独操作`);
     }
     if (mode === 'only' && m === target) {
-      check(workload && !info.requires?.length && !disabled(m), `${m}: 禁用、需编排或无独立工作负载，不能单独部署；检查后使用全量 kits deploy`);
+      check(workload && !requiresOf(info).length && !disabled(m), `${m}: 禁用、需编排或无独立工作负载，不能单独部署；检查后使用全量 kits deploy`);
     }
     if (['disable','enable'].includes(mode) && target === m) {
       check(info.kind && info.kind !== 'inject', `${m}: 不可单独启停 core 或注入模块`);
       for (const other of names) {
-        const j = json(`kits/${other}/info.json`);
-        if (mode === 'disable' && !disabled(other)) check(![...(j.depends??[]),...(j.requires??[])].includes(m), `${other} 仍依赖 ${m}`);
+        const j = getInfo(other);
+        if (mode === 'disable' && !disabled(other)) check(!depsOf(j).includes(m), `${other} 仍依赖 ${m}`);
       }
     }
     visiting.delete(m);

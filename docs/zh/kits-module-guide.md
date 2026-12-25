@@ -117,7 +117,7 @@ kubectl get module <m-连字符> -n g41  # 最近一次协调的 phase，另查�
 ./g41.sh kits reconcile --plan         # 只读预演（写 state/reconcile.plan.json）
 ```
 
-状态与锁：所有状态变更（deploy / 批量或单模块 enable/disable / upgrade/rollback / persist restore/prune）共用 `state/deploy.lock`；批量启停先全量预检，再一次性改标记、一次协调与内容发布，失败回滚本次标记。`kits health` 第 7/7 项运行 `module-state audit`：依赖闭包一致、禁用共享 Pod 保护、孤儿 `.persist` 与协调状态文件结构；第 6/7 项会报出未匹配未就绪工作负载的健康豁免。
+状态与锁：所有状态变更（deploy / 批量或单模块 enable/disable / upgrade/rollback / persist restore/prune）共用 `state/deploy.lock`；批量启停先全量预检，再一次性改标记、一次协调与内容发布；失败回滚本次标记，若协调已成功还会补一次补偿协调。状态变更与部署结果记入 `state/lifecycle.jsonl`，`kits status` / `--json` / `ui` 显示最近变更与未确认项。`kits health` 第 7/7 项运行 `module-state audit`：依赖闭包一致、禁用共享 Pod 保护、孤儿 `.persist` 与协调状态文件结构；第 6/7 项会报出未匹配未就绪工作负载的健康豁免。
 
 ## 7. 不要做的事
 
