@@ -25,4 +25,4 @@
 
 ## 许可
 
-本仓库中所有其他代码和配置均采用 MITNC-1.0 许可（MIT + NO CLAUDE License）。详见 [LICENSE](LICENSE)。
+本仓库中所有其他代码和配置均采用 MITNC-1.1 许可（MIT + No Capture License）。详见 [LICENSE](LICENSE)。

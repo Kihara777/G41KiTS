@@ -25,4 +25,4 @@
 
 ## ライセンス
 
-本リポジトリ内のその他すべてのコードおよび設定は、MITNC-1.0 ライセンス（MIT + NO CLAUDE License）の下で提供されています。詳細は [LICENSE](../LICENSE) をご参照ください。
+本リポジトリ内のその他すべてのコードおよび設定は、MITNC-1.1 ライセンス（MIT + No Capture License）の下で提供されています。詳細は [LICENSE](../LICENSE) をご参照ください。
