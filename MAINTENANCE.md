@@ -2,6 +2,18 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-30（hako /share 403：fileMode 644 与 o+rX）
+
+**摘要**：hako 的 initContainer 加 `chmod o+rX` 与 fileMode/dirMode 0644/0755，`/share` 不再因 0640 被 nginx 拒。
+
+- 现象/根因：`GET /share/<file>` 403，nginx error.log `open() "/webroot/hako/Public/<file>" failed (13: Permission denied)`——filebrowser v2.63 默认 0640，worker `nginx`(101:101) 无读权；目录 755，列表仍 200。
+- 修复：`fix-permissions` 加 `chmod -R o+rX /srv/hako`；新增 `fix-upload-mode` initContainer（`config set --fileMode 0o644 --dirMode 0o755`，空 db 跳过）。
+- 文档：hako 三语补下载权限。
+
+| 提交 | 说明 |
+|------|------|
+| `dc2be4a` | hako：/share 403 —— initContainer 设 fileMode 644/755 并 chmod o+rX 已有文件 |
+
 ## 2026-12-30（hako：上传 403 的属主自愈）
 
 **摘要**：hako 的 k3s 清单补 initContainer 修 `/srv/hako` 属主；新实例不再因 hostPath 由 root 建出而上传 403。

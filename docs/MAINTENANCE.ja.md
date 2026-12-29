@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-30（hako /share 403：fileMode 644 と o+rX）
+
+**概要**：hako の initContainer に 2 つ追加：既存ファイルへ `chmod o+rX`、db の fileMode/dirMode を 0644/0755 に設定し、0640 ファイルで `/share` が nginx に拒否されないようにする。
+
+- 症状/原因：`GET /share/<file>` が 403、nginx error.log は `open() "/webroot/hako/Public/<file>" failed (13: Permission denied)`。filebrowser v2.63 は既定で 0640 のファイルを作り、`/share` の worker は `nginx`(101:101) で other の読み取り権限がない。ディレクトリは 755 なので一覧は 200 のまま。
+- 修正：`fix-permissions` に `chmod -R o+rX /srv/hako` を追加。`fix-upload-mode` initContainer を新設（同じ filebrowser イメージ、`config set --fileMode 0o644 --dirMode 0o755`、db が空ならスキップ）。
+- 文書：hako の三言語ノートにダウンロード権限を追記。
+
+| コミット | 説明 |
+|------|------|
+| `dc2be4a` | hako：/share 403 —— initContainer 设 fileMode 644/755 并 chmod o+rX 已有文件 |
+
 ## 2026-12-30（hako：アップロード 403 の所有者セルフヒール）
 
 **概要**：hako の k3s マニフェストに `/srv/hako` の所有者を直す initContainer を追加し、root 所有の hostPath による新規デプロイ時のアップロード 403 を防ぐ。

@@ -2,6 +2,18 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-30 (hako /share 403: fileMode 644 and o+rX)
+
+**Summary**: hako's initContainer now also does `chmod o+rX` on existing files and sets fileMode/dirMode 0644/0755 in the db, so `/share` is no longer refused by nginx for 0640 files.
+
+- Symptom/cause: `GET /share/<file>` returns 403 and nginx error.log shows `open() "/webroot/hako/Public/<file>" failed (13: Permission denied)` — filebrowser v2.63 creates files as 0640, while the `/share` worker is `nginx`(101:101) with no other-read; dirs are 755 so the listing still returns 200.
+- Fix: `fix-permissions` now also runs `chmod -R o+rX /srv/hako`; a new `fix-upload-mode` initContainer (same filebrowser image, `config set --fileMode 0o644 --dirMode 0o755`, skipped when the db is empty).
+- Docs: the three hako notes mention download permissions.
+
+| Commit | Description |
+|------|------|
+| `dc2be4a` | hako：/share 403 —— initContainer 设 fileMode 644/755 并 chmod o+rX 已有文件 |
+
 ## 2026-12-30 (hako: ownership self-heal for upload 403)
 
 **Summary**: hako's k3s manifest gains an initContainer that fixes `/srv/hako` ownership; fresh deploys no longer hit upload 403 from a root-owned hostPath.
