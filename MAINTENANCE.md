@@ -2,6 +2,19 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-30（hako：上传 403 的属主自愈）
+
+**摘要**：hako 的 k3s 清单补 initContainer 修 `/srv/hako` 属主；新实例不再因 hostPath 由 root 建出而上传 403。
+
+- 现象/根因：`POST /hako/api/tus/Public/<file>` 403，hako 日志 `open /srv/hako/Public/<file>: permission denied`——filebrowser 是 uid 1000，宿主 `.wr/hako` 与 `Public` 却是 root:root 755。
+- 修复：`kits/hako/k3s/deployment.yaml` 加 `fix-permissions` initContainer（`mkdir -p /srv/hako/Public && chown -R 1000:1000 /srv/hako`），照 `kits/dsh-relay`（fsGroup 管不到 hostPath）。
+- 文档：hako 三语说明补上传权限。
+
+| 提交 | 说明 |
+|------|------|
+| `67a9de2` | hako：k3s 清单加 initContainer 修 /srv/hako 属主（上传 403） |
+| `ff2064a` | check-modules：hostPath 属主自愈判据（非 root 镜像挂可写 hostPath 须有 chown initContainer） |
+
 ## 2026-12-25（模块系统收尾：补偿协调与生命周期账）
 
 **摘要**：批量失败补补偿协调、生命周期账与状态展示、共享规则单一来源、TUI/Web 快照与 persist 提醒。

@@ -106,3 +106,4 @@ kubectl get module <m-with-hyphens> -n g41   # 直近の観測。ワークロー
 - `provides` を `info.json` に戻さない。
 - CR を手動追加せず、`kind=core` も宣言しない。
 - メインサイトの入口を奪う `server_name` を `site/` に置かない（`stage: draft` を除く）。
+- 配備スクリプトが host ディレクトリをコンテナユーザーに事前 chown するのを当てにしない——hostPath は root 所有で作られる。書き込み可能な hostPath を持つ非 root イメージ（filebrowser など）はマニフェストの initContainer で所有者を直す（`kits/dsh-relay`、`kits/hako` を参照）。

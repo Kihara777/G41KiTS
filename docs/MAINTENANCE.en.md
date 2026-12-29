@@ -2,6 +2,19 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-30 (hako: ownership self-heal for upload 403)
+
+**Summary**: hako's k3s manifest gains an initContainer that fixes `/srv/hako` ownership; fresh deploys no longer hit upload 403 from a root-owned hostPath.
+
+- Symptom/cause: `POST /hako/api/tus/Public/<file>` returns 403 and hako logs `open /srv/hako/Public/<file>: permission denied` — filebrowser runs as uid 1000 while host `.wr/hako` and `Public` are root:root 755 (listing works; only writes fail).
+- Fix: `kits/hako/k3s/deployment.yaml` adds a `fix-permissions` initContainer (`mkdir -p /srv/hako/Public && chown -R 1000:1000 /srv/hako`), same as `kits/dsh-relay` (k3s fsGroup does not cover hostPath).
+- Docs: the three hako notes mention the upload-permission caveat.
+
+| Commit | Description |
+|------|------|
+| `67a9de2` | hako：k3s 清单加 initContainer 修 /srv/hako 属主（上传 403） |
+| `ff2064a` | check-modules：hostPath 属主自愈判据（非 root 镜像挂可写 hostPath 须有 chown initContainer） |
+
 ## 2026-12-25 (module-system wrap-up: compensation and lifecycle ledger)
 
 **Summary**: Compensating reconcile for failed batch toggles, lifecycle ledger and status display, a single rule source, snapshot/UI completion and persist reminders.

@@ -2,6 +2,19 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-30（hako：アップロード 403 の所有者セルフヒール）
+
+**概要**：hako の k3s マニフェストに `/srv/hako` の所有者を直す initContainer を追加し、root 所有の hostPath による新規デプロイ時のアップロード 403 を防ぐ。
+
+- 症状/原因：`POST /hako/api/tus/Public/<file>` が 403、hako ログは `open /srv/hako/Public/<file>: permission denied`。filebrowser は uid 1000 で動作し、ホストの `.wr/hako` と `Public` は root:root 755（一覧は正常、書き込みのみ失敗）。
+- 修正：`kits/hako/k3s/deployment.yaml` に `fix-permissions` initContainer を追加（`mkdir -p /srv/hako/Public && chown -R 1000:1000 /srv/hako`）。`kits/dsh-relay` と同じ先例（k3s の fsGroup は hostPath に効かない）。
+- 文書：hako の三言語ノートにアップロード権限の注意を追記。
+
+| コミット | 説明 |
+|------|------|
+| `67a9de2` | hako：k3s 清单加 initContainer 修 /srv/hako 属主（上传 403） |
+| `ff2064a` | check-modules：hostPath 属主自愈判据（非 root 镜像挂可写 hostPath 须有 chown initContainer） |
+
 ## 2026-12-25（モジュールシステム収尾：補償調整とライフサイクル台帳）
 
 **概要**：一括切替失敗時の補償調整、ライフサイクル台帳と状態表示、共有ルールの単一来源、TUI/Web スナップショットと persist 通知。

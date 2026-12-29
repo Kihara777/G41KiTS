@@ -126,3 +126,4 @@ kubectl get module <m-连字符> -n g41  # 最近一次协调的 phase，另查�
 - 不要手工添加 CR 或声明 `kind=core`。
 - 不要在 `site/` 里放会抢主站入口的 `server_name`（除非标 `stage: draft`）。
 - 不要改动 `.gitignore` 来排除新文件——用现有的 `.*/` 规则。
+- 不要指望部署脚本预先把宿主目录 chown 给容器用户——hostPath 由 root 建出是常态；挂可写 hostPath 的非 root 镜像（如 filebrowser）要在清单里用 initContainer 修属主（参照 `kits/dsh-relay`、`kits/hako`）。

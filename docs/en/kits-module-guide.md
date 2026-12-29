@@ -107,3 +107,4 @@ State and locks: every state mutation (deploy / single or batch enable/disable /
 - Do not write `provides` back into `info.json`.
 - Do not add a CR manually or declare `kind=core`.
 - Do not put a `server_name` that steals the main site into `site/` (unless `stage: draft`).
+- Do not rely on deploy scripts pre-chowning host dirs for the container user — hostPath is created as root; a non-root image with a writable hostPath (e.g. filebrowser) must fix ownership in an initContainer (see `kits/dsh-relay`, `kits/hako`).

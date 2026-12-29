@@ -100,3 +100,4 @@ kubectl get module <m-with-hyphens> -n g41   # 最近観測、另確認 workload
 - 禁止復活 `info.json` 之 `provides`。
 - 禁止手動作成 CR 又宣言 `kind=core`。
 - 禁止配置奪主站入口之 `server_name`（`stage: draft` 例外）。
+- 禁止依頼配備手順預先 chown 宿主目録給容器 user——hostPath 由 root 建出為常態；掛可書 hostPath 之非 root 鏡像（filebrowser 等）須於清単 initContainer 修所有者（参照 `kits/dsh-relay`、`kits/hako`）。
