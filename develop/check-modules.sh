@@ -341,6 +341,44 @@ for f in kits/*/k3s/*.yaml; do
 done
 if [ -z "$bad_tag" ]; then pass "清单引用的自建镜像 tag 与 info.json 版本一致"; else fail "tag 与版本不一致:$bad_tag"; fi
 
+# ---------- 4e. hostPath 属主自愈 ----------
+# 2026-12-30：hako 上传 403 —— filebrowser 容器以 uid 1000 运行，而宿主 .wr/hako
+# 是 root:root 755。判据：已知以非 root 运行的镜像（filebrowser/filebrowser、
+# dsh-webauthn-server）只要挂了可写 hostPath，Pod 就必须有带 chown 的 initContainer。
+# k3s 的 fsGroup 管不到 hostPath；部署脚本预先 chown 只是副作用，不能算。
+section "hostPath 属主自愈"
+if command -v ruby >/dev/null 2>&1; then
+  if ruby -e '
+    require "yaml"
+    nonroot = [/filebrowser\/filebrowser/, /dsh-webauthn-server/]
+    bad = []
+    Dir["kits/*/k3s/*.yaml"].each do |f|
+      YAML.load_stream(File.read(f)).compact.each do |d|
+        next unless d["kind"] == "Deployment"
+        spec = d.dig("spec","template","spec") || {}
+        vols = (spec["volumes"] || []).select { |v| v["hostPath"] }.map { |v| v["name"] }
+        hit = (spec["containers"] || []).select do |c|
+          nonroot.any? { |re| re.match?(c["image"].to_s) } &&
+            (c["volumeMounts"] || []).any? { |m| vols.include?(m["name"]) && m["readOnly"] != true }
+        end
+        next if hit.empty?
+        init = (spec["initContainers"] || []).select do |c|
+          (c["command"].to_a + c["args"].to_a).join(" ").include?("chown")
+        end
+        bad << "#{f}:#{d.dig("metadata","name")}" if init.empty?
+      end
+    end
+    bad.each { |b| warn "  #{b}: 非 root 容器挂可写 hostPath，却没有 chown initContainer" }
+    exit(bad.empty? ? 0 : 1)
+  '; then
+    pass "已知非 root 镜像的可写 hostPath 有 chown initContainer"
+  else
+    fail "非 root 容器挂可写 hostPath 却没有 chown initContainer（新实例会 403）"
+  fi
+else
+  skip "hostPath 属主自愈（没有 ruby）"
+fi
+
 # ---------- 5. 集群类判据：只查存在性 ----------
 section "维护日志三语条目对齐"
 # 2026-11-12：三语维护日志长期存在差额（zh 34 / en 31 / ja 31 那阵子），
