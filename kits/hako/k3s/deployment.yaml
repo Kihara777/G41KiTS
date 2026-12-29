@@ -37,6 +37,25 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 10
             failureThreshold: 3
+      # **initContainer 修目录属主**（2026-12-30 实机栽过）。
+      #
+      # filebrowser 镜像以 uid 1000（user）运行，而 settings.json 的 root 是
+      # `/srv/hako`。宿主 `.wr/hako`（以及 Public）可能是 root:root 755 建出来的
+      # （旧部署遗留 / `DirectoryOrCreate` 新建），于是上传：
+      #     POST /hako/api/tus/Public/<file> → 403
+      #     hako 日志: open /srv/hako/Public/<file>: permission denied
+      # 列目录/登录都正常，只有写入断。
+      #
+      # k3s 的 fsGroup 管不到 hostPath（同 kits/dsh-relay 的 initContainer，
+      # 2026-11-27），所以清单自己修：新实例上顺带把 Public 建出来。
+      initContainers:
+        - name: fix-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /srv/hako/Public && chown -R 1000:1000 /srv/hako"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - { name: srv, mountPath: /srv }
       volumes:
         - name: srv
           hostPath: { path: /opt/g41/.wr, type: DirectoryOrCreate }
