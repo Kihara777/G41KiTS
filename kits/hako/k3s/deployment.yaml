@@ -9,6 +9,13 @@ metadata:
     app.kubernetes.io/name: hako
 spec:
   replicas: 1
+  # **Recreate**：boltdb 单写者锁（2026-12-30 实测）。默认 RollingUpdate 会在旧 Pod
+  # 还开着 `/database/filebrowser.db` 时先起新 Pod——新 Pod 的 `fix-upload-mode`
+  # initContainer（以及 filebrowser 本身）打开 db 直接 `Error: timeout`，新 Pod 停在
+  # Init:Error、旧 Pod 继续跑，更新永远滚不过去（还会重启计数+1）。
+  # ajar / dsh-relay 用 Recreate 是同类理由：有状态的单例。
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: hako
