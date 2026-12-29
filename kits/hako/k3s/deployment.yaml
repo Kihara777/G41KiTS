@@ -51,11 +51,24 @@ spec:
       initContainers:
         - name: fix-permissions
           image: busybox:1.36
-          command: ["sh", "-c", "mkdir -p /srv/hako/Public && chown -R 1000:1000 /srv/hako"]
+          command: ["sh", "-c", "mkdir -p /srv/hako/Public && chown -R 1000:1000 /srv/hako && chmod -R o+rX /srv/hako"]
           securityContext:
             runAsUser: 0
           volumeMounts:
             - { name: srv, mountPath: /srv }
+        # **fileMode 自愈**（2026-12-30 第二处）：filebrowser v2.63 新建文件默认 0640、
+        # 目录 0750。`/share` 是 nginx 的静态 alias，worker 以 `nginx`(101:101) 读，
+        # other 没有读权限 → `GET /share/<file>` 403（error.log: open() failed 13）。
+        # 把 db 里的 settings 改成 0644/0755（只管以后的新文件；已有文件由上面的
+        # chmod o+rX 补齐）。db 为空时跳过（还没有 settings 可改）。
+        - name: fix-upload-mode
+          image: filebrowser/filebrowser
+          command: ["/bin/sh", "-c", "if [ -s /database/filebrowser.db ]; then /bin/filebrowser config set --config=/config/settings.json --database=/database/filebrowser.db --fileMode 0o644 --dirMode 0o755; fi"]
+          securityContext:
+            runAsUser: 1000
+          volumeMounts:
+            - { name: db, mountPath: /database/filebrowser.db }
+            - { name: settings, mountPath: /config/settings.json }
       volumes:
         - name: srv
           hostPath: { path: /opt/g41/.wr, type: DirectoryOrCreate }
