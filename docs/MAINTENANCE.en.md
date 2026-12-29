@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | English | [日本語](MAINTENANCE.ja.md) 
 
+## 2026-12-30 (hako: Recreate fixes boltdb-lock stuck rollout)
+
+**Summary**: hako's Deployment now uses `strategy: Recreate`: with boltdb's single-writer lock the rolling-update Pod cannot open the db and the rollout sticks at Init:Error.
+
+- Symptom: the new Pod's `fix-upload-mode` fails with `Error: timeout` (the db is locked by the old Pod's filebrowser); the old Pod keeps serving and the update never rolls over.
+- Fix: `kits/hako/k3s/deployment.yaml` adds `strategy: { type: Recreate }` — stop the old Pod before starting the new one with its initContainers (same stateful-singleton reason as ajar / dsh-relay).
+
+| Commit | Description |
+|------|------|
+| `642b324` | hako：Deployment 改 Recreate —— boltdb 单写者锁下滚动更新会卡在 Init:Error |
+
 ## 2026-12-30 (hako /share 403: fileMode 644 and o+rX)
 
 **Summary**: hako's initContainer now also does `chmod o+rX` on existing files and sets fileMode/dirMode 0644/0755 in the db, so `/share` is no longer refused by nginx for 0640 files.

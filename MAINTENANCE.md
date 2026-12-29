@@ -2,6 +2,17 @@
 
 中文 | [English](docs/MAINTENANCE.en.md) | [日本語](docs/MAINTENANCE.ja.md) 
 
+## 2026-12-30（hako：Recreate 解决 boltdb 锁卡滚动更新）
+
+**摘要**：hako 的 Deployment 改为 `strategy: Recreate`：boltdb 单写者锁下滚动更新的新 Pod 打不开 db，更新卡在 Init:Error。
+
+- 现象：新 Pod 的 `fix-upload-mode` 报 `Error: timeout`（db 被旧 Pod 的 filebrowser 锁着），旧 Pod 继续跑，更新滚不过去。
+- 修复：`kits/hako/k3s/deployment.yaml` 加 `strategy: { type: Recreate }` —— 先停旧 Pod 再起新 Pod 并运行 initContainer（同 ajar / dsh-relay 的有状态单例理由）。
+
+| 提交 | 说明 |
+|------|------|
+| `642b324` | hako：Deployment 改 Recreate —— boltdb 单写者锁下滚动更新会卡在 Init:Error |
+
 ## 2026-12-30（hako /share 403：fileMode 644 与 o+rX）
 
 **摘要**：hako 的 initContainer 加 `chmod o+rX` 与 fileMode/dirMode 0644/0755，`/share` 不再因 0640 被 nginx 拒。

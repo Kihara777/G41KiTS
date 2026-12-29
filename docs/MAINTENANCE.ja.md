@@ -2,6 +2,17 @@
 
 [中文](../MAINTENANCE.md) | [English](MAINTENANCE.en.md) | 日本語 
 
+## 2026-12-30（hako：Recreate で boltdb ロックによるローリング更新停止を解消）
+
+**概要**：hako の Deployment を `strategy: Recreate` に変更。boltdb の単一書き込みロックにより、ローリング更新の新 Pod が db を開けず Init:Error で停止する。
+
+- 症状：新 Pod の `fix-upload-mode` が `Error: timeout`（db は旧 Pod の filebrowser がロック中）。旧 Pod が動き続け、更新が進まない。
+- 修正：`kits/hako/k3s/deployment.yaml` に `strategy: { type: Recreate }` を追加——旧 Pod を止めてから新 Pod を起動し initContainer を実行（ajar / dsh-relay と同じステートフル単一インスタンスの理由）。
+
+| コミット | 説明 |
+|------|------|
+| `642b324` | hako：Deployment 改 Recreate —— boltdb 单写者锁下滚动更新会卡在 Init:Error |
+
 ## 2026-12-30（hako /share 403：fileMode 644 と o+rX）
 
 **概要**：hako の initContainer に 2 つ追加：既存ファイルへ `chmod o+rX`、db の fileMode/dirMode を 0644/0755 に設定し、0640 ファイルで `/share` が nginx に拒否されないようにする。
